@@ -4,6 +4,16 @@
 /* The render engine is its own package, keep its files out of the class scan */
 @source not '../../../../engine';
 
+/* wide: the sidebar's roomy layout. Wide windows only, and not when the user made it small
+   (data-small on the sidebar). */
+@custom-variant wide {
+  @media (width >= 1100px) {
+    &:where([data-sidebar]:not([data-small]), [data-sidebar]:not([data-small]) *) {
+      @slot;
+    }
+  }
+}
+
 /* dark: classes apply when <html> has the "dark" class (set in Settings) */
 @custom-variant dark (&:where(.dark, .dark *));
 
