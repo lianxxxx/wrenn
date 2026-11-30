@@ -36,9 +36,22 @@ export function VideoList({ videos, onOpen, limit, onSeeAll, showHeading = true 
             <button
               type="button"
               onClick={onSeeAll}
-              className="cursor-pointer rounded-sm py-xs text-[0.9375rem] font-semibold text-navy hover:underline"
+              aria-label="See all videos"
+              className="group inline-flex cursor-pointer items-center gap-[2px] rounded-sm py-xs text-[0.9375rem] font-semibold text-navy hover:underline"
             >
-              See all {videos.length}
+              See all
+              <svg
+                viewBox="0 0 24 24"
+                className="size-4 motion-safe:transition-transform motion-safe:duration-150 motion-safe:ease-out motion-safe:group-hover:translate-x-[2px]"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden
+              >
+                <path d="M9 6l6 6-6 6" />
+              </svg>
             </button>
           )}
         </div>
