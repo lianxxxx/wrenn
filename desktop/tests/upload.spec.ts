@@ -73,6 +73,8 @@ test('the fonts box takes font files and turns down the rest', async () => {
   // The x on one file removes only that file
   await page.getByRole('button', { name: 'Remove Extra.ttf' }).click()
   await expect(chosen.getByRole('listitem')).toHaveCount(4)
+  // Keyboard focus stays in the list (on the next x), not lost to the top of the page
+  await expect(page.getByRole('button', { name: 'Remove BRAND-BOLD.OTF' })).toBeFocused()
 
   await page.getByRole('button', { name: 'Remove all' }).click()
   await expect(chosen).toHaveCount(0)
