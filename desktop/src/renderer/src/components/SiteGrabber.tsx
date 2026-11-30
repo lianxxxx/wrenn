@@ -72,7 +72,7 @@ export function SiteGrabber({ url, onUrl, site, withPhotos, onGrabbed, onClearSi
         {added && !grabbing && <p className="mt-sm text-[0.9375rem] text-navy-body">{added}</p>}
       </div>
       {error && !grabbing && (
-        <p className="mt-sm text-[0.8125rem] font-semibold text-red dark:text-[#FF8A80]" role="alert">
+        <p className="mt-sm text-[0.8125rem] font-semibold text-error" role="alert">
           {error}
         </p>
       )}

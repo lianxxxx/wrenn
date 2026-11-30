@@ -37,6 +37,11 @@
    cards (sky, lemon, lime, orange), which stay the same color at night. */
 @theme {
   --color-ink: #023047;
+  /* Error messages: brand red by day, a lighter red at night so it reads on deep navy */
+  --color-error: #d62828;
+}
+:root.dark {
+  --color-error: #ff8a80;
 }
 
 /* Tell Chromium which theme we're in, so scrollbars and form parts match.

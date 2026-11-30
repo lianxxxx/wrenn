@@ -29,7 +29,7 @@ export function TextField({ label, hint, warning, className = '', ...props }: Pr
         {...props}
       />
       {warning && (
-        <p id={`${id}-warning`} className="mt-xs text-[0.8125rem] font-semibold text-red dark:text-[#FF8A80]" role="alert">
+        <p id={`${id}-warning`} className="mt-xs text-[0.8125rem] font-semibold text-error" role="alert">
           {warning}
         </p>
       )}

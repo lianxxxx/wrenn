@@ -152,7 +152,7 @@ function CustomCard({ template, color, onPick, onDelete }: CardProps) {
         </p>
         <p className="mt-xs text-base text-navy-body">Your videos stay. Only this saved prompt goes.</p>
         {error && (
-          <p className="mt-xs text-[0.8125rem] font-semibold text-red dark:text-[#FF8A80]" role="alert">
+          <p className="mt-xs text-[0.8125rem] font-semibold text-error" role="alert">
             {error}
           </p>
         )}

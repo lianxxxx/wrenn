@@ -89,7 +89,7 @@ export function FileDrop({ label, hint, accept, multiple = false, files, onFiles
         />
       </div>
       {rejected && (
-        <p className="mt-sm text-[0.8125rem] font-semibold text-red dark:text-[#FF8A80]" role="alert">
+        <p className="mt-sm text-[0.8125rem] font-semibold text-error" role="alert">
           Wrenn can't use that file type yet. Try {typeHint ?? (accept.startsWith('video') ? 'an MP4 or MOV video' : 'a PNG or JPG image')}.
         </p>
       )}
