@@ -83,8 +83,10 @@ test('grabs screenshots, logo, fonts and colors, and they reach the job', async 
   await openUploadStep(true)
 
   await page.getByLabel('Your website (optional)').fill(siteUrl)
-  await page.getByRole('button', { name: 'Grab from my site' }).click()
+  await page.getByLabel('Your website (optional)').press('Enter')
   await expect(page.getByText('Looking at your site. This takes about 20 seconds.')).toBeVisible()
+  // The link box keeps keyboard focus while Wrenn looks (it isn't switched off under the user)
+  await expect(page.getByLabel('Your website (optional)')).toBeFocused()
   await expect(page.getByText(/^Added \d+ screenshots, your logo and 1 font file\./)).toBeVisible({ timeout: 60_000 })
 
   // Screenshots at desktop and phone width, in the normal upload list

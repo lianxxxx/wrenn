@@ -49,7 +49,9 @@ export function SiteGrabber({ url, onUrl, site, withPhotos, onGrabbed, onClearSi
         inputMode="url"
         maxLength={MAX_SITE_URL}
         value={url}
-        disabled={grabbing}
+        // readOnly, not disabled: a disabled box would drop keyboard focus while Wrenn looks
+        readOnly={grabbing}
+        aria-busy={grabbing}
         onChange={(e) => onUrl(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === 'Enter') {
@@ -58,7 +60,14 @@ export function SiteGrabber({ url, onUrl, site, withPhotos, onGrabbed, onClearSi
           }
         }}
       />
-      <Button variant="ghost" className="mt-sm" onClick={grab} disabled={grabbing || url.trim() === ''}>
+      {/* aria-disabled while grabbing (grab() ignores extra clicks), so the button keeps focus */}
+      <Button
+        variant="ghost"
+        className="mt-sm aria-disabled:cursor-not-allowed aria-disabled:opacity-40"
+        onClick={grab}
+        aria-disabled={grabbing || undefined}
+        disabled={!grabbing && url.trim() === ''}
+      >
         {grabbing ? 'Grabbing...' : 'Grab from my site'}
       </Button>
 
