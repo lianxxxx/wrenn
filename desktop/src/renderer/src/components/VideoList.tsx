@@ -1,4 +1,5 @@
 import { getSize, videoTitle, type VideoInfo } from '../data'
+import { CardFrame } from './TemplateAccent'
 
 type Props = {
   videos: VideoInfo[]
@@ -68,8 +69,9 @@ export function VideoList({ videos, onOpen, limit, onSeeAll, showHeading = true 
                 <button
                   type="button"
                   onClick={() => onOpen(video)}
-                  className="group w-full cursor-pointer rounded-lg border-2 border-line bg-card p-sm text-left transition-colors duration-200 hover:border-navy/40"
+                  className="group relative w-full cursor-pointer rounded-lg bg-navy/[0.04] p-[12px] text-left"
                 >
+                  <CardFrame hover="group-hover:text-teal group-focus-visible:text-teal" onlyOnHover />
                   {/* Product frames keep fixed colors in both themes (DESIGN.md) */}
                   <span className="flex aspect-video items-center justify-center overflow-hidden rounded-md bg-[#023047]">
                     <video
