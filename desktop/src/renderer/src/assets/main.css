@@ -104,6 +104,13 @@ body::before {
   outline-offset: 3px;
 }
 
+/* Text boxes show focus with their own border (teal, see TextField and TextArea),
+   so no second ring around them */
+input:not([type='radio'], [type='checkbox'], [type='file']):focus-visible,
+textarea:focus-visible {
+  outline: none;
+}
+
 /* Each screen gets focus when it opens (for screen readers). It is not a control,
    so no ring: next to the sidebar it showed as a teal line down the page. */
 main:focus-visible {

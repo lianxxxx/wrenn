@@ -25,7 +25,7 @@ export function TextField({ label, hint, warning, className = '', ...props }: Pr
         id={id}
         aria-describedby={describedBy || undefined}
         aria-invalid={warning ? true : undefined}
-        className={`mt-sm w-full rounded-sm border-2 bg-card px-md py-[10px] text-base text-navy placeholder:text-navy-body/75 focus:border-navy ${warning ? 'border-red' : 'border-line hover:border-navy/40'}`}
+        className={`mt-sm w-full rounded-sm border-2 bg-card px-md py-[10px] text-base text-navy placeholder:text-navy-body/75 focus:border-teal ${warning ? 'border-red' : 'border-line hover:border-navy/40'}`}
         {...props}
       />
       {warning && (
