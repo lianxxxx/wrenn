@@ -57,9 +57,16 @@ export function CancelButton({ onConfirm }: Props) {
 
 // Shown on the upload screen after a video was stopped, so the user knows nothing was lost
 export function StoppedNote() {
+  // The words go in a moment after the box appears: screen readers often skip a status
+  // box that shows up already filled in
+  const [text, setText] = useState('')
+  useEffect(() => {
+    const timer = setTimeout(() => setText('Stopped. Your files are still here.'), 100)
+    return () => clearTimeout(timer)
+  }, [])
   return (
-    <p className="mb-xl rounded-sm border-2 border-teal bg-card px-md py-sm font-semibold text-navy" role="status">
-      Stopped. Your files are still here.
+    <p role="status" className={text ? 'mb-xl rounded-sm border-2 border-teal bg-card px-md py-sm font-semibold text-navy' : 'sr-only'}>
+      {text}
     </p>
   )
 }

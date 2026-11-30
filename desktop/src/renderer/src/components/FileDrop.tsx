@@ -27,6 +27,10 @@ function matches(file: File, accept: string): boolean {
 // the main process copies them into the job folder when the video starts.
 export function FileDrop({ label, hint, accept, multiple = false, files, onFiles, big = false, typeHint }: Props) {
   const inputRef = useRef<HTMLInputElement>(null)
+  const browseRef = useRef<HTMLButtonElement>(null)
+  const listRef = useRef<HTMLUListElement>(null)
+  // After an x removes a file, which row gets keyboard focus (null: nothing to move)
+  const focusAfterRemove = useRef<number | null>(null)
   const [dragging, setDragging] = useState(false)
   // Shown when a dropped file can't be used, so nothing fails silently
   const [rejected, setRejected] = useState(false)
@@ -38,6 +42,21 @@ export function FileDrop({ label, hint, accept, multiple = false, files, onFiles
     if (picked.length === 0) return
     onFiles(multiple ? [...files, ...picked] : picked.slice(0, 1))
   }
+
+  // The x button disappears with its file, so focus moves to the next x (or Browse when the list is empty)
+  function removeAt(i: number) {
+    focusAfterRemove.current = i
+    onFiles(files.filter((_, j) => j !== i))
+  }
+
+  useEffect(() => {
+    const i = focusAfterRemove.current
+    if (i === null) return
+    focusAfterRemove.current = null
+    const buttons = listRef.current?.querySelectorAll<HTMLButtonElement>('button[data-remove]')
+    if (buttons && buttons.length > 0) buttons[Math.min(i, buttons.length - 1)].focus()
+    else browseRef.current?.focus()
+  }, [files])
 
   function onDrop(e: DragEvent) {
     e.preventDefault()
@@ -67,6 +86,7 @@ export function FileDrop({ label, hint, accept, multiple = false, files, onFiles
           {multiple ? 'Drop files here, or' : 'Drop a file here, or'}
         </p>
         <button
+          ref={browseRef}
           type="button"
           onClick={() => inputRef.current?.click()}
           aria-label={`Browse for ${label.toLowerCase()}`}
@@ -89,20 +109,21 @@ export function FileDrop({ label, hint, accept, multiple = false, files, onFiles
         />
       </div>
       {rejected && (
-        <p className="mt-sm text-[0.8125rem] font-semibold text-red dark:text-[#FF8A80]" role="alert">
+        <p className="mt-sm text-[0.8125rem] font-semibold text-error" role="alert">
           Wrenn can't use that file type yet. Try {typeHint ?? (accept.startsWith('video') ? 'an MP4 or MOV video' : 'a PNG or JPG image')}.
         </p>
       )}
       {files.length > 0 && (
         <div className="mt-sm">
-          <ul className="flex flex-col gap-xs text-[0.8125rem] font-medium text-navy" aria-label={`${label}: chosen files`}>
+          <ul ref={listRef} className="flex flex-col gap-xs text-[0.8125rem] font-medium text-navy" aria-label={`${label}: chosen files`}>
             {files.map((f, i) => (
               <li key={`${f.name}-${i}`} className="flex items-center gap-sm">
                 {f.type.startsWith('image/') && <Thumb file={f} />}
                 <span className="min-w-0 flex-1 truncate">{f.name}</span>
                 <button
                   type="button"
-                  onClick={() => onFiles(files.filter((_, j) => j !== i))}
+                  data-remove
+                  onClick={() => removeAt(i)}
                   aria-label={`Remove ${f.name}`}
                   className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-pill text-navy hover:bg-navy/10 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-teal"
                 >
@@ -117,7 +138,11 @@ export function FileDrop({ label, hint, accept, multiple = false, files, onFiles
           {files.length > 1 && (
             <button
               type="button"
-              onClick={() => onFiles([])}
+              onClick={() => {
+                // The list goes away, so focus goes back to Browse
+                focusAfterRemove.current = 0
+                onFiles([])
+              }}
               className="mt-xs inline-flex min-h-6 cursor-pointer items-center rounded-sm text-[0.8125rem] font-semibold text-navy underline focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-teal"
             >
               Remove all

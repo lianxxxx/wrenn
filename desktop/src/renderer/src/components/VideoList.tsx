@@ -1,4 +1,5 @@
 import { getSize, videoTitle, type VideoInfo } from '../data'
+import { CardFrame } from './TemplateAccent'
 
 type Props = {
   videos: VideoInfo[]
@@ -36,9 +37,22 @@ export function VideoList({ videos, onOpen, limit, onSeeAll, showHeading = true 
             <button
               type="button"
               onClick={onSeeAll}
-              className="cursor-pointer rounded-sm py-xs text-[0.9375rem] font-semibold text-navy hover:underline"
+              aria-label="See all videos"
+              className="group inline-flex cursor-pointer items-center gap-[2px] rounded-sm py-xs text-[0.9375rem] font-semibold text-navy hover:underline"
             >
-              See all {videos.length}
+              See all
+              <svg
+                viewBox="0 0 24 24"
+                className="size-4 motion-safe:transition-transform motion-safe:duration-150 motion-safe:ease-out motion-safe:group-hover:translate-x-[2px]"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden
+              >
+                <path d="M9 6l6 6-6 6" />
+              </svg>
             </button>
           )}
         </div>
@@ -55,8 +69,9 @@ export function VideoList({ videos, onOpen, limit, onSeeAll, showHeading = true 
                 <button
                   type="button"
                   onClick={() => onOpen(video)}
-                  className="group w-full cursor-pointer rounded-lg border-2 border-line bg-card p-sm text-left transition-colors duration-200 hover:border-navy/40"
+                  className="group relative w-full cursor-pointer rounded-lg bg-navy/[0.04] p-[12px] text-left"
                 >
+                  <CardFrame hover="group-hover:text-teal group-focus-visible:text-teal" onlyOnHover />
                   {/* Product frames keep fixed colors in both themes (DESIGN.md) */}
                   <span className="flex aspect-video items-center justify-center overflow-hidden rounded-md bg-[#023047]">
                     <video

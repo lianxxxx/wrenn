@@ -27,6 +27,8 @@ const FAILED = "Couldn't open that page. Check the link, or upload screenshots i
 const LOAD_TIMEOUT_MS = 30_000
 // The whole grab (two page loads, screenshots, logo, fonts) never takes longer than this
 const TOTAL_TIMEOUT_MS = 90_000
+// After a timeout, how long to wait for the grab to stop before tidying up anyway
+const GIVE_UP_MS = 15_000
 // After loading, wait a moment for fonts, lazy pictures and intro animations
 const SETTLE_MS = 1500
 // After each scroll, wait for lazy content and scroll animations
@@ -85,6 +87,9 @@ const lookups = new Map<string, Promise<boolean>>()
 
 // Does this name or address lead to a public site? Looks the name up, so "localhost" and
 // names that lead to the home network are turned down too.
+// Known gap (accepted for now, low risk): Chromium looks the name up again on its own, so a
+// hostile name that answers public first and private second could slip through
+// ("DNS rebinding"). It needs a deliberately malicious link. Fix later with ses.setResolveHost.
 function isPublicHost(hostname: string): Promise<boolean> {
   const host = bareHost(hostname)
   if (isLocalName(host)) return Promise.resolve(false)
@@ -376,7 +381,7 @@ const LOGO_TYPES: Record<string, string> = {
 const FONT_TYPES = ['.woff2', '.woff', '.ttf', '.otf']
 
 // Downloads a file through the grab's own session. Only public http(s) addresses.
-async function download(ses: Session, address: string, maxBytes: number): Promise<{ data: Buffer; type: string } | null> {
+async function download(ses: Session, address: string, maxBytes: number, stop: AbortSignal): Promise<{ data: Buffer; type: string } | null> {
   try {
     if (address.startsWith('data:')) {
       const m = /^data:([^;,]+)(;base64)?,(.*)$/s.exec(address)
@@ -386,7 +391,11 @@ async function download(ses: Session, address: string, maxBytes: number): Promis
     }
     const url = parseSiteUrl(address)
     if (!url || !(await isPublicUrl(url))) return null
-    const response = await ses.fetch(url.href, { signal: AbortSignal.timeout(10_000) })
+    // Redirects are safe to follow: the session's onBeforeRequest filter sees every hop of
+    // ses.fetch and cancels one that leads to the home network (checked by hand, 2026-11-30).
+    // redirect: 'manual' is no use here, Electron just fails with "Redirect was cancelled".
+    const signal = AbortSignal.any([stop, AbortSignal.timeout(10_000)])
+    const response = await ses.fetch(url.href, { signal })
     if (!response.ok) return null
     const data = Buffer.from(await response.arrayBuffer())
     if (data.length === 0 || data.length > maxBytes) return null
@@ -408,7 +417,7 @@ function namePart(text: string): string {
   return text.replace(/[^a-z0-9]+/gi, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'font'
 }
 
-async function saveLogo(ses: Session, brand: PageBrand, dir: string): Promise<GrabbedFile | undefined> {
+async function saveLogo(ses: Session, brand: PageBrand, dir: string, stop: AbortSignal): Promise<GrabbedFile | undefined> {
   if (!brand.logo) return undefined
   let data: Buffer
   let ext: string | null
@@ -418,7 +427,7 @@ async function saveLogo(ses: Session, brand: PageBrand, dir: string): Promise<Gr
     data = Buffer.from(cleanSvg(brand.logo.svg), 'utf8')
     ext = '.svg'
   } else {
-    const got = await download(ses, brand.logo.url, MAX_LOGO_BYTES)
+    const got = await download(ses, brand.logo.url, MAX_LOGO_BYTES, stop)
     if (!got) return undefined
     data = got.data
     ext = logoExt(got.type, brand.logo.url)
@@ -431,7 +440,7 @@ async function saveLogo(ses: Session, brand: PageBrand, dir: string): Promise<Gr
   return { path, name, type, data: new Uint8Array(data) }
 }
 
-async function saveFonts(ses: Session, brand: PageBrand, dir: string): Promise<GrabbedFile[]> {
+async function saveFonts(ses: Session, brand: PageBrand, dir: string, stop: AbortSignal): Promise<GrabbedFile[]> {
   const files: GrabbedFile[] = []
   const taken = new Set<string>()
   for (const font of brand.fontFiles) {
@@ -443,7 +452,7 @@ async function saveFonts(ses: Session, brand: PageBrand, dir: string): Promise<G
     // Named after the font, so Claude Code can tell which file is which
     const name = `${namePart(font.family)}-${namePart(font.weight)}${ext}`
     if (taken.has(name.toLowerCase())) continue
-    const got = await download(ses, font.url, MAX_FONT_BYTES)
+    const got = await download(ses, font.url, MAX_FONT_BYTES, stop)
     if (!got) continue
     taken.add(name.toLowerCase())
     const path = join(dir, name)
@@ -481,7 +490,7 @@ function cleanBrand(raw: unknown): PageBrand {
 // ---------------------------------------------------------------------------
 
 // The steps, in the hidden window. grabSite below sets it up and tidies up after.
-async function runGrab(url: URL, dir: string, ses: Session, wc: WebContents): Promise<SiteGrab> {
+async function runGrab(url: URL, dir: string, ses: Session, wc: WebContents, stop: AbortSignal): Promise<SiteGrab> {
   await mkdir(dir, { recursive: true })
   // The debugger's emulation commands wait forever on a window that has no page yet
   await wc.loadURL('about:blank')
@@ -494,8 +503,10 @@ async function runGrab(url: URL, dir: string, ses: Session, wc: WebContents): Pr
   const desktop = await takeShots(wc, url.href, VIEWPORTS[0], dir, host)
   await wc.executeJavaScript('window.scrollTo(0, 0)', true)
   const brand = cleanBrand(await wc.executeJavaScript(READ_BRAND, true).catch(() => null))
-  const logo = await saveLogo(ses, brand, dir).catch(() => undefined)
-  const fonts = await saveFonts(ses, brand, dir).catch(() => [])
+  const logo = await saveLogo(ses, brand, dir, stop).catch(() => undefined)
+  const fonts = await saveFonts(ses, brand, dir, stop).catch(() => [])
+  // Timed out already? Don't start the phone shots
+  stop.throwIfAborted()
 
   // Phone: a missing phone view isn't worth failing the whole grab for
   const phone = await takeShots(wc, url.href, VIEWPORTS[1], dir, host).catch(() => [])
@@ -534,15 +545,20 @@ async function grabInWindow(url: URL): Promise<SiteGrab> {
   await wipeSession(ses)
   const win = makeHiddenWindow(ses)
   const wc = win.webContents
+  // On a timeout, stop tells the downloads to give up, so the grab really ends
+  const stop = new AbortController()
   let timer: NodeJS.Timeout | undefined
+  const grab = runGrab(url, dir, ses, wc, stop.signal)
   try {
     const tooLong = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(new Error('The whole grab took too long.')), TOTAL_TIMEOUT_MS)
+      timer = setTimeout(() => {
+        stop.abort()
+        reject(new Error('The whole grab took too long.'))
+      }, TOTAL_TIMEOUT_MS)
     })
-    return await Promise.race([runGrab(url, dir, ses, wc), tooLong])
+    return await Promise.race([grab, tooLong])
   } catch (error) {
     console.error('Grabbing the site failed:', error)
-    await rm(dir, { recursive: true, force: true }).catch(() => {})
     throw new Error(FAILED)
   } finally {
     clearTimeout(timer)
@@ -552,6 +568,18 @@ async function grabInWindow(url: URL): Promise<SiteGrab> {
       // Already gone
     }
     if (!win.isDestroyed()) win.destroy()
+    // Wait for the grab to really end before tidying up, so a timed-out grab can't
+    // keep writing files or use the session while the next grab starts. But not forever:
+    // a frozen page can leave a call to the destroyed window hanging, and then Wrenn
+    // would say "Grabbing..." until it restarts.
+    const finished = await Promise.race([
+      grab.then(
+        () => true,
+        () => false
+      ),
+      wait(GIVE_UP_MS).then(() => false)
+    ])
+    if (!finished || stop.signal.aborted) await rm(dir, { recursive: true, force: true }).catch(() => {})
     await wipeSession(ses)
   }
 }

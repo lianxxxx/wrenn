@@ -4,6 +4,16 @@
 /* The render engine is its own package, keep its files out of the class scan */
 @source not '../../../../engine';
 
+/* wide: the sidebar's roomy layout. Wide windows only, and not when the user made it small
+   (data-small on the sidebar). */
+@custom-variant wide {
+  @media (width >= 1100px) {
+    &:where([data-sidebar]:not([data-small]), [data-sidebar]:not([data-small]) *) {
+      @slot;
+    }
+  }
+}
+
 /* dark: classes apply when <html> has the "dark" class (set in Settings) */
 @custom-variant dark (&:where(.dark, .dark *));
 
@@ -37,6 +47,11 @@
    cards (sky, lemon, lime, orange), which stay the same color at night. */
 @theme {
   --color-ink: #023047;
+  /* Error messages: brand red by day, a lighter red at night so it reads on deep navy */
+  --color-error: #d62828;
+}
+:root.dark {
+  --color-error: #ff8a80;
 }
 
 /* Tell Chromium which theme we're in, so scrollbars and form parts match.
@@ -97,6 +112,13 @@ body::before {
 :focus-visible {
   outline: 3px solid var(--color-teal);
   outline-offset: 3px;
+}
+
+/* Text boxes show focus with their own border (teal, see TextField and TextArea),
+   so no second ring around them */
+input:not([type='radio'], [type='checkbox'], [type='file']):focus-visible,
+textarea:focus-visible {
+  outline: none;
 }
 
 /* Each screen gets focus when it opens (for screen readers). It is not a control,

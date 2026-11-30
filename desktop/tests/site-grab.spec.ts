@@ -20,7 +20,7 @@ let siteUrl: string
 const PAGE = `<!doctype html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Test site</title>
 <style>
-  @font-face { font-family: "TestBrand"; src: url("/brand.woff2") format("woff2"); font-weight: 700; }
+  @font-face { font-family: "TestBrand"; src: url("/old-brand.woff2") format("woff2"); font-weight: 700; }
   body { margin: 0; background: #FFF8EC; color: #023047; font-family: Georgia, serif; }
   header { background: #FFFFFF; padding: 16px; }
   h1 { color: #D62828; font-family: "TestBrand", sans-serif; font-size: 64px; }
@@ -43,6 +43,10 @@ test.beforeEach(async () => {
     if (req.url === '/logo.png') {
       res.writeHead(200, { 'Content-Type': 'image/png' })
       res.end(logo)
+    } else if (req.url === '/old-brand.woff2') {
+      // The font moved: Wrenn follows the redirect
+      res.writeHead(302, { Location: '/brand.woff2' })
+      res.end()
     } else if (req.url === '/brand.woff2') {
       // Not a real font: Wrenn only saves the file
       res.writeHead(200, { 'Content-Type': 'font/woff2' })
@@ -79,8 +83,10 @@ test('grabs screenshots, logo, fonts and colors, and they reach the job', async 
   await openUploadStep(true)
 
   await page.getByLabel('Your website (optional)').fill(siteUrl)
-  await page.getByRole('button', { name: 'Grab from my site' }).click()
+  await page.getByLabel('Your website (optional)').press('Enter')
   await expect(page.getByText('Looking at your site. This takes about 20 seconds.')).toBeVisible()
+  // The link box keeps keyboard focus while Wrenn looks (it isn't switched off under the user)
+  await expect(page.getByLabel('Your website (optional)')).toBeFocused()
   await expect(page.getByText(/^Added \d+ screenshots, your logo and 1 font file\./)).toBeVisible({ timeout: 60_000 })
 
   // Screenshots at desktop and phone width, in the normal upload list

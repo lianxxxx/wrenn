@@ -199,7 +199,7 @@ function ClaudeCheck() {
             </span>
           ) : (
             // The "!" means it's not just the color that says something needs doing
-            <span className="flex size-5 items-center justify-center rounded-full bg-orange text-[0.75rem] leading-none font-bold text-ink" aria-hidden>
+            <span className="flex size-7 items-center justify-center rounded-full bg-orange text-[0.8125rem] leading-none font-bold text-ink" aria-hidden>
               !
             </span>
           )}

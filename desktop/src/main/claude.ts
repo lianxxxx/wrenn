@@ -59,6 +59,13 @@ export async function checkClaude(): Promise<ClaudeStatus> {
   return { installed: true, signedIn, version: version.out.split(' ')[0] }
 }
 
+// The Windows command line for Sign in. `claude` comes from findClaude ("claude" or a quoted
+// full path), never from the user. The extra quotes around everything after /k make cmd keep
+// the path's own quotes, even when the user name has brackets or an & in it.
+export function signInCommand(claude: string): string {
+  return `/c start "Sign in to Claude" cmd /k "${claude} auth login"`
+}
+
 // Opens Claude Code's own sign-in in a new window. Claude Code then opens the browser,
 // and the user signs in there themselves. Wrenn just checks again until it says yes.
 export async function openClaudeSignIn(): Promise<void> {
@@ -70,10 +77,13 @@ export async function openClaudeSignIn(): Promise<void> {
     // We keep it visible on purpose: if the browser can't hand the login back on its own,
     // Claude Code asks the user to paste a code into this window, and a hidden window
     // would leave them stuck. The screens warn that a black window opens (SIGN_IN_NOTE).
-    spawn('cmd.exe', ['/c', 'start', '"Sign in to Claude"', 'cmd', '/k', `${claude} auth login`], {
+    // We build the command line ourselves (windowsVerbatimArguments): otherwise Node turns
+    // the quotes around a full path into \" and cmd can't find Claude Code.
+    spawn('cmd.exe', [signInCommand(claude)], {
       detached: true,
       stdio: 'ignore',
-      windowsHide: false
+      windowsHide: false,
+      windowsVerbatimArguments: true
     }).unref()
   } else {
     spawn(claude, ['auth', 'login'], { detached: true, stdio: 'ignore' }).unref()

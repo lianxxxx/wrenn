@@ -28,7 +28,7 @@ export function TextArea({ label, hint, value, maxLength, className = '', ...pro
         value={value}
         maxLength={maxLength}
         aria-describedby={hint ? `${id}-hint` : undefined}
-        className="mt-sm block min-h-[3lh] max-h-[10lh] w-full resize-y [field-sizing:content] rounded-sm border-2 border-line bg-card px-md py-[10px] text-base text-navy placeholder:text-navy-body/75 hover:border-navy/40 focus:border-navy"
+        className="mt-sm block min-h-[3lh] max-h-[10lh] w-full resize-y [field-sizing:content] rounded-sm border-2 border-line bg-card px-md py-[10px] text-base text-navy placeholder:text-navy-body/75 hover:border-navy/40 focus:border-teal"
         {...props}
       />
       <p className="mt-xs text-right text-[0.8125rem] font-medium text-navy-body" aria-hidden>

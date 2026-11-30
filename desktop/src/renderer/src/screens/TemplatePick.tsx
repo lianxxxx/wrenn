@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '../components/Button'
 import { ScreenTitle } from '../components/ScreenTitle'
+import { CardEdge, CardFrame, TemplateAccent } from '../components/TemplateAccent'
 import { templates, type CustomTemplate } from '../data'
 
 type Props = {
@@ -34,35 +35,71 @@ function customColors(count: number): string[] {
   return colors
 }
 
-const cardLook =
-  'flex min-h-44 flex-col items-start justify-end rounded-lg px-[22px] py-[28px] text-left text-ink shadow-[0_10px_30px_rgba(0,0,0,0.08)]'
+// The left edge line: gold for yellow cards by day (lemon is hard to see on the light page).
+// Written out in full so Tailwind finds the class names.
+const EDGE_COLORS: Record<string, string> = {
+  'bg-sky': 'border-sky',
+  'bg-lemon': 'border-golden dark:border-lemon',
+  'bg-lime': 'border-lime',
+  'bg-orange': 'border-orange'
+}
+export const edgeColor = (color: string): string => EDGE_COLORS[color] ?? 'border-teal'
+
+// The crayon frame turns the template color on hover and on keyboard focus
+const FRAME_HOVER: Record<string, string> = {
+  'bg-sky': 'group-hover:text-sky group-focus-visible:text-sky',
+  'bg-lemon': 'group-hover:text-golden group-focus-visible:text-golden',
+  'bg-lime': 'group-hover:text-lime group-focus-visible:text-lime',
+  'bg-orange': 'group-hover:text-orange group-focus-visible:text-orange'
+}
+export const frameHover = (color: string): string =>
+  FRAME_HOVER[color] ?? 'group-hover:text-teal group-focus-visible:text-teal'
+
+// Shared with Home, so both screens' cards look the same. The frame is drawn by CardFrame.
+export const cardBase =
+  'group relative isolate flex flex-col items-start rounded-lg py-[22px] pr-[88px] pl-[26px] text-left text-navy'
+// A card that isn't ready yet
+export const cardSoon = 'rounded-lg border-2 border-dashed border-navy/25 px-[26px] py-[22px] text-left'
+
+const cardLook = cardBase
 
 // Step 1 of the template path. Cards with a credit show who inspired them.
 // After Wrenn's own templates come the user's saved prompts, then "My own prompt" to add one.
 export function TemplatePick({ customTemplates, onPick, onNewCustom, onDeleteCustom }: Props) {
   const colors = customColors(customTemplates.length)
+  const newCustomRef = useRef<HTMLButtonElement>(null)
+
+  // A deleted card takes its buttons with it, so keyboard focus moves to My own prompt
+  async function deleteCustom(id: string) {
+    await onDeleteCustom(id)
+    newCustomRef.current?.focus()
+  }
+
   return (
     <div className="mx-auto w-full max-w-[896px]">
       <ScreenTitle title="Pick a template" step="Step 1 of 3" />
 
       <div className="grid grid-cols-2 gap-lg">
-        {templates.map((t) =>
+        {templates.map((t, i) =>
           t.available ? (
             <button
               key={t.id}
               type="button"
               onClick={() => onPick(t.id)}
-              className={`press cursor-pointer ${cardLook} ${t.color}`}
+              className={`press cursor-pointer ${cardLook}`}
             >
-              <span className="font-display text-[1.875rem] leading-[1.1]">{t.name}</span>
-              <span className="mt-sm text-base">{t.description}</span>
-              {t.credit && <span className="mt-xs text-[0.8125rem] font-semibold opacity-80">Inspired by {t.credit}</span>}
+              <CardFrame hover={frameHover(t.color)} />
+              <CardEdge color={edgeColor(t.color)} />
+              <TemplateAccent id={t.id} color={t.color} index={i} />
+              <span className="relative font-display text-[1.875rem] leading-[1.1]">{t.name}</span>
+              <span className="relative mt-sm text-base">{t.description}</span>
+              {t.credit && <span className="relative mt-xs text-[0.8125rem] font-semibold opacity-80">Inspired by {t.credit}</span>}
             </button>
           ) : (
             <div
               key={t.id}
               aria-disabled="true"
-              className="flex min-h-44 flex-col items-start justify-end rounded-lg border-2 border-dashed border-navy/25 px-[22px] py-[28px] text-left"
+              className={`flex flex-col items-start justify-end ${cardSoon}`}
             >
               <span className="mb-sm rounded-pill bg-navy/10 px-[10px] py-[2px] text-[0.8125rem] font-semibold text-navy">
                 Coming soon
@@ -79,14 +116,15 @@ export function TemplatePick({ customTemplates, onPick, onNewCustom, onDeleteCus
             template={t}
             color={colors[i]}
             onPick={() => onPick(t.id)}
-            onDelete={() => onDeleteCustom(t.id)}
+            onDelete={() => deleteCustom(t.id)}
           />
         ))}
 
         <button
+          ref={newCustomRef}
           type="button"
           onClick={onNewCustom}
-          className="press flex min-h-44 cursor-pointer flex-col items-start justify-end rounded-lg border-2 border-dashed border-navy/40 px-[22px] py-[28px] text-left text-navy hover:border-navy"
+          className="press flex cursor-pointer flex-col items-start justify-end rounded-lg border-2 border-dashed border-navy/40 px-[22px] py-[28px] text-left text-navy hover:border-navy"
         >
           <svg viewBox="0 0 24 24" className="mb-sm size-8" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden>
             <path d="M12 5v14M5 12h14" />
@@ -142,7 +180,7 @@ function CustomCard({ template, color, onPick, onDelete }: CardProps) {
       <div
         role="group"
         aria-labelledby={questionId}
-        className="flex min-h-44 flex-col items-start justify-end rounded-lg border-2 border-line bg-card px-[22px] py-[28px] text-left"
+        className="flex flex-col items-start justify-end rounded-lg border-2 border-line bg-card px-[22px] py-[28px] text-left"
         onKeyDown={(e) => {
           if (e.key === 'Escape') setAsking(false)
         }}
@@ -152,7 +190,7 @@ function CustomCard({ template, color, onPick, onDelete }: CardProps) {
         </p>
         <p className="mt-xs text-base text-navy-body">Your videos stay. Only this saved prompt goes.</p>
         {error && (
-          <p className="mt-xs text-[0.8125rem] font-semibold text-red dark:text-[#FF8A80]" role="alert">
+          <p className="mt-xs text-[0.8125rem] font-semibold text-error" role="alert">
             {error}
           </p>
         )}
@@ -172,11 +210,14 @@ function CustomCard({ template, color, onPick, onDelete }: CardProps) {
   return (
     // The pick button and the delete button sit side by side (a button can't hold another button)
     <div className="relative">
-      <button type="button" onClick={onPick} className={`press w-full cursor-pointer ${color} ${cardLook}`}>
-        <span className="pr-2xl font-display text-[1.875rem] leading-[1.1]">{template.name}</span>
-        <span className="mt-sm line-clamp-2 text-base">{template.prompt}</span>
+      <button type="button" onClick={onPick} className={`press w-full cursor-pointer ${cardLook}`}>
+        <CardFrame hover={frameHover(color)} />
+        <CardEdge color={edgeColor(color)} />
+        <TemplateAccent id="custom" color={color} place="top-[20px] right-[72px]" />
+        <span className="relative pr-2xl font-display text-[1.875rem] leading-[1.1]">{template.name}</span>
+        <span className="relative mt-sm line-clamp-2 text-base">{template.prompt}</span>
         {template.credit && (
-          <span className="mt-xs line-clamp-1 break-all text-[0.8125rem] font-semibold opacity-80">
+          <span className="relative mt-xs line-clamp-1 break-all text-[0.8125rem] font-semibold opacity-80">
             Inspired by {template.credit}
           </span>
         )}
