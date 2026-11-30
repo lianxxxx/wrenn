@@ -244,5 +244,7 @@ test('My own prompt: save a template, see its card, pick it, delete it', async (
   await page.getByRole('button', { name: 'Delete Neon launch' }).click()
   await page.getByRole('button', { name: 'Yes, delete' }).click()
   await expect(page.getByRole('button', { name: /Neon launch/ })).toHaveCount(0)
+  // The card is gone, so keyboard focus moves to My own prompt instead of the top of the page
+  await expect(page.getByRole('button', { name: /My own prompt/ })).toBeFocused()
   expect(JSON.parse(readFileSync(join(dirs.userData, 'custom-templates.json'), 'utf8')).templates).toEqual([])
 })

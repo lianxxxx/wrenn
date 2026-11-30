@@ -1,5 +1,7 @@
 import { BlobWord } from '../components/BlobWord'
 import { VideoList } from '../components/VideoList'
+import { CardEdge, CardFrame, TemplateAccent } from '../components/TemplateAccent'
+import { cardBase, cardSoon, edgeColor, frameHover } from './TemplatePick'
 import type { VideoInfo } from '../data'
 
 type Props = {
@@ -14,6 +16,8 @@ type Path = {
   title: string
   text: string
   color: string
+  // The icon on the blob (see TemplateAccent)
+  accent: string
   tilt: string
   onClick: () => void
   // Shown but not clickable yet
@@ -28,6 +32,7 @@ export function Home({ videos, onOpenVideo, onTemplate, onEdit, onSeeAllVideos }
       title: 'Make from a template',
       text: 'Add your screenshots and logo, pick a style. Wrenn makes the video.',
       color: 'bg-sky',
+      accent: 'home-template',
       tilt: '-rotate-1',
       onClick: onTemplate
     },
@@ -35,6 +40,7 @@ export function Home({ videos, onOpenVideo, onTemplate, onEdit, onSeeAllVideos }
       title: 'Edit my video',
       text: 'Upload a video you filmed. Wrenn adds subtitles, cuts and zooms.',
       color: 'bg-lemon',
+      accent: 'home-edit',
       tilt: 'rotate-1',
       onClick: onEdit,
       // The edit screens exist, but the real editing (subtitles, cuts, color) comes later
@@ -60,16 +66,19 @@ export function Home({ videos, onOpenVideo, onTemplate, onEdit, onSeeAllVideos }
             disabled={p.soon}
             // Not ready yet: a plain card with a dashed edge and quiet text, instead of see-through
             // (see-through lemon on the dark page turns a muddy green)
-            className={`group flex min-h-64 flex-col items-start justify-end rounded-lg px-[22px] py-[28px] text-left motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-[var(--ease-out-strong)] ${p.soon ? 'cursor-not-allowed border-2 border-dashed border-line bg-card text-navy-body' : `cursor-pointer text-ink shadow-[0_10px_30px_rgba(0,0,0,0.08)] hover:rotate-0 hover:-translate-y-1 active:translate-y-0 ${p.color}`} ${p.tilt}`}
+            className={`${p.soon ? `group relative isolate flex flex-col items-start justify-end ${cardSoon} cursor-not-allowed text-navy-body` : `${cardBase} cursor-pointer motion-safe:transition-[translate,rotate] motion-safe:duration-200 motion-safe:ease-[var(--ease-out-strong)] hover:rotate-0 motion-safe:hover:-translate-y-1 active:translate-y-0`} ${p.tilt}`}
           >
-            <span className="font-display text-[1.875rem] leading-[1.1]">{p.title}</span>
-            <span className="mt-sm text-base leading-[1.55]">{p.text}</span>
+            {!p.soon && <CardFrame hover={frameHover(p.color)} />}
+            {!p.soon && <CardEdge color={edgeColor(p.color)} />}
+            <TemplateAccent id={p.accent} color={p.color} quiet={p.soon} />
+            <span className="relative font-display text-[1.875rem] leading-[1.1]">{p.title}</span>
+            <span className="relative mt-sm text-base leading-[1.55]">{p.text}</span>
             {p.soon ? (
-              <span className="mt-lg inline-flex items-center rounded-pill border-2 border-navy-body px-[16px] py-[6px] font-display text-lg leading-none">
+              <span className="relative mt-lg inline-flex items-center rounded-pill border-2 border-navy-body px-[16px] py-[6px] font-display text-lg leading-none">
                 Coming soon
               </span>
             ) : (
-              <span className="mt-lg inline-flex items-center gap-xs rounded-pill bg-ink px-[18px] py-[8px] font-display text-lg leading-none text-[#fff8ec]">
+              <span className="relative mt-lg inline-flex items-center gap-xs rounded-pill bg-navy px-[18px] py-[8px] font-display text-lg leading-none text-cream">
                 Start
                 <svg viewBox="0 0 24 24" className="size-5 motion-safe:transition-transform motion-safe:duration-200 motion-safe:group-hover:translate-x-1" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
                   <path d="M5 12h14M13 6l6 6-6 6" />
