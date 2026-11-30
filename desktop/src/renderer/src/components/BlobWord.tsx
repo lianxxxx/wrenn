@@ -17,6 +17,11 @@ export function MarkerFilters() {
           <feDisplacementMap in="SourceGraphic" scale="14" />
         </filter>
       ))}
+      {/* Crayon line for the card frames, same as the landing page's "Made for every feed" */}
+      <filter id="crayon" x="-5%" y="-5%" width="110%" height="110%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.35" numOctaves="2" seed="5" result="noise" />
+        <feDisplacementMap in="SourceGraphic" in2="noise" scale="3" />
+      </filter>
     </svg>
   )
 }
