@@ -239,3 +239,16 @@ Mostly flat. Depth comes from overlap and tilt, not heavy shadows.
 - **W scribble in dark mode:** teal at low opacity, so it stays a soft mark.
 - **Footer stars** sit only in the cloud bumps, never over text.
 
+
+## Desktop app screens (Lian, 2026-11-30)
+
+Decided while trying many versions on the app. Follow these in `desktop/`, they win over the general card rules above.
+
+- **No shadows anywhere in the app.** Separation comes from a border or a soft tint. (Lian: "don't add shadows".)
+- **Not everything gets a frame.** Only the main thing to pick on a screen gets the crayon frame, or every card looks equally important.
+- **Template and Home cards** (`TemplateAccent.tsx`: `CardFrame`, `CardEdge`, `TemplateAccent`): no fill, page background behind them. A **crayon frame** in navy (the landing page's "Made for every feed" line: `#crayon` filter, a bold pass and a faint offset pass), turning the template's color on hover and keyboard focus. A **colored line down the left** that follows the rounded corners, same crayon roughness. The template's **icon on a marker blob** in the top right (like the landing page FAQ icons), ink icon on a light blob. Short cards: no minimum height. Yellow uses **golden** for lines on the light page (lemon is hard to see), lemon at night.
+- **Icons on the blobs:** simple, one idea each. Feature walkthrough: cursor clicking. Logo reveal: puzzle piece. Moving words: "Aa". Product launch: megaphone. Explainer: message bubble with dots. Showreel: film strip. Make from a template: play. Edit my video: scissors. My own prompt: pencil. Lian rejected: sparkles, a phone (looked like a mouse), a sun, three dots in a row, big cut-off shapes, Lucide icons.
+- **Tried and rejected for cards:** full blob color fills (too loud), soft tint fills, white fills, a gradient glow from the bottom, scalloped left edge, a solid navy border.
+- **Sidebar:** floats with a gap around it, soft navy tint (`bg-navy/[0.04]`), no border. An icon-only button at the bottom makes it small (no "Smaller" word).
+- **Video cards:** same soft tint as the sidebar, crayon frame only on hover.
+- **Text boxes:** one focus line only, a teal border (no second ring).
