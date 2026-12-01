@@ -69,6 +69,29 @@ test('the sidebar moves between Home, Templates, Your videos and Settings', asyn
   await expect(page.getByRole('heading', { name: /What are we/ })).toBeVisible()
 })
 
+test('the sidebar can be made small, and Wrenn remembers it', async () => {
+  const page = await openHome()
+  const toggle = page.getByRole('button', { name: 'Full sidebar' })
+  const sidebar = page.locator('aside[data-sidebar]')
+
+  // The window is wide (1200px), so the sidebar starts full size with its button
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  const fullWidth = (await sidebar.boundingBox())!.width
+
+  await toggle.click()
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  await expect.poll(async () => (await sidebar.boundingBox())!.width).toBeLessThan(fullWidth)
+  // The places are still there, just slimmer
+  await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Templates', exact: true })).toBeVisible()
+
+  // Still small after a reload
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Full sidebar' })).toHaveAttribute('aria-expanded', 'false')
+
+  await page.getByRole('button', { name: 'Full sidebar' }).click()
+  await expect(page.getByRole('button', { name: 'Full sidebar' })).toHaveAttribute('aria-expanded', 'true')
+})
+
 test('Your videos with no videos yet points to making one', async () => {
   const page = await openHome()
   await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Your videos', exact: true }).click()
