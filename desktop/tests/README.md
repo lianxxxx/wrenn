@@ -31,9 +31,11 @@ If a test fails, Playwright tries it once more. A test that passes on the second
 `app.spec.ts` (the screens)
 
 - **First launch shows the setup screen.** With no settings yet, the setup screen opens. It only checks the screen shows; it never clicks Sign in.
+- **Sidebar.** Moves between Home, Templates, Your videos and Settings, and marks where you are.
+- **Small sidebar.** The button at the bottom makes the sidebar narrower (it says so to screen readers), and it stays small after a reload.
 - **Home.** Both cards show, "Edit my video" can't be clicked and says "Coming soon", and a video placed in the videos folder shows up under "Your videos".
 - **Template path.** Pick a template, then step 2: size, length and vibe can be picked, Wrenn's music is picked to start with. "Your own song" shows the song box and greys out Next until a song is added. "A new song" with no ElevenLabs key asks for the key and greys out Next. "No music" lets you go on. Step 3 shows, and "Make my video" stays greyed out with no files.
-- **My own prompt.** Save a template (name, prompt, credit): its card shows on the Pick screen with "Inspired by ...", it is saved in `custom-templates.json` and still there after reopening the app, picking it goes to the same steps, and Delete asks on the card first ("Keep it" or "Yes, delete").
+- **My own prompt.** Save a template (name, prompt, credit): its card shows on the Pick screen with "Inspired by ...", it is saved in `custom-templates.json` and still there after reopening the app, picking it goes to the same steps, and Delete asks on the card first ("Keep it" or "Yes, delete"). After a delete, keyboard focus moves to My own prompt instead of the top of the page.
 - **Settings.** Type an ElevenLabs key, click away, close and reopen the app: the key is still there. On disk the key is encrypted, never plain text (when Windows can encrypt).
 
 `start-job.spec.ts` (the main process)
@@ -46,7 +48,7 @@ If a test fails, Playwright tries it once more. A test that passes on the second
 
 - **"What does it do?" box.** The counter goes up as you type and typing stops at the limit (300, from `src/shared/limits.ts`).
 - **Advanced.** "Extra instructions" is hidden until you open Advanced, counts letters, and stays open with its text after Back and Next.
-- **Fonts box.** It shows with its hint, turns down a picture with a plain message, takes all four kinds of font, each file has its own x to remove it, and "Remove all" empties it.
+- **Fonts box.** It shows with its hint, turns down a picture with a plain message, takes all four kinds of font, each file has its own x to remove it (focus moves to the next x, not the top of the page), and "Remove all" empties it.
 
 `job.spec.ts` (starting a job, with the fake Claude Code)
 
@@ -72,6 +74,10 @@ If a test fails, Playwright tries it once more. A test that passes on the second
 
 `site-grab.spec.ts` ("Grab from my site", with a fake Claude Code)
 
-- **Grabs a site.** The test serves its own tiny website on this computer (127.0.0.1, never the internet). Wrenn is allowed to open it only because of a test-only setting, `WRENN_TEST_ALLOW_LOCAL_SITES` (`allowLocalSites` in `helpers.ts`). Checks the desktop and phone screenshots, the logo and the font file show in the upload boxes, the colors and font names show, one screenshot can be removed, and then the files reach the job folder and the colors and fonts reach `brief.json`.
+- **Grabs a site.** The test serves its own tiny website on this computer (127.0.0.1, never the internet). Wrenn is allowed to open it only because of a test-only setting, `WRENN_TEST_ALLOW_LOCAL_SITES` (`allowLocalSites` in `helpers.ts`). The font sits behind a redirect, so downloads must follow it. The link box keeps keyboard focus while Wrenn looks. Checks the desktop and phone screenshots, the logo and the font file show in the upload boxes, the colors and font names show, one screenshot can be removed, and then the files reach the job folder and the colors and fonts reach `brief.json`.
 - **Bad links.** A `file:` link and a page that isn't there both get a plain message, and nothing is left behind.
 - **Pages on this computer.** Without the test setting, a 127.0.0.1 link is turned down.
+
+`claude.spec.ts` (the Sign in command line, no window)
+
+- **Sign in after a one-click install.** Right after a hidden install, Claude Code is found by its full path (in quotes). The command line keeps those quotes, also for Windows user names with brackets or &, and plain `claude` from the PATH works too. Only the text is checked: no window opens and nothing signs in.
