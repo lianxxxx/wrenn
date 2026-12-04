@@ -42,37 +42,58 @@ const items: { id: NavId; label: string }[] = [
   { id: 'settings', label: 'Settings' }
 ]
 
-// The left side of the app: logo on top, then the four places you can go.
-// Wide windows show icon and label side by side. Narrower windows (under 1100px)
-// get a slim rail with the label under the icon, so the screens keep their room.
-// The active item sits on a sky marker blob, like the blob words.
-// On wide windows the user can make it small too (remembered on this computer).
+// Like YouTube: a top bar with the menu button and the logo, and the sidebar under it.
+// Full: icon and label side by side on a soft panel.
+// Small: a thin rail with the label under the icon, no panel, so the screens get the room.
+// Narrow windows (under 1100px) always get the small rail, and the menu button hides.
+// The user's choice is remembered on this computer.
 // "wide:" (main.css) means: a wide window, and the user didn't make it small.
 const SMALL_KEY = 'wrenn-sidebar-small'
 
-export function Sidebar({ active, onGo, disabled }: Props) {
+// Small or full, shared by the top bar's button and the sidebar
+export function useSidebarSmall(): [boolean, () => void] {
   const [small, setSmall] = useState(() => localStorage.getItem(SMALL_KEY) === '1')
-
   function toggle() {
     const next = !small
     setSmall(next)
     localStorage.setItem(SMALL_KEY, next ? '1' : '0')
   }
+  return [small, toggle]
+}
 
+// The strip across the top: menu button, then the logo (always full size, like YouTube).
+// It stays put while the screen scrolls.
+export function TopBar({ small, onToggle }: { small: boolean; onToggle: () => void }) {
+  return (
+    <header className="sticky top-0 z-10 flex h-16 shrink-0 items-center gap-sm bg-[var(--color-bg)] px-md">
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-label="Full sidebar"
+        aria-pressed={!small}
+        title={small ? 'Make the sidebar bigger' : 'Make the sidebar smaller'}
+        className="press hidden size-10 cursor-pointer items-center justify-center rounded-full text-navy-body hover:bg-navy/5 hover:text-navy min-[1100px]:flex"
+      >
+        <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+          <path d="M4 7h16M4 12h16M4 17h16" />
+        </svg>
+      </button>
+      <img
+        src={logo}
+        alt="Wrenn"
+        className="h-9 w-auto pl-sm min-[1100px]:pl-0 dark:[filter:drop-shadow(0_0_1px_#f3ebdd)_drop-shadow(0_0_1px_#f3ebdd)]"
+      />
+    </header>
+  )
+}
+
+export function Sidebar({ active, onGo, disabled, small }: Props & { small: boolean }) {
   return (
     <aside
       data-sidebar
       data-small={small || undefined}
-      className="sticky top-md m-md mr-0 flex h-[calc(100vh-32px)] w-[96px] shrink-0 flex-col rounded-lg bg-navy/[0.04] px-sm py-md wide:w-[232px] wide:px-md"
+      className="sticky top-16 mb-md ml-sm flex h-[calc(100vh-80px)] w-[80px] shrink-0 flex-col wide:ml-md wide:w-[232px] wide:rounded-lg wide:bg-navy/[0.04] wide:p-md"
     >
-      <div className="flex justify-center px-xs pb-lg wide:justify-start wide:px-sm">
-        <img
-          src={logo}
-          alt="Wrenn"
-          className="h-auto w-full max-w-[72px] wide:h-10 wide:w-auto wide:max-w-none dark:[filter:drop-shadow(0_0_1px_#f3ebdd)_drop-shadow(0_0_1px_#f3ebdd)]"
-        />
-      </div>
-
       <nav id="main-nav" aria-label="Main">
         <ul className="flex flex-col gap-xs">
           {items.map((item) => {
@@ -84,7 +105,7 @@ export function Sidebar({ active, onGo, disabled }: Props) {
                   onClick={() => onGo(item.id)}
                   disabled={disabled}
                   aria-current={isActive ? 'page' : undefined}
-                  className={`press relative isolate flex w-full cursor-pointer flex-col items-center gap-xs rounded-md px-xs py-sm text-center text-[0.8125rem] font-semibold leading-tight disabled:cursor-not-allowed disabled:opacity-50 wide:flex-row wide:gap-md wide:px-md wide:py-[10px] wide:text-left wide:text-base ${
+                  className={`press relative isolate flex w-full cursor-pointer flex-col items-center gap-[2px] rounded-md px-xs py-sm text-center text-[0.75rem] font-semibold leading-tight disabled:cursor-not-allowed disabled:opacity-50 wide:flex-row wide:gap-md wide:px-md wide:py-[10px] wide:text-left wide:text-base ${
                     isActive ? 'text-ink' : 'text-navy-body hover:bg-navy/5 hover:text-navy'
                   }`}
                 >
@@ -115,24 +136,6 @@ export function Sidebar({ active, onGo, disabled }: Props) {
           })}
         </ul>
       </nav>
-
-      {/* Only on wide windows: narrow ones always get the slim rail */}
-      <button
-        type="button"
-        onClick={toggle}
-        aria-label="Full sidebar"
-        aria-expanded={!small}
-        aria-controls="main-nav"
-        title={small ? 'Make the sidebar bigger' : 'Make the sidebar smaller'}
-        className="press mt-auto hidden size-10 cursor-pointer items-center justify-center self-center rounded-md text-navy-body hover:bg-navy/5 hover:text-navy min-[1100px]:flex wide:self-start wide:ml-sm"
-      >
-        {/* A panel with its side bar, and an arrow that points the way it will go */}
-        <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-          <rect x="3" y="4" width="18" height="16" rx="3" />
-          <path d="M9 4v16" />
-          <path d={small ? 'M13.5 10l2 2-2 2' : 'M15.5 10l-2 2 2 2'} />
-        </svg>
-      </button>
     </aside>
   )
 }
