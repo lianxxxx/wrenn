@@ -4,6 +4,7 @@
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { readFileSync } from 'fs'
 import { join } from 'path'
+import { DEFAULT_MODEL } from '../src/shared/models'
 import { launchApp, makeTempDirs, makeVideo, removeTempDirs, seedSettings, type TestDirs } from './helpers'
 
 let dirs: TestDirs
@@ -34,11 +35,43 @@ test('first launch shows the setup screen', async () => {
   app = launched.app
   const page = launched.page
   await expect(page.getByRole('heading', { name: "Let's get you set up" })).toBeVisible()
-  await expect(page.getByText('Install Claude Code').first()).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Claude/ })).toBeVisible()
   await expect(page.getByLabel('ElevenLabs key (optional)')).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Continue' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Continue' })).toBeDisabled()
   // No sidebar during setup
   await expect(page.getByRole('navigation', { name: 'Main' })).toHaveCount(0)
+})
+
+test('first launch asks Claude or ChatGPT, Free is coming later', async () => {
+  const launched = await launchApp(dirs, { hideCodex: true })
+  app = launched.app
+  const page = launched.page
+  await expect(page.getByRole('button', { name: /^Claude/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^ChatGPT/ })).toBeVisible()
+  const free = page.getByRole('button', { name: /^Free/ })
+  await expect(free).toBeVisible()
+  await expect(free).toHaveAttribute('aria-disabled', 'true')
+  await expect(free).toContainText('Coming in a future update')
+  // Clicking Free anyway does nothing: still on the pick step
+  await free.click({ force: true })
+  await expect(page.getByRole('button', { name: /^ChatGPT/ })).toBeVisible()
+})
+
+test("picking ChatGPT saves it and shows ChatGPT's install step", async () => {
+  const launched = await launchApp(dirs, { hideCodex: true })
+  app = launched.app
+  const page = launched.page
+  await page.getByRole('button', { name: /^ChatGPT/ }).click()
+  await expect(page.getByRole('button', { name: 'Install Codex' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'No ChatGPT plan yet? Get one at chatgpt.com' })).toBeVisible()
+  const settings = await page.evaluate(() =>
+    (window as unknown as { api: { getSettings: () => Promise<{ ai: string }> } }).api.getSettings()
+  )
+  expect(settings.ai).toBe('codex')
+
+  // Change goes back to the pick step
+  await page.getByRole('button', { name: 'Change AI' }).click()
+  await expect(page.getByRole('button', { name: /^Claude/ })).toBeVisible()
 })
 
 test('the sidebar moves between Home, Templates, Your videos and Settings', async () => {
@@ -75,21 +108,21 @@ test('the sidebar can be made small, and Wrenn remembers it', async () => {
   const sidebar = page.locator('aside[data-sidebar]')
 
   // The window is wide (1200px), so the sidebar starts full size with its button
-  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true')
   const fullWidth = (await sidebar.boundingBox())!.width
 
   await toggle.click()
-  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false')
   await expect.poll(async () => (await sidebar.boundingBox())!.width).toBeLessThan(fullWidth)
   // The places are still there, just slimmer
   await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Templates', exact: true })).toBeVisible()
 
   // Still small after a reload
   await page.reload()
-  await expect(page.getByRole('button', { name: 'Full sidebar' })).toHaveAttribute('aria-expanded', 'false')
+  await expect(page.getByRole('button', { name: 'Full sidebar' })).toHaveAttribute('aria-pressed', 'false')
 
   await page.getByRole('button', { name: 'Full sidebar' }).click()
-  await expect(page.getByRole('button', { name: 'Full sidebar' })).toHaveAttribute('aria-expanded', 'true')
+  await expect(page.getByRole('button', { name: 'Full sidebar' })).toHaveAttribute('aria-pressed', 'true')
 })
 
 test('Your videos with no videos yet points to making one', async () => {
@@ -173,12 +206,12 @@ test('template path: options, music choices and the upload step', async () => {
   await expect(page.getByText('Photos and screenshots')).toBeVisible()
   await expect(page.getByText('Fonts (optional)')).toBeVisible()
   await expect(page.getByLabel('What does it do? (optional)')).toBeVisible()
-  await expect(page.getByText('Add your brand name and at least one screenshot or recording.')).toBeVisible()
+  await expect(page.getByText('Add your brand name and your website link, a screenshot or a recording.')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Make my video' })).toBeDisabled()
 
   // A brand name alone isn't enough
   await page.getByLabel('Brand name').fill('Test Brand')
-  await expect(page.getByText('Add at least one screenshot or recording.')).toBeVisible()
+  await expect(page.getByText('Add your website link, a screenshot or a recording.')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Make my video' })).toBeDisabled()
 })
 
@@ -270,4 +303,50 @@ test('My own prompt: save a template, see its card, pick it, delete it', async (
   // The card is gone, so keyboard focus moves to My own prompt instead of the top of the page
   await expect(page.getByRole('button', { name: /My own prompt/ })).toBeFocused()
   expect(JSON.parse(readFileSync(join(dirs.userData, 'custom-templates.json'), 'utf8')).templates).toEqual([])
+})
+
+// Settings with Codex hidden, so picking ChatGPT shows "not installed" and nothing real runs
+async function openSettingsWithoutCodex(): Promise<Page> {
+  seedSettings(dirs, { setupDone: true })
+  const launched = await launchApp(dirs, { hideCodex: true })
+  app = launched.app
+  const page = launched.page
+  await expect(page.getByRole('heading', { name: /What are we/ })).toBeVisible()
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Settings' }).click()
+  await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible()
+  return page
+}
+
+function savedSettings(page: Page): Promise<{ ai: string; model: string }> {
+  return page.evaluate(() =>
+    (window as unknown as { api: { getSettings: () => Promise<{ ai: string; model: string }> } }).api.getSettings()
+  )
+}
+
+test('Settings switches to ChatGPT and back', async () => {
+  const page = await openSettingsWithoutCodex()
+  const aiGroup = page.getByRole('group', { name: 'Which AI makes your videos' })
+  await expect(aiGroup.getByRole('radio', { name: /Claude/ })).toBeChecked()
+  await expect(aiGroup.getByRole('radio', { name: /Free/ })).toBeDisabled()
+
+  await aiGroup.getByText('ChatGPT').click()
+  await expect(page.getByText("Not installed. Wrenn can't make videos without it.")).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Install Codex' })).toBeVisible()
+  await expect.poll(() => savedSettings(page)).toEqual(expect.objectContaining({ ai: 'codex', model: DEFAULT_MODEL.codex }))
+  // The model list is ChatGPT's now
+  await expect(page.getByRole('radio', { name: /GPT-6-Astra/ })).toBeVisible()
+
+  await aiGroup.getByText('Claude', { exact: true }).click()
+  await expect.poll(() => savedSettings(page)).toEqual(expect.objectContaining({ ai: 'claude', model: 'sonnet' }))
+  await expect(page.getByRole('radio', { name: /Sonnet/ })).toBeChecked()
+})
+
+test('the best model says Best videos', async () => {
+  const page = await openSettingsWithoutCodex()
+  const opus = page.getByRole('radio', { name: /Opus/ })
+  await expect(page.getByText('Opus').locator('..')).toContainText('Best videos')
+  await expect(page.getByText("Better models make better videos but use up your plan's limit faster.")).toBeVisible()
+  await page.getByText('Opus').click()
+  await expect(opus).toBeChecked()
+  await expect.poll(() => savedSettings(page)).toEqual(expect.objectContaining({ ai: 'claude', model: 'opus' }))
 })

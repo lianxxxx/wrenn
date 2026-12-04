@@ -7,6 +7,8 @@ export type Choice<T extends string> = {
   hint?: string
   // Optional little picture above the name, e.g. a size shape
   visual?: ReactNode
+  // Shown greyed out and can't be picked (for example "Free", coming later)
+  disabled?: boolean
 }
 
 type Props<T extends string> = {
@@ -34,17 +36,18 @@ export function ChoiceGroup<T extends string>({
       <legend className="mb-sm text-[0.9375rem] font-semibold text-navy">{legend}</legend>
       <div className={`grid gap-md ${columns}`}>
         {options.map((option) => (
-          <label key={option.id} className="cursor-pointer">
+          <label key={option.id} className={option.disabled ? 'cursor-not-allowed' : 'cursor-pointer'}>
             <input
               type="radio"
               name={name}
               value={option.id}
               checked={value === option.id}
+              disabled={option.disabled}
               onChange={() => onChange(option.id)}
               className="peer sr-only"
             />
             <span
-              className={`relative flex h-full flex-col items-center justify-center gap-sm rounded-md border-2 border-line bg-card px-md py-md text-center transition-colors duration-150 peer-checked:border-navy peer-checked:bg-sky-soft dark:peer-checked:bg-teal/25 peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-teal ${value === option.id ? '' : 'hover:border-navy/25'}`}
+              className={`relative flex h-full flex-col items-center justify-center gap-sm rounded-md border-2 border-line bg-card px-md py-md text-center transition-colors duration-150 peer-checked:border-navy peer-checked:bg-sky-soft dark:peer-checked:bg-teal/25 peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-teal ${option.disabled ? 'border-dashed' : value === option.id ? '' : 'hover:border-navy/25'}`}
             >
               {/* Check badge on the picked card, so "picked" doesn't rely on color alone */}
               {value === option.id && (
