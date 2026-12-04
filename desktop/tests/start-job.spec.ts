@@ -5,6 +5,7 @@
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { existsSync, readdirSync } from 'fs'
 import { join } from 'path'
+import { DEFAULT_MODEL } from '../src/shared/models'
 import { launchApp, makeFontFile, makePicture, makeTempDirs, removeTempDirs, seedSettings, type TestDirs } from './helpers'
 
 let dirs: TestDirs
@@ -91,7 +92,7 @@ test('startJob takes WOFF2, WOFF, TTF and OTF fonts', async () => {
   }))
   // The fonts pass the check, so the next thing missing is Claude Code (hidden in these tests)
   const error = await startJobError(request({ files: [{ path: picture, role: 'photo' }, ...fonts] }))
-  expect(error).toContain("Wrenn can't find Claude Code on this computer.")
+  expect(error).toContain('Finish setting up Claude in Settings.')
   expect(jobFolders()).toEqual([])
 })
 
@@ -100,4 +101,38 @@ test('startJob turns down a My own prompt template that was deleted', async () =
     "That template doesn't exist anymore. Pick another one."
   )
   expect(jobFolders()).toEqual([])
+})
+
+test('ChatGPT picked but not set up: plain message, no folder', async () => {
+  // Start again with ChatGPT saved as the AI. hideClaude hides Codex too (see helpers.ts).
+  await app.close()
+  seedSettings(dirs, { setupDone: true, ai: 'codex', model: DEFAULT_MODEL.codex })
+  ;({ app, page } = await launchApp(dirs, { hideClaude: true, hideCodex: true }))
+  await expect(page.getByRole('heading', { name: /What are we/ })).toBeVisible()
+
+  expect(await startJobError(request({}))).toContain('Finish setting up ChatGPT in Settings.')
+  expect(jobFolders()).toEqual([])
+})
+
+test('AI calls ignore an unknown AI name', async () => {
+  const result = await page.evaluate(async () => {
+    const api = (
+      window as unknown as {
+        api: {
+          checkAi: (ai: unknown) => Promise<unknown>
+          installAi: (ai: unknown) => Promise<unknown>
+          openAiSignIn: (ai: unknown) => Promise<unknown>
+        }
+      }
+    ).api
+    return {
+      check: await api.checkAi('gemini'),
+      install: await api.installAi('../claude'),
+      signIn: await api.openAiSignIn({ toString: 'claude' }).then(() => 'ignored')
+    }
+  })
+  // An unknown name is treated as "not there": nothing runs, nothing installs
+  expect(result.check).toEqual({ installed: false, signedIn: false })
+  expect(result.install).toEqual({ ok: false, message: "Wrenn doesn't know that AI." })
+  expect(result.signIn).toBe('ignored')
 })

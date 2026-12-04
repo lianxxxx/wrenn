@@ -23,26 +23,31 @@ If a test fails, Playwright tries it once more. A test that passes on the second
 ## Your real files are safe
 
 - Each test gets its own fresh temp folder for settings and videos, and deletes it when done. The app is pointed there with two test-only settings, `WRENN_TEST_USER_DATA` and `WRENN_TEST_OUTPUT_DIR` (see `src/main/index.ts` and `src/main/library.ts`).
-- The real Claude Code never runs, so no tokens are used. The startJob tests hide Claude Code from the app, just in case.
+- The real Claude Code and Codex (ChatGPT) never run, so no tokens are used. The startJob tests hide Claude Code from the app, just in case. `hideCodex` hides Codex the same way, and `hideClaude` / `fakeClaude` hide Codex too.
 - `job.spec.ts` does start video jobs, but with a fake Claude Code (`fakeClaude` in `helpers.ts`): a tiny script that only waits and never talks to anyone. The real one is hidden from the app at the same time. Each test cancels its job.
 
 ## What each test covers
 
 `app.spec.ts` (the screens)
 
-- **First launch shows the setup screen.** With no settings yet, the setup screen opens. It only checks the screen shows; it never clicks Sign in.
+- **First launch shows the setup screen.** With no settings yet, the setup screen opens on "Claude or ChatGPT?" and Continue is greyed out. It never clicks Sign in.
+- **Claude or ChatGPT.** Three choices show, and Free is greyed out with "Coming in a future update" (clicking it does nothing). Picking ChatGPT (with Codex hidden) saves it right away and shows "Install Codex" and the chatgpt.com link. "Change" goes back to the choices.
 - **Sidebar.** Moves between Home, Templates, Your videos and Settings, and marks where you are.
 - **Small sidebar.** The button at the bottom makes the sidebar narrower (it says so to screen readers), and it stays small after a reload.
 - **Home.** Both cards show, "Edit my video" can't be clicked and says "Coming soon", and a video placed in the videos folder shows up under "Your videos".
 - **Template path.** Pick a template, then step 2: size, length and vibe can be picked, Wrenn's music is picked to start with. "Your own song" shows the song box and greys out Next until a song is added. "A new song" with no ElevenLabs key asks for the key and greys out Next. "No music" lets you go on. Step 3 shows, and "Make my video" stays greyed out with no files.
 - **My own prompt.** Save a template (name, prompt, credit): its card shows on the Pick screen with "Inspired by ...", it is saved in `custom-templates.json` and still there after reopening the app, picking it goes to the same steps, and Delete asks on the card first ("Keep it" or "Yes, delete"). After a delete, keyboard focus moves to My own prompt instead of the top of the page.
 - **Settings.** Type an ElevenLabs key, click away, close and reopen the app: the key is still there. On disk the key is encrypted, never plain text (when Windows can encrypt).
+- **Settings: switch AI.** With Codex hidden, pick ChatGPT: the status card says it's not installed, offers "Install Codex", ChatGPT's models show, and settings save `codex` with its default model. Back to Claude: Sonnet again. Free can't be picked.
+- **Settings: models.** Opus says "Best videos", the line about the plan's limit shows, and picking Opus saves it.
 
 `start-job.spec.ts` (the main process)
 
 - **startJob turns down bad requests.** Sends broken requests (no brand name, "own" music with no song, unknown music, no files, a "What does it do?" or extra instructions over the limit, a picture sent as a font, a fake template, ElevenLabs with no key) and checks each gets a plain message, and that no job folder was made.
 - **A deleted own template.** A request for a "My own prompt" template that is not saved gets a plain message.
 - **startJob takes fonts.** WOFF2, WOFF, TTF and OTF files (upper case names too) pass the check.
+- **ChatGPT not set up.** With ChatGPT saved as the AI and Codex hidden, a video request gets "Finish setting up ChatGPT in Settings." and no job folder.
+- **Unknown AI names.** The AI calls (`checkAi`, `installAi`, `openAiSignIn`) ignore a name that isn't `claude` or `codex`: nothing runs or installs.
 
 `upload.spec.ts` (step 3, "Add your stuff")
 
@@ -57,6 +62,7 @@ If a test fails, Playwright tries it once more. A test that passes on the second
 - **Extra instructions.** Typed text is added to the end of the job's CLAUDE.md as a labelled note (a closing tag in it can't end the note early), never in brief.json, and left out when blank.
 - **timings.json.** With no file, a broken file or the wrong shape, the time left is the first-time guess. An older file without the music kind still loads, ElevenLabs runs don't slow down the guess for other music, and broken runs are skipped.
 - **Progress bar.** "Making your video" has a progress bar with its name, 0 to 100 values and a spoken value like "0%, about 8 min left". Screen readers hear the step, not the ticking numbers. Cancel asks first ("Yes, stop"), then goes back to the upload step and says the files are still there.
+- **AGENTS.md.** With a site section, a custom brief and extra instructions, the job's `AGENTS.md` (what Codex reads) is byte for byte the same as `CLAUDE.md`.
 - **From the upload screen.** Types the about text, adds a picture and a font, presses "Make my video": the about text is in brief.json and the font is in the job's assets folder.
 
 `eta.spec.ts` (the time left, no window)
@@ -78,6 +84,20 @@ If a test fails, Playwright tries it once more. A test that passes on the second
 - **Bad links.** A `file:` link and a page that isn't there both get a plain message, and nothing is left behind.
 - **Pages on this computer.** Without the test setting, a 127.0.0.1 link is turned down.
 
-`claude.spec.ts` (the Sign in command line, no window)
+`claude.spec.ts` (the Claude helper's command lines, no window)
 
+- **Background command.** Keeps today's limits (file tools only, 80 turns) and adds the model picked in Settings.
+- **Progress lines.** Claude Code's tool calls become "Looking at your files" and "Building your scenes".
 - **Sign in after a one-click install.** Right after a hidden install, Claude Code is found by its full path (in quotes). The command line keeps those quotes, also for Windows user names with brackets or &, and plain `claude` from the PATH works too. Only the text is checked: no window opens and nothing signs in.
+
+`settings-ai.spec.ts` (which AI and model, through the bridge)
+
+- **Defaults.** New settings are Claude and Sonnet. A junk AI or model in settings.json (hand-edited, older Wrenn) falls back to them, so junk never reaches a command line.
+- **Switching.** Switching AI resets a model that belongs to the other one (Opus never goes to ChatGPT), a model from the other AI is ignored, and both survive a restart.
+
+`codex.spec.ts` (the ChatGPT helper, no window)
+
+- **Run command.** Locked to the job folder with Codex's sandbox, skips the user's own Codex config and rules, never has `dangerously` or `--add-dir` in it.
+- **Login status.** "Logged in using ChatGPT", "Logged in using an API key" and "Not logged in" are read right (the API key one says so on screen).
+- **Sign in.** The command line keeps the quotes around a full path, like Claude's.
+- **Progress lines.** Codex's JSON events become "Looking at your files" and "Building your scenes".

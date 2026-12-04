@@ -12,6 +12,7 @@ import { readdir, readFile } from 'fs/promises'
 import { dirname, extname, join } from 'path'
 
 import { AUDIO_EXTS } from '../../shared/limits'
+import { parseAiJson } from '../aiJson'
 
 // The kinds of sound effects a scene may ask for
 export const SFX_TYPES = ['pop', 'whoosh', 'click', 'impact', 'riser'] as const
@@ -106,15 +107,15 @@ export async function listSfx(): Promise<Map<SfxType, SfxFile[]>> {
 // a missing file gives no hits, a broken one gives a warning and no hits. Never throws.
 export async function readHits(sceneDir: string, duration: number): Promise<Hit[]> {
   const file = join(sceneDir, 'sound.json')
-  let text: string
+  let text: Buffer
   try {
-    text = await readFile(file, 'utf8')
+    text = await readFile(file)
   } catch {
     return []
   }
 
   try {
-    const data = JSON.parse(text)
+    const data = parseAiJson(text) as { hits?: unknown }
     if (!data || !Array.isArray(data.hits)) throw new Error('no "hits" list')
     const hits: Hit[] = []
     for (const h of data.hits) {

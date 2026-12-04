@@ -30,6 +30,36 @@ test('ElevenLabs songs are timed apart from other sound', () => {
   expect(noSong.sound).toBe(DEFAULT_TIMES['30'].sound + SONG_EXTRA_SECONDS)
 })
 
+test('ChatGPT and Claude are timed apart', () => {
+  const runs = [
+    // Runs from before "ai" was saved were all Claude
+    { claude: 200, render: 80, sound: 10 },
+    { claude: 400, render: 120, sound: 30, ai: 'claude' as const },
+    { claude: 900, render: 100, sound: 20, ai: 'codex' as const }
+  ]
+  // The AI part only uses runs from the same AI. Rendering and sound use every run.
+  expect(averageTimes(runs, DEFAULT_TIMES['30'], 'other', 'claude')).toEqual({ claude: 300, render: 100, sound: 20 })
+  expect(averageTimes(runs, DEFAULT_TIMES['30'], 'other', 'codex')).toEqual({ claude: 900, render: 100, sound: 20 })
+  // No ChatGPT video yet: the first-time guess
+  expect(averageTimes(runs.slice(0, 2), DEFAULT_TIMES['30'], 'other', 'codex').claude).toBe(DEFAULT_TIMES['30'].claude)
+})
+
+test('while the AI still works, the bar stops before the render part', () => {
+  // The AI runs 10 times longer than expected: the bar must not say it's nearly done
+  const late = estimate({ stage: 'claude', times, elapsed: 3000, stageElapsed: 3000 })
+  const aiShare = times.claude / (times.claude + times.render + times.sound + 2)
+  expect(late.progress).toBeLessThanOrEqual(aiShare)
+  expect(late.progress).toBeLessThan(0.9)
+})
+
+test('each AI keeps its own newest runs', () => {
+  let runs = [{ claude: 100, render: 50, sound: 10, ai: 'claude' as const }]
+  for (let i = 0; i < KEEP_RUNS + 2; i++) runs = addRun(runs, { claude: 900, render: 50, sound: 10, ai: 'codex' })
+  // Many ChatGPT videos don't push out Claude's only run
+  expect(runs.filter((r) => r.ai === 'claude')).toHaveLength(1)
+  expect(runs.filter((r) => r.ai === 'codex')).toHaveLength(KEEP_RUNS)
+})
+
 test('keeps only the newest runs', () => {
   let runs = addRun(undefined, { claude: 1, render: 1, sound: 1 })
   for (let i = 2; i <= KEEP_RUNS + 2; i++) runs = addRun(runs, { claude: i, render: 1, sound: 1 })

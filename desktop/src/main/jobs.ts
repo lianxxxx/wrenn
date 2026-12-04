@@ -15,8 +15,10 @@ import { appendFile, copyFile, cp, mkdir, readdir, readFile, rename, rm, stat, w
 import { basename, dirname, extname, isAbsolute, join } from 'path'
 
 import type { CustomTemplate, JobEvent, JobRequest, MusicChoice, SiteBrand, SizeId } from '../preload'
+import { parseAiJson } from './aiJson'
 import { addSound } from './audio'
-import { findClaude } from './claude'
+import { helperFor, type AiHelper } from './ai'
+import { findClaude } from './ai/claude'
 import { getCustomTemplate } from './customTemplates'
 import { estimate, type EtaStage, type SoundKind, type StageTimes } from './eta'
 import { addVideo, outputDir, SIZES } from './library'
@@ -43,8 +45,10 @@ const MUSIC_CHOICES: MusicChoice[] = ['wrenn', 'own', 'elevenlabs', 'none']
 const MAX_SONG_BYTES = 200 * 1024 * 1024
 
 const POLL_MS = 2000
-// How long Claude Code may work on one video before Wrenn calls it stuck
-const CLAUDE_TIME_LIMIT_MS = 20 * 60 * 1000
+// A done.json that stays unreadable this long is broken, not half-written
+const BAD_DONE_LIMIT_MS = 30_000
+// How long the AI may work on one video before Wrenn calls it stuck
+const AI_TIME_LIMIT_MS = 20 * 60 * 1000
 // Old job folders are deleted when Wrenn starts (the videos themselves stay in Videos\Wrenn)
 const KEEP_JOBS_MS = 7 * 24 * 60 * 60 * 1000
 // Send at most about 10 progress updates per second to the screen
@@ -75,8 +79,13 @@ type RunningJob = {
   abort: AbortController
   // True while we read done.json or render, so the timer doesn't start a second render
   busy: boolean
-  // The background Claude Code process, while it's working
-  claude?: ChildProcess
+  // How many checks in a row found done.json but couldn't read it
+  badDoneChecks?: number
+  // The AI that makes this video (Claude Code or Codex), and the model picked in Settings
+  helper: AiHelper
+  model: string
+  // The background AI process, while it's working
+  ai?: ChildProcess
   // For the progress bar (see eta.ts): the video length, the expected seconds per part,
   // which part is running and since when, and how long the finished parts took
   length: JobRequest['length']
@@ -378,6 +387,9 @@ async function makeJobFolder(request: CheckedRequest, dir: string): Promise<stri
   if (request.site) await appendFile(join(dir, 'CLAUDE.md'), siteSection(), 'utf8')
   if (request.custom) await appendFile(join(dir, 'CLAUDE.md'), customBriefSection(request.custom), 'utf8')
   if (request.extra) await appendFile(join(dir, 'CLAUDE.md'), extraSection(request.extra), 'utf8')
+  // Codex (ChatGPT) only reads AGENTS.md, not CLAUDE.md. So it gets the same finished text,
+  // copied last so every addition above is in both.
+  await copyFile(join(dir, 'CLAUDE.md'), join(dir, 'AGENTS.md'))
   return ownSongFile
 }
 
@@ -415,28 +427,18 @@ async function openClaudeConsole(jobDir: string): Promise<void> {
   }
 }
 
-// The one line Wrenn gives Claude Code. The template's CLAUDE.md in the job folder does the rest.
-const PROMPT = 'make my video'
-// Only file tools, and only inside the job folder (Claude Code's working directory)
-const TOOLS = 'Read,Write,Edit,Glob,Grep'
+// Runs the user's own AI (Claude Code or Codex) in the background in the job folder.
+// It prints JSON lines, which we only use to show what it's doing (the helper reads them).
+async function runAi(job: RunningJob): Promise<void> {
+  const { helper } = job
+  const exe = await helper.find()
+  if (!exe) throw new Error(`Finish setting up ${helper.name} in Settings.`)
 
-// What Claude Code is doing, in plain words for the progress screen
-function activityFor(tool: string): string | undefined {
-  if (tool === 'Read' || tool === 'Glob' || tool === 'Grep') return 'Looking at your files'
-  if (tool === 'Write' || tool === 'Edit') return 'Building your scenes'
-  return undefined
-}
-
-// Runs the user's own Claude Code in the background in the job folder.
-// It streams JSON lines, which we only use to show what it's doing.
-async function runClaude(job: RunningJob): Promise<void> {
-  const claude = await requireClaude()
-
-  // Windows needs a shell because npm installs Claude Code as "claude.cmd".
-  // Every part is fixed text (no user input), so building the line ourselves is safe.
-  const line = `${claude} -p "${PROMPT}" --permission-mode acceptEdits --allowedTools "${TOOLS}" --max-turns 80 --output-format stream-json --verbose`
+  // Windows needs a shell because npm installs the tools as "claude.cmd" / "codex.cmd".
+  // The helper builds the line from fixed text and our own model list (no user input).
+  const line = helper.runCommand(exe, job.model)
   const child = spawn(line, { cwd: job.dir, shell: true, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
-  job.claude = child
+  job.ai = child
 
   let buffer = ''
   let lastActivity = ''
@@ -445,20 +447,11 @@ async function runClaude(job: RunningJob): Promise<void> {
     const lines = buffer.split('\n')
     buffer = lines.pop() ?? ''
     for (const text of lines) {
-      try {
-        const msg = JSON.parse(text)
-        const parts = msg?.message?.content
-        if (msg?.type !== 'assistant' || !Array.isArray(parts)) continue
-        for (const part of parts) {
-          const activity = part?.type === 'tool_use' ? activityFor(String(part.name)) : undefined
-          // Once rendering started, Claude Code's last tool calls must not move the screen back
-          if (activity && activity !== lastActivity && !job.busy) {
-            lastActivity = activity
-            send(job, { stage: 'waiting-for-claude', message: activity })
-          }
-        }
-      } catch {
-        // Not a JSON line: ignore it
+      const activity = helper.activity(text)
+      // Once rendering started, the AI's last steps must not move the screen back
+      if (activity && activity !== lastActivity && !job.busy) {
+        lastActivity = activity
+        send(job, { stage: 'waiting-for-claude', message: activity })
       }
     }
   })
@@ -466,42 +459,48 @@ async function runClaude(job: RunningJob): Promise<void> {
   let errors = ''
   child.stderr?.on('data', (chunk) => (errors = (errors + String(chunk)).slice(-2000)))
 
-  // Time limit: if Claude Code is still going after 20 minutes, it's stuck. Stop it and say so.
+  // Time limit: if the AI is still going after 20 minutes, it's stuck. Stop it and say so.
   const tooLong = setTimeout(() => {
     if (!jobs.has(job.id) || job.busy) return
-    stopClaude(job)
+    stopAi(job)
     send(job, {
       stage: 'failed',
-      message: 'Claude Code took too long, so Wrenn stopped it. Try again, maybe with fewer screenshots.'
+      message: `${helper.name} took too long, so Wrenn stopped it. Try again, maybe with fewer screenshots.`
     })
     finish(job)
-  }, CLAUDE_TIME_LIMIT_MS)
+  }, AI_TIME_LIMIT_MS)
 
   child.on('close', (code) => {
     clearTimeout(tooLong)
-    job.claude = undefined
-    // Give done.json a moment, then if it's still missing, Claude Code stopped without finishing
+    job.ai = undefined
+    // Give done.json a moment, then if it's still missing, the AI stopped without finishing
     setTimeout(() => {
       if (!jobs.has(job.id) || job.busy || existsSync(join(job.dir, 'done.json'))) return
-      console.error(`Claude Code stopped (code ${code}) for job ${job.id}:`, errors)
-      send(job, {
-        stage: 'failed',
-        message: "Claude Code stopped before your video was ready. Check you're still signed in, then try again."
-      })
+      console.error(`${helper.toolName} stopped (code ${code}) for job ${job.id}:`, errors)
+      send(job, { stage: 'failed', message: stoppedMessage(helper) })
       finish(job)
     }, POLL_MS + 500)
   })
 }
 
-// Stops the background Claude Code. On Windows it runs inside a shell, so stop the whole tree.
+// When the AI stops without a video. We don't always know why, so name the likely fixes.
+// Codex has no minimum version check (see the spec), so an old Codex is one of them.
+function stoppedMessage(helper: AiHelper): string {
+  if (helper.id === 'codex') {
+    return `${helper.name} stopped before your video was ready. Check you're still signed in and that Codex is up to date, then try again.`
+  }
+  return `${helper.name} stopped before your video was ready. Check you're still signed in, then try again.`
+}
+
+// Stops the background AI. On Windows it runs inside a shell, so stop the whole tree.
 // Waits for taskkill to finish (it takes a moment), so quitting right after a cancel
-// can't leave Claude Code running in the background.
-function stopClaude(job: RunningJob): void {
-  const child = job.claude
+// can't leave the AI running in the background.
+function stopAi(job: RunningJob): void {
+  const child = job.ai
   if (!child?.pid) return
   if (isWindows) spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true, timeout: 5000 })
   else child.kill()
-  job.claude = undefined
+  job.ai = undefined
 }
 
 // ---------------------------------------------------------------------------
@@ -559,7 +558,7 @@ function saveTimings(job: RunningJob): void {
   const { claude, render } = job.partTimes
   if (job.part !== 'sound' || claude === undefined || render === undefined) return
   const sound = (Date.now() - job.partStartedAt) / 1000
-  void recordRun(job.length, { claude, render, sound, kind: soundKind(job.music) })
+  void recordRun(job.length, { claude, render, sound, kind: soundKind(job.music), ai: job.helper.id })
 }
 
 // ---------------------------------------------------------------------------
@@ -653,9 +652,22 @@ async function checkForDone(job: RunningJob): Promise<void> {
 
   let done: { ok?: unknown; reason?: unknown }
   try {
-    done = JSON.parse(await readFile(doneFile, 'utf8'))
+    done = parseAiJson(await readFile(doneFile)) as { ok?: unknown; reason?: unknown }
   } catch {
-    // Claude Code may still be writing it: try again on the next check
+    // The AI may still be writing it: try again on the next check.
+    // But not forever: if it's still unreadable after about 30 seconds, it's broken.
+    job.badDoneChecks = (job.badDoneChecks ?? 0) + 1
+    // A cancel may have come in while we were reading: then there's nothing to report
+    if (job.abort.signal.aborted) return
+    if (job.badDoneChecks * POLL_MS >= BAD_DONE_LIMIT_MS) {
+      if (job.timer) clearInterval(job.timer)
+      // The AI may still be running: stop it so it doesn't keep using the user's plan
+      stopAi(job)
+      console.error(`done.json can't be read for job ${job.id}`)
+      send(job, { stage: 'failed', message: `${job.helper.name} finished, but Wrenn couldn't read the result. Try making it again.` })
+      finish(job)
+      return
+    }
     job.busy = false
     return
   }
@@ -670,7 +682,7 @@ async function checkForDone(job: RunningJob): Promise<void> {
     const reason =
       typeof done.reason === 'string' && done.reason.trim()
         ? done.reason.trim().slice(0, 300)
-        : "Claude Code couldn't make this video."
+        : `${job.helper.name} couldn't make this video.`
     send(job, { stage: 'failed', message: reason })
     finish(job)
     return
@@ -703,7 +715,7 @@ async function checkForDone(job: RunningJob): Promise<void> {
       send(job, {
         stage: 'failed',
         message:
-          "Wrenn couldn't turn Claude Code's work into a video. Open Claude Code again and ask it to fix the video."
+          `Wrenn couldn't turn ${job.helper.name}'s work into a video. Try making it again.`
       })
     }
   } finally {
@@ -718,8 +730,19 @@ async function checkForDone(job: RunningJob): Promise<void> {
 export async function startJob(sender: WebContents, input: unknown): Promise<{ jobId: string }> {
   const request = await checkRequest(input)
 
-  // Check for Claude Code before making any folders
-  await requireClaude()
+  // The AI and model the user picked in Settings
+  const settings = await getSettings()
+  const helper = helperFor(settings.ai)
+
+  // Check the AI is ready before making any folders. Someone can switch to ChatGPT in Settings
+  // and never finish setting it up, so say where to fix it.
+  const notReady = `Finish setting up ${helper.name} in Settings.`
+  if (!(await helper.find())) throw new Error(notReady)
+  // Codex only: never run it without its sandbox. (Claude skips the full check to start fast.)
+  if (helper.id === 'codex') {
+    const status = await helper.check()
+    if (!status.installed || !status.signedIn || status.sandboxMissing) throw new Error(notReady)
+  }
 
   const id = newJobId()
   const dir = join(jobsDir(), id)
@@ -746,17 +769,21 @@ export async function startJob(sender: WebContents, input: unknown): Promise<{ j
     abort: new AbortController(),
     busy: false,
     length: request.length,
-    times: await expectedTimes(request.length, soundKind(request.music)),
+    times: await expectedTimes(request.length, soundKind(request.music), helper.id),
     startedAt: Date.now(),
     part: 'claude',
     partStartedAt: Date.now(),
-    partTimes: {}
+    partTimes: {},
+    helper,
+    model: settings.model
   }
   jobs.set(id, job)
   try {
-    await runClaude(job)
+    await runAi(job)
   } catch (error) {
+    // The AI couldn't start: don't leave the folder behind
     jobs.delete(id)
+    await rm(dir, { recursive: true, force: true }).catch(() => undefined)
     throw error
   }
   job.timer = setInterval(() => void checkForDone(job), POLL_MS)
@@ -781,7 +808,7 @@ export function cancelJob(jobId: unknown): void {
   const job = jobs.get(jobId)
   if (!job) return
   job.abort.abort()
-  stopClaude(job)
+  stopAi(job)
   finish(job)
   send(job, { stage: 'cancelled' })
 }
@@ -806,7 +833,7 @@ export async function cleanOldJobs(): Promise<void> {
 export function stopAllJobs(): void {
   for (const job of jobs.values()) {
     job.abort.abort()
-    stopClaude(job)
+    stopAi(job)
     if (job.timer) clearInterval(job.timer)
     if (job.ticker) clearInterval(job.ticker)
   }

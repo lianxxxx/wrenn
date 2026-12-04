@@ -247,3 +247,23 @@ test('a My own prompt template uses the walkthrough rules with the prompt as the
   expect(text.match(/<\/user-brief>/g)).toHaveLength(1)
   expect(text.indexOf('## The creative brief')).toBeLessThan(text.indexOf('## Extra instructions'))
 })
+
+test('AGENTS.md (for ChatGPT) matches CLAUDE.md after every addition', async () => {
+  const id = 'custom-0123456789ab'
+  writeFileSync(
+    join(dirs.userData, 'custom-templates.json'),
+    JSON.stringify({ templates: [{ id, name: 'Neon', prompt: 'Dark and loud.', createdAt: new Date().toISOString() }] }),
+    'utf8'
+  )
+  // A site section, a custom brief and extra instructions: everything that adds to CLAUDE.md
+  const { jobId } = await startAndCancel({
+    templateId: id,
+    extra: 'Use teal.',
+    site: { url: 'https://example.com', colors: ['#219ebc'], fonts: ['Inter'] }
+  })
+  const dir = join(dirs.userData, 'jobs', jobId)
+  const claudeMd = readFileSync(join(dir, 'CLAUDE.md'))
+  expect(claudeMd.toString()).toContain('## Colors and fonts from the user')
+  expect(claudeMd.toString()).toContain('## Extra instructions from the user')
+  expect(readFileSync(join(dir, 'AGENTS.md')).equals(claudeMd)).toBe(true)
+})
