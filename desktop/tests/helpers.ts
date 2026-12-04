@@ -36,7 +36,7 @@ export function removeTempDirs(dirs: TestDirs): void {
 }
 
 // Writes settings.json the way the app does. setupDone: true skips the setup screen.
-export function seedSettings(dirs: TestDirs, settings: { setupDone: boolean }): void {
+export function seedSettings(dirs: TestDirs, settings: Record<string, unknown>): void {
   writeFileSync(join(dirs.userData, 'settings.json'), JSON.stringify(settings, null, 2), 'utf8')
 }
 
@@ -47,10 +47,12 @@ export function seedSettings(dirs: TestDirs, settings: { setupDone: boolean }): 
 // options.fakeClaude: hides the real Claude Code too, and puts a fake "claude" in its place.
 // The fake only waits (it calls no one and uses no tokens), so a video job can start and
 // sit on "Making your video". Call stopFakeClaude before closing the app.
+// options.hideCodex: the app can't find Codex (ChatGPT) at all. hideClaude and fakeClaude hide
+// Codex too, so a test can never start the real one either.
 // options.allowLocalSites: "Grab from my site" may open 127.0.0.1, so a test can serve its own page.
 export async function launchApp(
   dirs: TestDirs,
-  options: { hideClaude?: boolean; fakeClaude?: boolean; allowLocalSites?: boolean } = {}
+  options: { hideClaude?: boolean; fakeClaude?: boolean; hideCodex?: boolean; allowLocalSites?: boolean } = {}
 ): Promise<{ app: ElectronApplication; page: Page }> {
   if (!existsSync(APP_ENTRY)) throw new Error(`Built app not found at ${APP_ENTRY}. Run "npm test" (it builds first).`)
 
@@ -74,6 +76,17 @@ export async function launchApp(
     // Wrenn also looks in ~/.local/bin, so point the home folder at the temp folder
     env.USERPROFILE = dirs.root
     env.HOME = dirs.root
+  }
+
+  if (options.hideClaude || options.fakeClaude || options.hideCodex) {
+    // Same for Codex: drop every PATH folder that has it
+    const pathKey = Object.keys(env).find((k) => k.toUpperCase() === 'PATH') ?? 'PATH'
+    env[pathKey] = (env[pathKey] ?? '')
+      .split(delimiter)
+      .filter((folder) => !['codex', 'codex.exe', 'codex.cmd'].some((name) => existsSync(join(folder, name))))
+      .join(delimiter)
+    // Wrenn also looks in %LOCALAPPDATA%\Programs\OpenAI\Codex\bin (OpenAI's installer)
+    env.LOCALAPPDATA = dirs.root
   }
 
   if (options.fakeClaude) {

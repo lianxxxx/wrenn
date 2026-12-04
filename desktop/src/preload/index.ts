@@ -1,17 +1,26 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 
+import type { AiId } from '../shared/models'
+
+// Which AI makes the videos ("claude" or "codex"). Defined with the model lists in shared/models.ts.
+export type { AiId } from '../shared/models'
+
 // ---------------------------------------------------------------------------
 // Shared types: the screens and the main process both use these.
 // ---------------------------------------------------------------------------
 
-// What the Claude Code check sends back. Only yes/no and the version: no account info.
-export type ClaudeStatus = {
+// What the AI check (Claude Code or Codex) sends back. Only yes/no and the version: no account info.
+export type AiStatus = {
   installed: boolean
   signedIn: boolean
   version?: string
+  // Codex only: signed in with an API key instead of a ChatGPT account (the user pays per use)
+  apiKey?: boolean
+  // Codex only: its safety sandbox doesn't work on this computer, so Wrenn won't run it
+  sandboxMissing?: boolean
 }
 
-// What "Install Claude Code" sends back. message is plain words for the screen.
+// What "Install" sends back. message is plain words for the screen.
 export type InstallResult = { ok: true } | { ok: false; message: string }
 
 export type SizeId = 'reels' | 'feed' | 'square' | 'youtube'
@@ -23,6 +32,10 @@ export type Settings = {
   // ElevenLabs key (optional, for ElevenLabs music now and voiceover later).
   // Stored encrypted when Windows allows it. The name stays "voiceoverKey" so saved settings keep working.
   voiceoverKey: string
+  // Which AI makes the videos. "codex" is shown as "ChatGPT" on screens.
+  ai: AiId
+  // The model id for that AI, always one from MODELS[ai] in shared/models.ts
+  model: string
 }
 
 // Where the video's music comes from
@@ -133,12 +146,12 @@ const api = {
   // Opens Wrenn's video folder in File Explorer. Resolves to an error message, or "".
   openOutputFolder: (): Promise<string> => ipcRenderer.invoke('open-output-folder'),
 
-  // Is Claude Code installed and signed in?
-  checkClaude: (): Promise<ClaudeStatus> => ipcRenderer.invoke('check-claude'),
-  // Opens Claude Code's own sign-in window (which opens the browser)
-  openClaudeSignIn: (): Promise<void> => ipcRenderer.invoke('open-claude-sign-in'),
-  // Installs Claude Code in the background with Anthropic's own installer (takes about a minute)
-  installClaude: (): Promise<InstallResult> => ipcRenderer.invoke('install-claude'),
+  // Is this AI (Claude Code or Codex) installed and signed in?
+  checkAi: (ai: AiId): Promise<AiStatus> => ipcRenderer.invoke('check-ai', ai),
+  // Opens the AI's own sign-in window (which opens the browser)
+  openAiSignIn: (ai: AiId): Promise<void> => ipcRenderer.invoke('open-ai-sign-in', ai),
+  // Installs the AI in the background with its maker's own installer (takes about a minute)
+  installAi: (ai: AiId): Promise<InstallResult> => ipcRenderer.invoke('install-ai', ai),
 
   // The real path of a file the user dropped or picked (needed to copy it into a job)
   getPathForFile: (file: File): string => webUtils.getPathForFile(file),

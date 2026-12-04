@@ -9,13 +9,17 @@ import { app, safeStorage } from 'electron'
 import { promises as fs } from 'fs'
 import { join } from 'path'
 
-import type { Settings } from '../preload'
+import type { AiId, Settings } from '../preload'
+import { DEFAULT_MODEL, isAiId, isModelFor } from '../shared/models'
 
-const DEFAULTS: Settings = { setupDone: false, voiceoverKey: '' }
+// No AI saved yet: Claude, on its middle model
+const DEFAULTS: Settings = { setupDone: false, voiceoverKey: '', ai: 'claude', model: DEFAULT_MODEL.claude }
 
 // What actually goes into the file. The key is in one of the two key fields, never both.
 type SettingsFile = {
   setupDone?: boolean
+  ai?: string
+  model?: string
   // base64 of the encrypted key (the normal case)
   voiceoverKeyEncrypted?: string
   // plain key, only when encryption isn't available on this computer
@@ -56,9 +60,14 @@ export async function getSettings(): Promise<Settings> {
     const text = await fs.readFile(settingsPath(), 'utf8')
     const file = JSON.parse(text) as SettingsFile
     if (file && typeof file === 'object') {
+      // The file could be hand-edited or from an older Wrenn: an AI or model we don't know
+      // falls back to the defaults, so junk never reaches a command line
+      const ai: AiId = isAiId(file.ai) ? file.ai : DEFAULTS.ai
       settings = {
         setupDone: typeof file.setupDone === 'boolean' ? file.setupDone : DEFAULTS.setupDone,
-        voiceoverKey: await decryptKey(file)
+        voiceoverKey: await decryptKey(file),
+        ai,
+        model: isModelFor(ai, file.model) ? (file.model as string) : DEFAULT_MODEL[ai]
       }
     }
   } catch {
@@ -71,11 +80,22 @@ export async function getSettings(): Promise<Settings> {
 
 // Only keeps keys we know, with the right type. The changes come from the page,
 // so anything else is ignored.
-function cleanChanges(changes: unknown): Partial<Settings> {
+// current: the settings before this save, so a model is checked against the AI it will go with.
+function cleanChanges(changes: unknown, current: Settings): Partial<Settings> {
   const clean: Partial<Settings> = {}
   if (!changes || typeof changes !== 'object') return clean
   const input = changes as Record<string, unknown>
   if (typeof input.setupDone === 'boolean') clean.setupDone = input.setupDone
+  if (isAiId(input.ai)) clean.ai = input.ai
+  // The AI after this save: the new one if this change picks one
+  const ai = clean.ai ?? current.ai
+  if (isModelFor(ai, input.model)) {
+    clean.model = input.model as string
+  } else if (clean.ai && clean.ai !== current.ai && !isModelFor(ai, current.model)) {
+    // Switched AI, and the old model belongs to the other one ("opus" can't go to ChatGPT):
+    // start the new AI on its default model
+    clean.model = DEFAULT_MODEL[ai]
+  }
   // API keys are short. A very long string is a mistake, so it's ignored.
   if (typeof input.voiceoverKey === 'string' && input.voiceoverKey.length <= 500) {
     clean.voiceoverKey = input.voiceoverKey.trim()
@@ -86,7 +106,7 @@ function cleanChanges(changes: unknown): Partial<Settings> {
 // Writes the file safely: first to a temp file, then swaps it in. If the app closes
 // halfway, the old settings file is still whole.
 async function writeFile(settings: Settings): Promise<void> {
-  const file: SettingsFile = { setupDone: settings.setupDone }
+  const file: SettingsFile = { setupDone: settings.setupDone, ai: settings.ai, model: settings.model }
   if (settings.voiceoverKey) {
     if (await safeStorage.isAsyncEncryptionAvailable()) {
       file.voiceoverKeyEncrypted = (await safeStorage.encryptStringAsync(settings.voiceoverKey)).toString('base64')
@@ -107,7 +127,7 @@ async function writeFile(settings: Settings): Promise<void> {
 export async function saveSettings(changes: unknown): Promise<Settings> {
   const run = async (): Promise<Settings> => {
     const current = await getSettings()
-    const next: Settings = { ...current, ...cleanChanges(changes) }
+    const next: Settings = { ...current, ...cleanChanges(changes, current) }
     await writeFile(next)
     cache = next
     return { ...next }
