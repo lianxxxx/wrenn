@@ -35,7 +35,7 @@ export function Hero() {
         {/* Small keyword line inside the H1, so Google knows what the page is about */}
         <span className="mb-md block font-body text-base font-semibold leading-snug text-navy-body sm:text-lg">
           AI motion graphics video maker for Windows
-        </span>
+        </span>{" "}
         No prompts.
         <br />
         Just{" "}
