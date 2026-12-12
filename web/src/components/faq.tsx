@@ -28,9 +28,15 @@ const icons = [
   <path key="needs" d="M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2" />,
   // Mac: a laptop
   <path key="mac" d="M5 5h14v10H5zM2 19h20" />,
+  // Claude Code video: a play button
+  <path key="claude-video" d="M4 5h16v14H4zM10 9v6l5-3z" />,
+  // Product demo: a phone
+  <path key="demo" d="M8 3h8v18H8zM11 18h2" />,
 ];
 
-const faqs: { q: string; a: string; steps?: string[] }[] = [
+// Exported so the page can turn it into FAQPage structured data (app/page.tsx).
+// The last two come from Google's "People also ask" boxes (docs/seo/2026-12-07.md).
+export const faqs: { q: string; a: string; steps?: string[] }[] = [
   {
     q: "Is Wrenn really free?",
     a: "Wrenn itself is free, with no sign-up and no watermark. But you need a paid Claude plan, because Wrenn uses your own Claude Code to build each video. So the only cost is your Claude plan.",
@@ -76,6 +82,14 @@ const faqs: { q: string; a: string; steps?: string[] }[] = [
   {
     q: "Is there a Mac version?",
     a: "Not yet. Wrenn is Windows only for now.",
+  },
+  {
+    q: "Can Claude Code make a video?",
+    a: "Yes. Claude Code can write the code for each scene of a video, and Wrenn records it to MP4. You pick a template and add your screenshots, Wrenn asks your Claude Code to build the scenes, then saves the finished video with music. You never type a prompt.",
+  },
+  {
+    q: "How do I make a product demo video for my app?",
+    a: "Take a few screenshots or a short screen recording of your app. In Wrenn, pick a template and a size, drop in the files, and add your app name and a call to action. Click Render and you get an MP4 with motion, text and music, ready for TikTok, Reels or YouTube.",
   },
 ];
 

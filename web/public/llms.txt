@@ -1,0 +1,16 @@
+# Wrenn
+
+> Wrenn is a free, open-source Windows app that makes motion graphics promo videos for apps and brands. You pick a template, add screenshots, a logo or a screen recording, and click render. Wrenn runs your own Claude Code in the background, so there is nothing to prompt. The finished video is an MP4 saved on your computer.
+
+- [Home](https://wrenn.leyanne.com): what Wrenn does, how it works, FAQ, download
+- [Source code](https://github.com/lianxxxx/wrenn): MIT license
+- [Privacy](https://wrenn.leyanne.com/privacy): no servers, your files stay on your computer
+- [Credits](https://wrenn.leyanne.com/credits): music and sound sources
+
+## Facts
+
+- Platform: Windows 10 and 11 (64-bit). No Mac version yet.
+- Price: free, no sign-up, no watermark. Needs a paid Claude plan with Claude Code signed in.
+- Video sizes: 9:16 (TikTok, Reels, Stories), 4:5 (Instagram and Facebook feed), 1:1 (square), 16:9 (YouTube, websites).
+- Music and sound effects are included. ElevenLabs voiceover is optional, with your own API key.
+- Privacy: Wrenn has no servers. Your files and videos are never uploaded by Wrenn.

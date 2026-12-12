@@ -30,12 +30,15 @@ const themeScript =
 // The 5 dots from the videos, in the blob colors
 const loaderDots = ["bg-teal", "bg-lime", "bg-lemon", "bg-orange", "bg-red"];
 
-// Title and description use what people search for ("motion graphics app", "video maker
-// for windows", "promo video maker"; DataForSEO, US, Nov 2026). Pages add their own title
-// through the template, e.g. "Privacy · Wrenn".
-const TITLE = "Wrenn: Motion graphics video maker for Windows";
+// Title and description use what people search for ("ai motion graphics" 480/mo, "promo video
+// maker" 260/mo, "product demo video maker" 90/mo; DataForSEO, US, Dec 2026, see docs/seo).
+// Pages add their own title through the template, e.g. "Privacy · Wrenn".
+const TITLE = "Wrenn: AI motion graphics and promo video maker for Windows";
 const DESCRIPTION =
-  "Make motion graphics promo videos for your app or brand on Windows. Wrenn uses your own Claude Code, so there's nothing to type. No prompts. Just render.";
+  "Make motion graphics promo videos and product demos for your app on Windows. Pick a template, drop in screenshots, hit render. Free, using your own Claude Code.";
+const OG_TITLE = "Wrenn: turn app screenshots into promo videos";
+const OG_DESCRIPTION =
+  "A free Windows app that makes motion graphics videos for your app or brand. No prompts, no editing. Pick a template and render.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -44,8 +47,8 @@ export const metadata: Metadata = {
   alternates: { canonical: "/" },
   // Link previews (Facebook, X, Slack, Discord...). The picture comes from opengraph-image.tsx.
   openGraph: {
-    title: TITLE,
-    description: DESCRIPTION,
+    title: OG_TITLE,
+    description: OG_DESCRIPTION,
     url: "/",
     siteName: "Wrenn",
     type: "website",
@@ -53,8 +56,8 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: TITLE,
-    description: DESCRIPTION,
+    title: OG_TITLE,
+    description: OG_DESCRIPTION,
   },
 };
 
