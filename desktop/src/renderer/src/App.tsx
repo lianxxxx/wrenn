@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { MarkerFilters } from './components/BlobWord'
 import { Header } from './components/Header'
-import { Sidebar, type NavId } from './components/Sidebar'
+import { Sidebar, TopBar, useSidebarSmall, type NavId } from './components/Sidebar'
 import { UpdateBanner } from './components/UpdateBanner'
 import {
   applyGrab,
@@ -65,6 +65,8 @@ function App() {
   // Null until the settings file is read, so the wrong first screen never flashes
   const [settings, setSettings] = useState<SettingsData | null>(null)
   const [screen, setScreen] = useState<Screen>('setup')
+  // Sidebar full or small (the top bar's menu button switches it)
+  const [sidebarSmall, toggleSidebar] = useSidebarSmall()
 
   const [templateDraft, setTemplateDraft] = useState<TemplateDraft>(emptyTemplateDraft)
   const [editDraft, setEditDraft] = useState<EditDraft>(emptyEditDraft)
@@ -95,6 +97,13 @@ function App() {
   const [updateDismissed, setUpdateDismissed] = useState(false)
   useEffect(() => window.api.onUpdateReady(setUpdateVersion), [])
 
+  // True while "Make my video" grabs screenshots from the user's site first
+  const [autoGrabbing, setAutoGrabbing] = useState(false)
+  // The newest draft and screen, for code that waits a long time (the grab) and must not
+  // use an old copy
+  const latest = useRef({ draft: templateDraft, screen })
+  latest.current = { draft: templateDraft, screen }
+
   const updateTemplate = (changes: Partial<TemplateDraft>) => setTemplateDraft((d) => ({ ...d, ...changes }))
   // "Grab from my site" finished. Uses the newest draft, since the grab takes a while.
   const applySiteGrab = (grab: SiteGrab) => setTemplateDraft((d) => applyGrab(d, grab))
@@ -105,7 +114,7 @@ function App() {
     let alive = true
     window.api
       .getSettings()
-      .catch((): SettingsData => ({ setupDone: false, voiceoverKey: '' }))
+      .catch((): SettingsData => ({ setupDone: false, voiceoverKey: '', ai: 'claude', model: 'sonnet' }))
       .then((loaded) => {
         if (!alive) return
         setSettings(loaded)
@@ -189,18 +198,32 @@ function App() {
     startingRef.current = true
     earlyEvents.current.clear()
     try {
+      // A link but no screenshots yet (they never clicked Grab): grab from the site first,
+      // so the link alone is enough
+      let draft = templateDraft
+      const siteUrl = draft.siteUrl.trim()
+      const noScreens = draft.photos.length === 0 && draft.recordings.length === 0
+      if (rulesFor(draft.templateId).needs === 'screens' && noScreens && siteUrl) {
+        setAutoGrabbing(true)
+        const grab = await window.api.grabSite(siteUrl)
+        // The grab takes a while: use what the user typed in the meantime, not the old copy
+        draft = applyGrab(latest.current.draft, grab)
+        setTemplateDraft((d) => applyGrab(d, grab))
+        // They left the upload step while it grabbed: don't start a video behind their back
+        if (latest.current.screen !== 'template-upload') return
+      }
       const request: JobRequest = {
-        templateId: templateDraft.templateId,
-        size: templateDraft.size,
-        length: templateDraft.length,
-        vibe: templateDraft.vibe,
-        brandName: templateDraft.brandName.trim(),
-        endingText: templateDraft.cta.trim(),
-        about: templateDraft.about.trim(),
-        extra: templateDraft.extra.trim(),
-        files: draftFiles(templateDraft),
-        ...draftMusic(templateDraft),
-        ...(templateDraft.site ? { site: templateDraft.site } : {})
+        templateId: draft.templateId,
+        size: draft.size,
+        length: draft.length,
+        vibe: draft.vibe,
+        brandName: draft.brandName.trim(),
+        endingText: draft.cta.trim(),
+        about: draft.about.trim(),
+        extra: draft.extra.trim(),
+        files: draftFiles(draft),
+        ...draftMusic(draft),
+        ...(draft.site ? { site: draft.site } : {})
       }
       const { jobId } = await window.api.startJob(request)
       jobIdRef.current = jobId
@@ -213,6 +236,7 @@ function App() {
       setStartError(cleanError(error))
     } finally {
       setStarting(false)
+      setAutoGrabbing(false)
       startingRef.current = false
       earlyEvents.current.clear()
     }
@@ -277,10 +301,12 @@ function App() {
   const outputFolder = videos[0] ? folderOf(videos[0].filePath) : DEFAULT_FOLDER
 
   return (
-    <div className="flex min-h-screen">
+    <div className="flex min-h-screen flex-col">
       <MarkerFilters />
+      {!busy && <TopBar small={sidebarSmall} onToggle={toggleSidebar} />}
+      <div className="flex flex-1">
       {/* Locked for the moment a video is starting, so a click can't race it */}
-      {!busy && <Sidebar active={navFor(screen)} onGo={goTo} disabled={starting} />}
+      {!busy && <Sidebar active={navFor(screen)} onGo={goTo} disabled={starting} small={sidebarSmall} />}
       <div className="flex min-w-0 flex-1 flex-col">
         {busy && <Header />}
         {/* Hidden while a video is being made, so a restart can't cut a job short.
@@ -297,10 +323,16 @@ function App() {
           tabIndex={-1}
           // Short "moment" screens sit in the middle. Step and form screens start at the top,
           // so the title and Back link stay in the same spot from step to step.
-          className={`screen-in flex flex-1 flex-col px-xl pb-2xl outline-none ${centered ? 'justify-center pt-md' : 'pt-2xl'}`}
+          className={`screen-in flex flex-1 flex-col px-xl pb-2xl outline-none ${centered ? 'justify-center pt-md' : 'pt-md'}`}
         >
           {screen === 'setup' && (
             <Setup
+              ai={settings.ai}
+              onPickAi={async (ai) => {
+                const saved = await window.api.saveSettings({ ai })
+                // Keep the ElevenLabs key typed on this screen: it only saves on Continue
+                setSettings((current) => ({ ...saved, voiceoverKey: current?.voiceoverKey ?? saved.voiceoverKey }))
+              }}
               voiceoverKey={settings.voiceoverKey}
               onKeyChange={(voiceoverKey) => setSettings({ ...settings, voiceoverKey })}
               onContinue={async () => {
@@ -378,9 +410,13 @@ function App() {
               draft={templateDraft}
               onChange={updateTemplate}
               onSiteGrabbed={applySiteGrab}
-              onBack={() => setScreen('template-options')}
+              // Not while a video is starting (the site grab can take 20 seconds)
+              onBack={() => {
+                if (!startingRef.current) setScreen('template-options')
+              }}
               onGenerate={startTemplateJob}
               starting={starting}
+              grabbing={autoGrabbing}
               error={startError}
               stopped={stopped}
             />
@@ -426,12 +462,17 @@ function App() {
   
           {screen === 'settings' && (
             <Settings
+              ai={settings.ai}
+              model={settings.model}
+              onChangeAi={(ai) => saveSettings({ ai })}
+              onChangeModel={(model) => saveSettings({ model })}
               voiceoverKey={settings.voiceoverKey}
               onSaveKey={(voiceoverKey) => saveSettings({ voiceoverKey })}
               outputFolder={outputFolder}
             />
           )}
         </main>
+      </div>
       </div>
     </div>
   )

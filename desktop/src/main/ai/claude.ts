@@ -1,31 +1,15 @@
-// Finds the user's own Claude Code and asks it if they're signed in.
+// The Claude helper: finds the user's own Claude Code and asks it if they're signed in.
 // Wrenn never reads the user's Claude login files: it only asks Claude Code itself,
 // and only passes "installed / version / signed in" to the screens (no email, no account info).
 
-import { exec, execFile, spawn, spawnSync } from 'child_process'
+import { spawn } from 'child_process'
 import { existsSync } from 'fs'
 import { homedir } from 'os'
 import { join } from 'path'
 
-import type { ClaudeStatus, InstallResult } from '../preload'
-
-const isWindows = process.platform === 'win32'
-
-// Runs a command and resolves with what it printed. Never throws: a failure resolves
-// with ok: false. Windows needs a shell because npm installs Claude Code as "claude.cmd".
-// There we build the line ourselves: every part is fixed text (no user input), and
-// passing a list of args together with a shell is deprecated in Node.
-function run(command: string, args: string[], timeoutMs = 15000): Promise<{ ok: boolean; out: string }> {
-  return new Promise((resolve) => {
-    const done = (error: Error | null, stdout: string | Buffer): void =>
-      resolve({ ok: !error, out: String(stdout).trim() })
-    if (isWindows) {
-      exec([command, ...args].join(' '), { timeout: timeoutMs, windowsHide: true }, done)
-    } else {
-      execFile(command, args, { timeout: timeoutMs, windowsHide: true }, done)
-    }
-  })
-}
+import type { AiStatus, InstallResult } from '../../preload'
+import { isWindows, parseJsonLine, run, runHiddenInstaller } from './shell'
+import type { AiHelper } from './types'
 
 // Where is Claude Code? First the PATH, then the native installer's usual spot.
 // Returns a command ready for a command line ("claude", or a quoted full path), or null.
@@ -39,7 +23,7 @@ export async function findClaude(): Promise<string | null> {
   return null
 }
 
-export async function checkClaude(): Promise<ClaudeStatus> {
+export async function checkClaude(): Promise<AiStatus> {
   const claude = await findClaude()
   if (!claude) return { installed: false, signedIn: false }
 
@@ -48,12 +32,7 @@ export async function checkClaude(): Promise<ClaudeStatus> {
 
   // Prints JSON like { "loggedIn": true, ... } and uses no tokens
   const auth = await run(claude, ['auth', 'status'])
-  let signedIn = false
-  try {
-    signedIn = JSON.parse(auth.out).loggedIn === true
-  } catch {
-    signedIn = false
-  }
+  const signedIn = parseJsonLine(auth.out)?.loggedIn === true
 
   // "2.1.319 (Claude Code)" -> "2.1.319"
   return { installed: true, signedIn, version: version.out.split(' ')[0] }
@@ -95,9 +74,6 @@ export async function openClaudeSignIn(): Promise<void> {
 const INSTALL_WINDOWS = 'irm https://claude.ai/install.ps1 | iex'
 const INSTALL_MAC_LINUX = 'curl -fsSL https://claude.ai/install.sh | bash'
 
-// A slow connection can take a while, but not forever
-const INSTALL_TIMEOUT_MS = 10 * 60 * 1000
-
 const INSTALL_FAILED = "Couldn't install Claude Code. Check your internet connection and try again."
 
 // The install that's running right now, if any. Setup and Settings both get this same one,
@@ -121,43 +97,7 @@ async function runInstaller(): Promise<InstallResult> {
   // Already there? Nothing to do.
   if (await findClaude()) return { ok: true }
 
-  const exitedOk = await new Promise<boolean>((resolve) => {
-    const child = isWindows
-      ? spawn(
-          powershellPath(),
-          ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', INSTALL_WINDOWS],
-          { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }
-        )
-      : spawn('/bin/bash', ['-c', INSTALL_MAC_LINUX], { stdio: ['ignore', 'pipe', 'pipe'] })
-
-    // Keep the end of what it printed, only for the log (the screens get plain words)
-    let output = ''
-    const keep = (chunk: Buffer): void => {
-      output = (output + chunk.toString()).slice(-4000)
-    }
-    child.stdout?.on('data', keep)
-    child.stderr?.on('data', keep)
-
-    // On Windows the installer starts its own helpers, so stop the whole tree (like jobs.ts does)
-    const timer = setTimeout(() => {
-      if (isWindows && child.pid) {
-        spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true, timeout: 5000 })
-      } else {
-        child.kill()
-      }
-    }, INSTALL_TIMEOUT_MS)
-    child.on('error', (error) => {
-      clearTimeout(timer)
-      console.error('Claude Code install could not start:', error)
-      resolve(false)
-    })
-    child.on('close', (code) => {
-      clearTimeout(timer)
-      if (code !== 0) console.error(`Claude Code install failed (exit ${code}):\n${output}`)
-      resolve(code === 0)
-    })
-  })
-
+  const exitedOk = await runHiddenInstaller('Claude Code', INSTALL_WINDOWS, INSTALL_MAC_LINUX)
   if (!exitedOk) return { ok: false, message: INSTALL_FAILED }
 
   // The installer said it worked. Make sure Wrenn can really find it now.
@@ -167,8 +107,51 @@ async function runInstaller(): Promise<InstallResult> {
   return { ok: true }
 }
 
-// Windows PowerShell's usual spot, so it works even if the PATH is odd. Falls back to the name.
-function powershellPath(): string {
-  const full = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
-  return existsSync(full) ? full : 'powershell.exe'
+// ---------------------------------------------------------------------------
+// Running a video job
+// ---------------------------------------------------------------------------
+
+// The one line Wrenn gives Claude Code. The template's CLAUDE.md in the job folder does the rest.
+const PROMPT = 'make my video'
+// Only file tools, and only inside the job folder (Claude Code's working directory)
+const TOOLS = 'Read,Write,Edit,Glob,Grep'
+
+// The background command for a video job. Windows needs a shell because npm installs
+// Claude Code as "claude.cmd". Every part is fixed text or from our own model list
+// (no user input), so building the line ourselves is safe.
+function runCommand(claude: string, model: string): string {
+  return `${claude} -p "${PROMPT}" --permission-mode acceptEdits --allowedTools "${TOOLS}" --max-turns 80 --output-format stream-json --verbose --model ${model}`
+}
+
+// What Claude Code is doing, in plain words for the progress screen
+function activityFor(tool: string): string | undefined {
+  if (tool === 'Read' || tool === 'Glob' || tool === 'Grep') return 'Looking at your files'
+  if (tool === 'Write' || tool === 'Edit') return 'Building your scenes'
+  return undefined
+}
+
+// Claude Code streams one JSON message per line. Its tool calls ("tool_use") tell us what it's doing.
+function activity(line: string): string | undefined {
+  const msg = parseJsonLine(line) as { type?: unknown; message?: { content?: unknown } } | undefined
+  const parts = msg?.message?.content
+  if (msg?.type !== 'assistant' || !Array.isArray(parts)) return undefined
+  let found: string | undefined
+  for (const part of parts) {
+    // The last tool call in the message wins
+    const next = part?.type === 'tool_use' ? activityFor(String(part.name)) : undefined
+    if (next) found = next
+  }
+  return found
+}
+
+export const claude: AiHelper = {
+  id: 'claude',
+  name: 'Claude',
+  toolName: 'Claude Code',
+  find: findClaude,
+  check: checkClaude,
+  install: installClaude,
+  openSignIn: openClaudeSignIn,
+  runCommand,
+  activity
 }

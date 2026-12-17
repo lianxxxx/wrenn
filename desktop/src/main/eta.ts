@@ -1,9 +1,12 @@
 // How far along a video is, and about how long is left.
 // Plain math only (no Electron), so the tests can check it directly.
 //
-// A video has 3 slow parts: Claude Code making the scene, rendering the frames,
-// and adding the sound. We guess each part from past videos of the same length
+// A video has 3 slow parts: the AI (Claude or ChatGPT) making the scene, rendering the
+// frames, and adding the sound. We guess each part from past videos of the same length
 // (see timings.ts), and use the real frame count while rendering.
+// The AI part is still called "claude" in the numbers, so saved timings keep working.
+
+import type { AiId } from '../shared/models'
 
 export type VideoLength = '15' | '30' | '60'
 
@@ -27,7 +30,8 @@ export type SoundKind = 'elevenlabs' | 'other'
 export const SONG_EXTRA_SECONDS = 45
 
 // A past run. `kind` is missing in older timings.json files: those count as "other".
-export type PastRun = StageTimes & { kind?: SoundKind }
+// `ai` is missing in runs from before ChatGPT support: those were all Claude.
+export type PastRun = StageTimes & { kind?: SoundKind; ai?: AiId }
 
 // Moving the file to Videos\Wrenn at the very end
 const SAVE_SECONDS = 2
@@ -36,27 +40,37 @@ const SAVE_SECONDS = 2
 export const KEEP_RUNS = 5
 
 // The average of the past runs, or the first-time guess when there are none.
-// Claude Code and rendering use every run. The sound part only uses runs with the same kind of music.
+// Rendering uses every run. The AI part only uses runs from the same AI (ChatGPT and
+// Claude work at different speeds), and the sound part only runs with the same kind of music.
 export function averageTimes(
   runs: PastRun[] | undefined,
   fallback: StageTimes,
-  kind: SoundKind = 'other'
+  kind: SoundKind = 'other',
+  ai: AiId = 'claude'
 ): StageTimes {
   const all = runs ?? []
   const avg = (list: PastRun[], key: keyof StageTimes): number =>
     list.reduce((sum, r) => sum + r[key], 0) / list.length
+  const sameAi = all.filter((r) => (r.ai ?? 'claude') === ai)
   const sameSound = all.filter((r) => (r.kind ?? 'other') === kind)
   const soundGuess = kind === 'elevenlabs' ? fallback.sound + SONG_EXTRA_SECONDS : fallback.sound
   return {
-    claude: all.length > 0 ? avg(all, 'claude') : fallback.claude,
+    claude: sameAi.length > 0 ? avg(sameAi, 'claude') : fallback.claude,
     render: all.length > 0 ? avg(all, 'render') : fallback.render,
     sound: sameSound.length > 0 ? avg(sameSound, 'sound') : soundGuess
   }
 }
 
-// Adds a finished run and keeps only the newest few
+// Adds a finished run and keeps only the newest few for each AI,
+// so many ChatGPT videos don't push out Claude's history (or the other way round)
 export function addRun(runs: PastRun[] | undefined, run: PastRun): PastRun[] {
-  return [...(runs ?? []), run].slice(-KEEP_RUNS)
+  const all = [...(runs ?? []), run]
+  const aiOf = (r: PastRun) => r.ai ?? 'claude'
+  const keep = new Set([
+    ...all.filter((r) => aiOf(r) === 'claude').slice(-KEEP_RUNS),
+    ...all.filter((r) => aiOf(r) === 'codex').slice(-KEEP_RUNS)
+  ])
+  return all.filter((r) => keep.has(r))
 }
 
 // Time left in a part that should take `expected` seconds and has run for `elapsed`.
@@ -97,7 +111,14 @@ export function estimate(input: EtaInput): { progress: number; secondsLeft: numb
   left = Math.max(0, left + SAVE_SECONDS)
 
   const elapsed = Math.max(0, input.elapsed)
-  const progress = elapsed + left > 0 ? elapsed / (elapsed + left) : 0
+  let progress = elapsed + left > 0 ? elapsed / (elapsed + left) : 0
+  // While the AI still works, the bar stops at the AI's share of the whole video.
+  // Otherwise a slow AI run creeps the bar to 99% and says "Almost done" before
+  // rendering has even started.
+  if (stage === 'claude') {
+    const whole = times.claude + times.render + times.sound + SAVE_SECONDS
+    if (whole > 0) progress = Math.min(progress, times.claude / whole)
+  }
   return { progress: Math.min(0.99, Math.max(0, progress)), secondsLeft: left }
 }
 

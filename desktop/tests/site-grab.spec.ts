@@ -90,7 +90,7 @@ test('grabs screenshots, logo, fonts and colors, and they reach the job', async 
   await expect(page.getByText(/^Added \d+ screenshots, your logo and 1 font file\./)).toBeVisible({ timeout: 60_000 })
 
   // Screenshots at desktop and phone width, in the normal upload list
-  const photos = page.getByRole('list', { name: 'Photos and screenshots: chosen files' }).getByRole('listitem')
+  const photos = page.getByRole('list', { name: /^Photos and screenshots( \(optional\))?: chosen files$/ }).getByRole('listitem')
   const names = await photos.allTextContents()
   expect(names).toEqual(expect.arrayContaining(['127-0-0-1-desktop-1.jpg', '127-0-0-1-phone-1.jpg']))
   expect(names.length).toBeGreaterThanOrEqual(4)
@@ -149,7 +149,7 @@ test('bad links and pages that do not open get a plain message', async () => {
     "Couldn't open that page. Check the link, or upload screenshots instead.",
     { timeout: 60_000 }
   )
-  await expect(page.getByRole('list', { name: 'Photos and screenshots: chosen files' })).toHaveCount(0)
+  await expect(page.getByRole('list', { name: /^Photos and screenshots( \(optional\))?: chosen files$/ })).toHaveCount(0)
   // Nothing is left behind from the failed grab
   const grabs = join(dirs.userData, 'grabs')
   expect(existsSync(grabs) ? readdirSync(grabs) : []).toEqual([])

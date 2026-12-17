@@ -1,7 +1,7 @@
 // The Sign in button's command line. Plain function, no app window.
 
 import { expect, test } from '@playwright/test'
-import { signInCommand } from '../src/main/claude'
+import { claude, signInCommand } from '../src/main/ai/claude'
 
 test('sign in keeps the quotes around a full Claude Code path (right after a one-click install)', () => {
   const claude = '"C:\\Users\\Lian Mae\\.local\\bin\\claude.exe"'
@@ -18,4 +18,22 @@ test('sign in survives a Windows user name with brackets or &', () => {
   // cmd only keeps the inner quotes when the whole line is wrapped in one more pair
   const claude = '"C:\\Users\\Ana (Work) & Co\\.local\\bin\\claude.exe"'
   expect(signInCommand(claude)).toBe(`/c start "Sign in to Claude" cmd /k "${claude} auth login"`)
+})
+
+test("Claude's background command keeps today's limits and adds the model", () => {
+  expect(claude.runCommand('claude', 'opus')).toBe(
+    'claude -p "make my video" --permission-mode acceptEdits --allowedTools "Read,Write,Edit,Glob,Grep" --max-turns 80 --output-format stream-json --verbose --model opus'
+  )
+})
+
+test("Claude's activity reads tool calls from stream-json", () => {
+  const toolCall = (name: string): string =>
+    JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', name, input: {} }] } })
+  expect(claude.activity(toolCall('Write'))).toBe('Building your scenes')
+  expect(claude.activity(toolCall('Edit'))).toBe('Building your scenes')
+  expect(claude.activity(toolCall('Grep'))).toBe('Looking at your files')
+  expect(claude.activity(toolCall('Read'))).toBe('Looking at your files')
+  expect(claude.activity(toolCall('Bash'))).toBeUndefined()
+  expect(claude.activity('not json at all')).toBeUndefined()
+  expect(claude.activity(JSON.stringify({ type: 'user', message: { content: [] } }))).toBeUndefined()
 })

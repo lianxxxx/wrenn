@@ -1,7 +1,8 @@
 import { app, shell, BrowserWindow, ipcMain } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
-import { checkClaude, installClaude, openClaudeSignIn } from './claude'
+import { helperFor } from './ai'
+import { isAiId } from '../shared/models'
 import { deleteCustomTemplate, listCustomTemplates, saveCustomTemplate } from './customTemplates'
 import { cancelJob, cleanOldJobs, openClaudeInJob, startJob, stopAllJobs } from './jobs'
 import { outputDir, listVideos } from './library'
@@ -21,12 +22,20 @@ registerMediaScheme()
 // Everything a screen sends is checked here or in the module it goes to.
 // ---------------------------------------------------------------------------
 
-// Is the user's Claude Code installed and signed in? (see claude.ts)
-ipcMain.handle('check-claude', () => checkClaude())
-// Opens Claude Code's own sign-in, so the user signs in themselves
-ipcMain.handle('open-claude-sign-in', () => openClaudeSignIn())
-// Installs Claude Code with Anthropic's own installer, hidden. Only one install runs at a time.
-ipcMain.handle('install-claude', () => installClaude())
+// The AI calls take which AI ("claude" or "codex", see ai/). The name comes from the page,
+// so anything else is ignored: it checks as "not installed" and never installs or opens anything.
+// Is that AI installed and signed in?
+ipcMain.handle('check-ai', (_event, ai: unknown) =>
+  isAiId(ai) ? helperFor(ai).check() : { installed: false, signedIn: false }
+)
+// Opens the AI's own sign-in, so the user signs in themselves
+ipcMain.handle('open-ai-sign-in', async (_event, ai: unknown) => {
+  if (isAiId(ai)) await helperFor(ai).openSignIn()
+})
+// Installs the AI with its maker's own installer, hidden. Only one install of each runs at a time.
+ipcMain.handle('install-ai', (_event, ai: unknown) =>
+  isAiId(ai) ? helperFor(ai).install() : { ok: false, message: "Wrenn doesn't know that AI." }
+)
 
 // Where finished videos go: Videos\Wrenn (outputDir makes it if it's missing), opened in File Explorer.
 // The main process owns this path: the screens never send a path to open.

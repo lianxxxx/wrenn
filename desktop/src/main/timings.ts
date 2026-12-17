@@ -17,6 +17,7 @@ import {
   type StageTimes,
   type VideoLength
 } from './eta'
+import type { AiId } from '../shared/models'
 
 // Each run may say which kind of music it had ("kind"). Older files don't, and still load.
 type TimingsFile = Partial<Record<VideoLength, PastRun[]>>
@@ -35,7 +36,9 @@ function cleanRuns(value: unknown): PastRun[] {
       claude: r.claude,
       render: r.render,
       sound: r.sound,
-      kind: r.kind === 'elevenlabs' ? 'elevenlabs' : 'other'
+      kind: r.kind === 'elevenlabs' ? 'elevenlabs' : 'other',
+      // Older runs have no "ai": they were all Claude
+      ai: r.ai === 'codex' ? 'codex' : 'claude'
     }))
 }
 
@@ -52,10 +55,10 @@ async function readTimings(): Promise<TimingsFile> {
   }
 }
 
-// The expected seconds for each part of a video of this length and kind of music
-export async function expectedTimes(length: VideoLength, kind: SoundKind): Promise<StageTimes> {
+// The expected seconds for each part of a video of this length, kind of music and AI
+export async function expectedTimes(length: VideoLength, kind: SoundKind, ai: AiId): Promise<StageTimes> {
   const timings = await readTimings()
-  return averageTimes(timings[length], DEFAULT_TIMES[length], kind)
+  return averageTimes(timings[length], DEFAULT_TIMES[length], kind, ai)
 }
 
 // Saves one finished video's times. Errors are ignored: this is only for the estimate.

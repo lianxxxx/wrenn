@@ -19,6 +19,8 @@ type Props = {
   onGenerate: () => void
   // True while Wrenn is setting up the job (before the Generating screen)
   starting: boolean
+  // True while "Make my video" first grabs screenshots from the user's site
+  grabbing?: boolean
   // Why the job couldn't start, in plain words. Empty when all is fine.
   error: string
   // True right after the user stopped a video
@@ -26,22 +28,24 @@ type Props = {
 }
 
 // Step 3 of the template path: your files and a few words.
-export function TemplateUpload({ draft, onChange, onSiteGrabbed, onBack, onGenerate, starting, error, stopped = false }: Props) {
+export function TemplateUpload({ draft, onChange, onSiteGrabbed, onBack, onGenerate, starting, grabbing = false, error, stopped = false }: Props) {
   // What this template needs: screenshots, a logo, or the user's own words
   const { needs } = rulesFor(draft.templateId)
   // Read once when the screen opens. It never changes after, so clearing the box doesn't snap it shut.
   const [advancedOpen] = useState(() => draft.extra.trim() !== '')
   const hasName = draft.brandName.trim() !== ''
+  // A website link is enough on its own: Wrenn grabs the screenshots from it
+  const hasLink = draft.siteUrl.trim() !== ''
   const hasMain =
     needs === 'screens'
-      ? draft.photos.length > 0 || draft.recordings.length > 0
+      ? draft.photos.length > 0 || draft.recordings.length > 0 || hasLink
       : needs === 'logo'
         ? draft.logo.length > 0
         : draft.about.trim() !== ''
   const ready = hasMain && hasName
   // Says exactly what's missing. For "screens", a logo or font alone doesn't count.
   const mainMissing =
-    needs === 'screens' ? 'at least one screenshot or recording' : needs === 'logo' ? 'your logo' : 'your words'
+    needs === 'screens' ? 'your website link, a screenshot or a recording' : needs === 'logo' ? 'your logo' : 'your words'
   const missing = !hasName && !hasMain
     ? `Add your brand name and ${mainMissing}.`
     : !hasName
@@ -112,7 +116,8 @@ export function TemplateUpload({ draft, onChange, onSiteGrabbed, onBack, onGener
         {needs === 'screens' && (
           <>
             <FileDrop
-              label="Photos and screenshots"
+              label={hasLink ? 'Photos and screenshots (optional)' : 'Photos and screenshots'}
+              hint={hasLink ? 'Wrenn takes screenshots of your website. Add your own too if you like.' : undefined}
               accept="image/*"
               multiple
               files={draft.photos}
@@ -165,7 +170,7 @@ export function TemplateUpload({ draft, onChange, onSiteGrabbed, onBack, onGener
           <TextArea
             className="mt-md"
             label="Extra instructions for the video (optional)"
-            hint="Anything you want Claude to keep in mind, like a mood, a color or a screen to show first."
+            hint="Anything Wrenn should keep in mind, like a mood, a color or a screen to show first."
             placeholder="e.g. Start with the dashboard screen and keep it calm."
             maxLength={MAX_EXTRA}
             value={draft.extra}
@@ -185,7 +190,7 @@ export function TemplateUpload({ draft, onChange, onSiteGrabbed, onBack, onGener
           <p className="text-[0.9375rem] text-navy-body">{missing}</p>
         )}
         <Button onClick={onGenerate} disabled={!ready || starting}>
-          {starting ? 'Starting...' : 'Make my video'}
+          {grabbing ? 'Getting screenshots from your site...' : starting ? 'Starting...' : 'Make my video'}
         </Button>
       </div>
     </div>
