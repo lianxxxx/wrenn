@@ -4,9 +4,9 @@ import { DeviceVideo } from "@/components/device-frames";
 import { IconBlob } from "@/components/icon-blob";
 import { SectionHeading } from "@/components/section-heading";
 
-// "From photos to video". Plain page background. Centered headline and sub. Below it (inspo: Little Bloom):
-// a phone playing a Reels video Wrenn made (G-Track sample; the mascot sits on it)
-// and a laptop playing a YouTube-size one (Trackr sample), and a column of feature rows on the right.
+// "From photos to video". Plain page background. Centered headline and sub, then one centered group:
+// a laptop playing a YouTube-size video Wrenn made (Trackr sample) with a phone in front of it playing
+// a Reels one (G-Track sample; the mascot sits on it). Under them, the 4 features as simple text with an icon.
 
 // Simple line icons drawn here (no icon package). 24x24, stroke uses the text color.
 const icons = {
@@ -40,45 +40,39 @@ export function Demo() {
         sub="Drop in a few photos or clips. Wrenn turns them into a video in about a minute."
       />
 
-      <div className="mt-2xl grid gap-2xl lg:grid-cols-[1.7fr_1fr] lg:items-center">
-        <div className="flex items-end gap-md sm:gap-lg">
-          <div className="relative w-[28%] shrink-0">
-            {/* Draft PNG from brand/mascot/, swap for the SVG once it's traced */}
-            <Image
-              src="/wrenn-bird.png"
-              alt=""
-              width={1462}
-              height={1076}
-              sizes="112px"
-              className="absolute -top-12 right-0 z-10 w-16 sm:-top-16 sm:w-24 dark:[filter:drop-shadow(0_0_1px_#f3ebdd)_drop-shadow(0_0_1px_#f3ebdd)]"
-            />
-            <DeviceVideo name="gtrack-phone" label="The video Wrenn made for G-Track" width={390} height={800} />
-          </div>
-          <DeviceVideo
-            name="trackr-laptop"
-            label="The video Wrenn made for Trackr"
-            width={800}
-            height={485}
-            className="mb-[2%] min-w-0 flex-1"
+      {/* The top margin leaves room for the mascot */}
+      <div className="relative mx-auto mt-[5rem] max-w-[860px] pr-[9%]">
+        <DeviceVideo name="trackr-laptop" label="The video Wrenn made for Trackr" width={1200} height={690} />
+        <div className="absolute bottom-[-6%] right-0 w-[23%]">
+          {/* Draft PNG from brand/mascot/, swap for the SVG once it's traced */}
+          <Image
+            src="/wrenn-bird.png"
+            alt=""
+            width={1462}
+            height={1076}
+            sizes="112px"
+            className="absolute -top-12 right-1 z-10 w-16 sm:-top-16 sm:w-24 dark:[filter:drop-shadow(0_0_1px_#f3ebdd)_drop-shadow(0_0_1px_#f3ebdd)]"
           />
+          <DeviceVideo phone name="gtrack-phone" label="The video Wrenn made for G-Track" width={394} height={800} />
         </div>
-
-        <ul data-reveal-group className="flex flex-col gap-md">
-          {features.map((f, i) => (
-            <li
-              key={f.title}
-              data-reveal="rise"
-              className="flex items-center gap-md py-sm"
-            >
-              <IconBlob icon={icons[f.icon]} index={i} />
-              <div>
-                <h3 className="font-display text-xl leading-tight text-navy">{f.title}</h3>
-                <p className="text-[0.875rem] leading-snug text-navy-body">{f.body}</p>
-              </div>
-            </li>
-          ))}
-        </ul>
       </div>
+
+      {/* Desktop: one centered row of 4, icon on top. Tablets: 2 by 2. Phones: one column, icon on the left. */}
+      <ul data-reveal-group className="mt-[5.5rem] grid gap-lg sm:grid-cols-2 lg:grid-cols-4">
+        {features.map((f, i) => (
+          <li
+            key={f.title}
+            data-reveal="rise"
+            className="flex items-start gap-md lg:flex-col lg:items-center lg:gap-sm lg:text-center"
+          >
+            <IconBlob icon={icons[f.icon]} index={i} />
+            <div>
+              <h3 className="font-display text-xl leading-tight text-navy">{f.title}</h3>
+              <p className="text-[0.875rem] leading-snug text-navy-body">{f.body}</p>
+            </div>
+          </li>
+        ))}
+      </ul>
       </div>
     </section>
   );
