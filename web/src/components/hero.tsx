@@ -43,7 +43,7 @@ export function Hero() {
       {/* "AI motion graphics video maker for Windows" is the search phrase (also in the page title, layout.tsx) */}
       <p style={heroStep(1)} className="hero-rise mx-auto mt-xl max-w-[34rem] text-[1.1875rem] leading-relaxed text-navy-body">
         Wrenn is a free AI motion graphics video maker for Windows. It turns your screenshots, logo and
-        screen recordings into promo videos, using the Claude Code you already have.
+        screen recordings into promo videos, using the Claude or ChatGPT plan you already have.
       </p>
 
       <div style={heroStep(2)} className="hero-rise mt-xl flex flex-col items-center gap-sm">

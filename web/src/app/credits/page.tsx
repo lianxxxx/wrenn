@@ -53,7 +53,7 @@ const CC0 = "https://creativecommons.org/publicdomain/zero/1.0/";
 // Keep this list up to date: every outside font, library, prompt source or asset Wrenn uses goes here.
 export default function CreditsPage() {
   return (
-    <SimplePage title="Credits" updated="November 2026">
+    <SimplePage title="Credits" updated="December 2026">
       <p>Wrenn is free and open source, and it stands on the work of other people. Thank you.</p>
 
       <h2>Music</h2>
@@ -111,8 +111,9 @@ export default function CreditsPage() {
           frames in the videos (MIT License).
         </li>
         <li>
-          <a href="https://www.anthropic.com/claude-code">Claude Code</a> by Anthropic builds each video. Wrenn runs
-          your own copy, signed in to your own account.
+          <a href="https://www.anthropic.com/claude-code">Claude Code</a> by Anthropic or{" "}
+          <a href="https://github.com/openai/codex">Codex</a> by OpenAI (ChatGPT&apos;s coding helper) builds each
+          video, whichever you pick. Wrenn runs your own copy, signed in to your own account.
         </li>
       </ul>
 

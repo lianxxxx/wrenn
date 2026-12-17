@@ -35,7 +35,7 @@ const loaderDots = ["bg-teal", "bg-lime", "bg-lemon", "bg-orange", "bg-red"];
 // Pages add their own title through the template, e.g. "Privacy · Wrenn".
 const TITLE = "Wrenn: AI motion graphics and promo video maker for Windows";
 const DESCRIPTION =
-  "Make motion graphics promo videos and product demos for your app on Windows. Pick a template, drop in screenshots, hit render. Free, using your own Claude Code.";
+  "Make motion graphics promo videos and product demos for your app on Windows. Pick a template, drop in screenshots, hit render. Free, using your own Claude or ChatGPT.";
 const OG_TITLE = "Wrenn: turn app screenshots into promo videos";
 const OG_DESCRIPTION =
   "A free Windows app that makes motion graphics videos for your app or brand. No prompts, no editing. Pick a template and render.";

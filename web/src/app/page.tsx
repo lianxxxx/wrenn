@@ -22,7 +22,7 @@ const jsonLd = {
       applicationCategory: "MultimediaApplication",
       operatingSystem: "Windows 10, Windows 11",
       description:
-        "Free Windows app that turns app screenshots, logos and screen recordings into motion graphics promo videos, using your own Claude Code.",
+        "Free Windows app that turns app screenshots, logos and screen recordings into motion graphics promo videos, using your own Claude or ChatGPT plan.",
       url: SITE_URL,
       downloadUrl: `${REPO_URL}/releases/latest`,
       offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
