@@ -3,31 +3,36 @@ import { BlobWords } from "@/components/blob-words";
 import { SectionHeading } from "@/components/section-heading";
 import { StepCarousel } from "@/components/step-carousel";
 
-// "Tap. Render. Post." with 3 cards fanned like a hand of cards (inspo: Detach).
-// Phone (Detach): swipeable fan in StepCarousel, side cards cut off by the screen edge.
-// Desktop (Little Bloom): bigger cards, both side cards tilt clockwise (6°), sides higher, middle lower and in front.
+// "Tap. Render. Post." with 3 cards fanned like a hand of cards.
+// The top of each card is a real screen from the app, edge to edge, fading out into the text.
+// Phones: a small deck in StepCarousel, pick a card and it comes to the front.
+// Desktop: the middle card sits higher and in front, the side cards tilt outward and sit lower.
 
+// shot = size and place of the screenshot in the top of the card. It's wider than the card, so it
+// fills the space and stays readable. The last step shows a video Wrenn made (G-Track sample)
+// with a play button on it. The button is only a picture, it does nothing.
 const steps = [
   {
-    num: "1",
     title: "Pick a template",
-    image: { src: "/steps/pick.png", width: 1448, height: 1086 },
+    image: { src: "/steps/pick-screen.png", width: 800, height: 368 },
     body: "Choose a style, a size for TikTok, Reels or YouTube, and a vibe.",
-    className: "rotate-[6deg]",
+    shot: "left-0 top-[4%] w-[165%]",
+    className: "-rotate-6 translate-y-lg",
   },
   {
-    num: "2",
     title: "Drop your stuff",
-    image: { src: "/steps/drop.png", width: 1448, height: 1086 },
+    image: { src: "/steps/drop-screen.png", width: 800, height: 394 },
     body: "Add your logo, photos or videos, and your brand name.",
-    className: "z-10 translate-y-2xl",
+    shot: "left-0 top-0 w-[138%]",
+    className: "z-10",
   },
   {
-    num: "3",
     title: "Hit render",
-    image: { src: "/steps/render.png", width: 1558, height: 1010 },
+    image: { src: "/steps/render-video.jpg", width: 900, height: 600 },
     body: "Wrenn makes the video with music and saves it to your computer.",
-    className: "rotate-[6deg] translate-y-md",
+    shot: "left-0 top-0 w-full",
+    play: true,
+    className: "rotate-6 translate-y-lg",
   },
 ];
 
@@ -43,13 +48,29 @@ function StepCard({
   return (
     <article
       data-reveal={reveal ? "rise" : undefined}
-      className={`relative shrink-0 rounded-lg bg-bg text-center text-navy ${className}`}
+      className={`relative shrink-0 overflow-hidden rounded-lg border border-line bg-bg text-center text-navy ${className}`}
     >
-      <Image {...step.image} alt={`${step.title} in Wrenn`} sizes="224px" className="mx-auto h-20 w-auto object-contain mix-blend-multiply sm:h-24 dark:rounded-md dark:bg-white dark:mix-blend-normal dark:p-1" />
-      <h3 className="mt-md font-display text-3xl">
-        {step.num}. {step.title}
-      </h3>
-      <p className="mt-sm text-[0.9375rem] leading-relaxed">{step.body}</p>
+      <div className="relative aspect-[3/2] overflow-hidden bg-[#fcfcfa] [mask-image:linear-gradient(#000_60%,transparent)]">
+        <Image
+          {...step.image}
+          alt={`${step.title} in Wrenn`}
+          sizes="500px"
+          className={`absolute h-auto max-w-none ${step.shot}`}
+        />
+        {step.play && (
+          <span aria-hidden className="absolute left-1/2 top-[44%] grid size-14 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-[#023047] text-[#fff8ec] lg:size-16">
+            <svg viewBox="0 0 24 24" className="size-7 translate-x-0.5 lg:size-8" fill="currentColor" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
+              <path d="M8 5.5v13l10-6.5z" />
+            </svg>
+          </span>
+        )}
+      </div>
+      <div className="px-md pb-xl pt-sm lg:px-lg">
+        <h3 className="font-display text-2xl leading-tight lg:text-3xl">
+          {step.title}
+        </h3>
+        <p className="mt-sm text-[0.9375rem] leading-relaxed">{step.body}</p>
+      </div>
     </article>
   );
 }
@@ -76,18 +97,18 @@ export function HowItWorks() {
         ]}
       >
         {steps.map((step) => (
-          <StepCard key={step.num} step={step} className="h-full w-[240px] px-md py-xl" />
+          <StepCard key={step.title} step={step} className="h-full w-[250px]" />
         ))}
       </StepCarousel>
 
       {/* One reveal group: the offset cards would otherwise come in out of order */}
-      <div data-reveal-group className="mt-2xl hidden items-stretch justify-center gap-md pb-2xl sm:flex">
+      <div data-reveal-group className="mt-2xl hidden items-stretch justify-center pb-2xl sm:flex">
         {steps.map((step) => (
           <StepCard
-            key={step.num}
+            key={step.title}
             step={step}
             reveal
-            className={`w-[220px] px-md py-xl lg:w-[300px] lg:px-lg ${step.className}`}
+            className={`-mx-1 w-[212px] lg:w-[310px] ${step.className}`}
           />
         ))}
       </div>
