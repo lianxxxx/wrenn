@@ -5,16 +5,16 @@ export const metadata: Metadata = {
   title: "Privacy",
   alternates: { canonical: "/privacy" },
   openGraph: { title: "Privacy · Wrenn", url: "/privacy", siteName: "Wrenn", type: "website" },
-  description: "What Wrenn keeps on your computer, and what goes to Claude Code and ElevenLabs when you use them.",
+  description: "What Wrenn keeps on your computer, and what goes to Claude, ChatGPT and ElevenLabs when you use them.",
 };
 
-// Matches desktop/src/main (jobs.ts, settings.ts, claude.ts, audio/elevenlabs.ts). Update this page when those change.
+// Matches desktop/src/main (jobs.ts, settings.ts, ai/claude.ts, ai/codex.ts, audio/elevenlabs.ts). Update this page when those change.
 export default function PrivacyPage() {
   return (
-    <SimplePage title="Privacy" updated="November 2026">
+    <SimplePage title="Privacy" updated="December 2026">
       <p>
         Short version: <b className="text-navy">Wrenn has no servers, no accounts and no tracking.</b> We never see
-        your files. The only places your stuff goes are the services you sign in to yourself: Claude Code, and
+        your files. The only places your stuff goes are the services you sign in to yourself: Claude or ChatGPT, and
         ElevenLabs if you add a key.
       </p>
 
@@ -36,17 +36,26 @@ export default function PrivacyPage() {
         </li>
       </ul>
 
-      <h2>Claude Code</h2>
+      <h2>Claude or ChatGPT</h2>
       <p>
-        Wrenn builds your video with Claude Code, the one you installed and signed in to yourself. Wrenn runs it in
-        the background inside that video&apos;s working folder. Claude Code reads the files and details in there to
-        make your scenes, so they are sent to Anthropic as part of your own Claude Code session. That falls under
-        your Anthropic account, your Claude plan and{" "}
-        <a href="https://www.anthropic.com/legal/privacy">Anthropic&apos;s privacy policy</a>.
+        Wrenn builds your video with the AI you pick, signed in to your own account. For Claude that&apos;s Claude
+        Code, and for ChatGPT it&apos;s Codex, ChatGPT&apos;s coding helper. Wrenn runs it in the background inside
+        that video&apos;s working folder. It reads the files and details in there to make your scenes, so they are
+        sent to the company behind it:
       </p>
+      <ul>
+        <li>
+          Claude: sent to Anthropic, under your Claude account and{" "}
+          <a href="https://www.anthropic.com/legal/privacy">Anthropic&apos;s privacy policy</a>.
+        </li>
+        <li>
+          ChatGPT: sent to OpenAI, under your OpenAI account and{" "}
+          <a href="https://openai.com/policies/privacy-policy/">OpenAI&apos;s privacy policy</a>.
+        </li>
+      </ul>
       <p>
-        Wrenn never reads or saves your Claude login. It only asks Claude Code whether it&apos;s installed and signed
-        in, so it can tell you if something needs fixing.
+        Only the one you picked gets your files. Wrenn never reads or saves your login. It only asks Claude Code or
+        Codex whether it&apos;s installed and signed in, so it can tell you if something needs fixing.
       </p>
 
       <h2>ElevenLabs (optional)</h2>

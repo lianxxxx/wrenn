@@ -2,9 +2,10 @@ import { BlobWords } from "@/components/blob-words";
 import { IconBlob } from "@/components/icon-blob";
 import { SectionHeading } from "@/components/section-heading";
 
-// FAQ for non-tech visitors (inspo: Untitled UI FAQ grid). Every answer is shown, no clicking:
-// two columns on bigger screens, one on phones, each question with an icon on a marker blob.
-// Draft copy: check the Claude answers once Phase 3 confirms how Wrenn runs Claude Code.
+// FAQ for non-tech visitors. Only the questions show; click one to open its answer.
+// It uses the browser's own <details>, so it works with the keyboard, with find-in-page and without
+// JavaScript. Two columns on bigger screens, one on phones, no lines or boxes.
+// The setup steps match the buttons on the app's setup screen (desktop/src/renderer/src/screens/Setup.tsx).
 
 // Simple line icons (24x24), in the same order as the questions below
 const icons = [
@@ -16,7 +17,7 @@ const icons = [
   <path key="edit" d="M6 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm0 12a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM8.1 7.9 20 20M8.1 16.1 20 4" />,
   // Set up: a terminal
   <path key="setup" d="M4 5h16v14H4zM8 10l2 2-2 2M12 14h4" />,
-  // ElevenLabs voice: a microphone
+  // ElevenLabs: a microphone
   <path key="voice" d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3" />,
   // Private: a lock
   <path key="private" d="M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4" />,
@@ -28,38 +29,44 @@ const icons = [
   <path key="needs" d="M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2" />,
   // Mac: a laptop
   <path key="mac" d="M5 5h14v10H5zM2 19h20" />,
+  // Claude Code video: a play button
+  <path key="claude-video" d="M4 5h16v14H4zM10 9v6l5-3z" />,
+  // Product demo: a phone
+  <path key="demo" d="M8 3h8v18H8zM11 18h2" />,
 ];
 
-const faqs: { q: string; a: string; steps?: string[] }[] = [
+// Exported so the page can turn it into FAQPage structured data (app/page.tsx).
+// The last two come from Google's "People also ask" boxes (docs/seo/2026-12-07.md).
+export const faqs: { q: string; a: string; steps?: string[] }[] = [
   {
     q: "Is Wrenn really free?",
-    a: "Wrenn itself is free, with no sign-up and no watermark. But you need a paid Claude plan, because Wrenn uses your own Claude Code to build each video. So the only cost is your Claude plan.",
+    a: "Wrenn itself is free, with no sign-up and no watermark. But you need a paid Claude or ChatGPT plan, because Wrenn uses your own AI to build each video. If you already pay for one, there's nothing else to buy.",
   },
   {
     q: "How many videos can I make?",
-    a: "Wrenn has no limit. Each video uses some of your Claude plan's usage, so how many you can make in a day depends on your Claude plan's limits. If you hit the limit, you can make more once it resets.",
+    a: "Wrenn has no limit. Each video uses some of your Claude or ChatGPT plan, so how many you can make in a day depends on that plan's limits. If you hit the limit, you can make more once it resets.",
   },
   {
     q: "Do I need to know video editing?",
     a: "No. You pick a template, add your photos or videos, and click Render. Wrenn handles the timing, text, motion and music for you.",
   },
   {
-    q: "How do I set up Claude Code?",
+    q: "How do I set up Claude or ChatGPT?",
     steps: [
-      "Get a Claude plan at claude.ai.",
-      "Install Claude Code by following Anthropic's guide (Wrenn links to it).",
-      "Open Claude Code once and sign in.",
-      "Open Wrenn. It finds Claude Code on its own, so you never have to type in a terminal again.",
+      "Get a paid plan at claude.ai or chatgpt.com, if you don't have one yet.",
+      "Open Wrenn and pick Claude or ChatGPT.",
+      "If its helper app isn't on your computer yet (Claude Code for Claude, Codex for ChatGPT), click Install and Wrenn adds it for you.",
+      "Click Sign in and log in on the page that opens in your browser. You can switch to the other one later in Settings.",
     ],
     a: "",
   },
   {
     q: "What is ElevenLabs for? Do I need it?",
-    a: "No, it's optional. Wrenn already adds music and sound effects for free. ElevenLabs adds a realistic voiceover. If you want it, paste your own ElevenLabs API key in Wrenn's settings. The key stays on your computer, and any voice usage is billed by ElevenLabs on your plan.",
+    a: "No, it's optional. Wrenn already adds music and sound effects for free. ElevenLabs can make a new song just for your video. If you want that, paste your own ElevenLabs API key in Wrenn's settings. The key stays on your computer, and each song uses your own ElevenLabs plan.",
   },
   {
     q: "Are my photos and videos private?",
-    a: "Yes. Everything stays on your computer. Wrenn has no servers, so your files and your finished videos never get uploaded anywhere by Wrenn.",
+    a: "Wrenn has no servers, so we never see your files, and your finished videos are saved on your computer. The AI you pick (Claude or ChatGPT) does get the photos and details you add, because it needs them to build your video.",
   },
   {
     q: "What sizes can I make?",
@@ -71,13 +78,59 @@ const faqs: { q: string; a: string; steps?: string[] }[] = [
   },
   {
     q: "What do I need to run it?",
-    a: "A Windows 10 or 11 computer (64-bit), Claude Code signed in to a paid Claude plan, and an internet connection while a video is being made, since Claude Code works online. ElevenLabs is optional.",
+    a: "A Windows 10 or 11 computer (64-bit), a paid Claude or ChatGPT plan, and an internet connection while a video is being made, since the AI works online. ElevenLabs is optional.",
   },
   {
     q: "Is there a Mac version?",
     a: "Not yet. Wrenn is Windows only for now.",
   },
+  {
+    q: "Can Claude Code make a video?",
+    a: "Yes. Claude Code can write the code for each scene of a video, and Wrenn records it to MP4. You pick a template and add your screenshots, Wrenn asks your Claude Code to build the scenes, then saves the finished video with music. You never type a prompt. It works with ChatGPT too.",
+  },
+  {
+    q: "How do I make a product demo video for my app?",
+    a: "Take a few screenshots or a short screen recording of your app. In Wrenn, pick a template and a size, drop in the files, and add your app name and a call to action. Click Render and you get an MP4 with motion, text and music, ready for TikTok, Reels or YouTube.",
+  },
 ];
+
+const half = Math.ceil(faqs.length / 2);
+
+function FaqRow({ item, index }: { item: (typeof faqs)[number]; index: number }) {
+  return (
+    <li data-reveal="rise">
+      <details className="faq-item group">
+        <summary className="flex cursor-pointer list-none items-center gap-md rounded-sm py-md outline-none focus-visible:ring-2 focus-visible:ring-teal [&::-webkit-details-marker]:hidden">
+          <IconBlob icon={icons[index]} index={index} />
+          <h3 className="flex-1 font-display text-xl leading-tight text-navy">{item.q}</h3>
+          <svg
+            viewBox="0 0 24 24"
+            aria-hidden
+            className="size-5 shrink-0 text-navy-body group-open:rotate-180 motion-safe:transition-transform motion-safe:duration-200"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="m6 9 6 6 6-6" />
+          </svg>
+        </summary>
+        {/* Left padding = icon (44px) + gap, so the answer lines up with its question */}
+        <div className="pb-lg pl-[3.75rem] text-[0.9375rem] leading-relaxed text-navy-body">
+          {item.a && <p>{item.a}</p>}
+          {item.steps && (
+            <ol className="list-decimal space-y-xs pl-lg">
+              {item.steps.map((step) => (
+                <li key={step}>{step}</li>
+              ))}
+            </ol>
+          )}
+        </div>
+      </details>
+    </li>
+  );
+}
 
 export function Faq() {
   return (
@@ -93,24 +146,16 @@ export function Faq() {
         }
         sub="The quick answers before you hit download."
       />
-      <ul data-reveal-group className="mx-auto mt-2xl grid max-w-[1000px] gap-x-2xl gap-y-xl text-left md:grid-cols-2">
-        {faqs.map((item, i) => (
-          <li key={item.q} data-reveal="rise" className="flex items-start gap-md">
-            <IconBlob icon={icons[i]} index={i} />
-            <div>
-              <h3 className="font-display text-xl leading-tight text-navy">{item.q}</h3>
-              {item.a && <p className="mt-xs text-[0.9375rem] leading-relaxed text-navy-body">{item.a}</p>}
-              {item.steps && (
-                <ol className="mt-xs list-decimal space-y-xs pl-lg text-[0.9375rem] leading-relaxed text-navy-body">
-                  {item.steps.map((step) => (
-                    <li key={step}>{step}</li>
-                  ))}
-                </ol>
-              )}
-            </div>
-          </li>
+      {/* Two separate lists, so opening an answer only moves the questions under it, not the other column */}
+      <div data-reveal-group className="mx-auto mt-2xl grid max-w-[1000px] items-start gap-x-2xl text-left md:grid-cols-2">
+        {[0, half].map((start) => (
+          <ul key={start}>
+            {faqs.slice(start, start + half).map((item, i) => (
+              <FaqRow key={item.q} item={item} index={start + i} />
+            ))}
+          </ul>
         ))}
-      </ul>
+      </div>
     </section>
   );
 }

@@ -18,7 +18,7 @@ export function Templates() {
               </span>
             </>
           }
-          sub="One click to pick the size. Your video fits TikTok, Reels, feed posts or YouTube."
+          sub="Video sizes for TikTok, Reels, Instagram feed and YouTube. One click to pick."
         />
 
         {/* The W brush (the only one on the site) sits behind the frame */}

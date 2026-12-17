@@ -2,7 +2,7 @@
 
 **No prompts. Just render.**
 
-Wrenn is a free desktop app that makes short motion graphics videos for your app or product. You give it your screenshots and your logo, pick a few options, and it makes a showreel style MP4 you can post. It uses your own Claude Code to build the video. You never type a prompt or open a terminal. You just click.
+Wrenn is a free desktop app that makes short motion graphics videos for your app or product. You give it your screenshots and your logo, pick a few options, and it makes a showreel style MP4 you can post. It uses your own Claude or ChatGPT plan to build the video. You never type a prompt or open a terminal. You just click.
 
 ![Wrenn's home screen](desktop/templates/feature-walkthrough/sample-job/assets/light-02-home.png)
 
@@ -10,7 +10,7 @@ Wrenn is a free desktop app that makes short motion graphics videos for your app
 
 Tap. Render. Post.
 
-1. Open Wrenn. The first time, it checks that Claude Code is on your computer and signed in.
+1. Open Wrenn. The first time, you pick Claude or ChatGPT, and Wrenn helps you install it and sign in.
 2. Pick a template, then a size (Reels, Feed, Square or YouTube), a length (15, 30 or 60 seconds) and a vibe.
 3. Add your logo and screenshots (or a screen recording), your brand name and the line you want at the end. If you like, also add your brand's font files and a sentence or two about what your product does. Both are optional, but they help the video look and sound like you.
 4. Click **Make my video**. Wrenn works in the background while you wait. A progress bar shows how far along it is and about how much time is left.
@@ -25,7 +25,7 @@ Tap. Render. Post.
 ## What you need
 
 - **Windows.** A Mac version is planned for later.
-- **Claude Code**, installed and signed in with a paid Claude plan. Wrenn doesn't come with its own AI. It runs the Claude Code you already have, so every video uses some of your own Claude Code usage.
+- **A paid Claude or ChatGPT plan.** Wrenn doesn't come with its own AI. It runs Claude Code (for Claude) or Codex (for ChatGPT) on your computer, signed in to your account, so every video uses some of your own plan. If you don't have the one you picked, Wrenn can install it for you.
 - **An ElevenLabs key (optional).** Only if you want a new song made just for your video. Without one, Wrenn uses its own free songs, or you can add your own song, or pick no music.
 
 ## Download and install
@@ -37,9 +37,9 @@ Tap. Render. Post.
 
 ## Privacy
 
-- Everything stays on your computer. No account, no server, no tracking.
+- Wrenn has no account, no server and no tracking. Your videos are saved on your computer.
 - Your ElevenLabs key is saved encrypted on your computer, using Windows' own protection.
-- Your screenshots, logo and details only go to your own Claude Code. Claude Code only gets file tools, and only inside the folder Wrenn makes for that video.
+- Your screenshots, logo and details go to the AI you picked (Claude or ChatGPT), because it needs them to build the video. Claude Code only gets file tools, inside the folder Wrenn makes for that video. Codex runs in its own sandbox, so it can only change files in that folder.
 - If you pick the ElevenLabs song option, Wrenn sends ElevenLabs a short description of the music (the vibe and the length). Your files are never sent there.
 
 ## For developers
@@ -61,7 +61,7 @@ wrenn/
 
 ### Run it
 
-You need Node.js and Claude Code on your computer.
+You need Node.js, plus Claude Code or Codex, on your computer.
 
 ```
 cd desktop
@@ -76,7 +76,7 @@ cd desktop
 npm test
 ```
 
-This builds the app and runs the Playwright tests. No test starts a real video job, so Claude Code never runs. See [desktop/tests/README.md](desktop/tests/README.md) for what each test covers.
+This builds the app and runs the Playwright tests. No test starts a real video job, so none of them use up your Claude or ChatGPT plan. See [desktop/tests/README.md](desktop/tests/README.md) for what each test covers.
 
 ### Build the installer
 
@@ -90,7 +90,7 @@ The installer lands in `desktop/dist/`. See [desktop/PACKAGING.md](desktop/PACKA
 ### How a video gets made
 
 1. Wrenn makes a **job folder**: it copies the template, your files and a `brief.json` with your choices (size, length, vibe, brand name, ending line).
-2. It runs your Claude Code in the background in that folder (`claude -p "make my video"`, file tools only). Claude Code reads the template's `CLAUDE.md` and writes the video as a web page in `scene/index.html`, plus `scene/sound.json` for the sound effects. It writes `done.json` when it's finished.
+2. It runs the AI you picked in the background in that folder: Claude Code (`claude -p`, file tools only) or Codex (`codex exec`, in its sandbox). The AI reads the template's instructions (`CLAUDE.md` for Claude, the same text in `AGENTS.md` for Codex) and writes the video as a web page in `scene/index.html`, plus `scene/sound.json` for the sound effects. It writes `done.json` when it's finished.
 3. Electron opens the scene and captures it frame by frame. Every scene can jump to any point in time (`seek(t)`), so the same scene always makes the same video.
 4. FFmpeg turns the frames into an MP4 and mixes in the music and sound effects.
 
