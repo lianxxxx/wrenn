@@ -2,8 +2,9 @@ import { BlobWords } from "@/components/blob-words";
 import { IconBlob } from "@/components/icon-blob";
 import { SectionHeading } from "@/components/section-heading";
 
-// FAQ for non-tech visitors (inspo: Untitled UI FAQ grid). Every answer is shown, no clicking:
-// two columns on bigger screens, one on phones, each question with an icon on a marker blob.
+// FAQ for non-tech visitors. Only the questions show; click one to open its answer.
+// It uses the browser's own <details>, so it works with the keyboard, with find-in-page and without
+// JavaScript. Two columns on bigger screens, one on phones, no lines or boxes.
 // Draft copy: check the Claude answers once Phase 3 confirms how Wrenn runs Claude Code.
 
 // Simple line icons (24x24), in the same order as the questions below
@@ -93,6 +94,44 @@ export const faqs: { q: string; a: string; steps?: string[] }[] = [
   },
 ];
 
+const half = Math.ceil(faqs.length / 2);
+
+function FaqRow({ item, index }: { item: (typeof faqs)[number]; index: number }) {
+  return (
+    <li data-reveal="rise">
+      <details className="faq-item group">
+        <summary className="flex cursor-pointer list-none items-center gap-md rounded-sm py-md outline-none focus-visible:ring-2 focus-visible:ring-teal [&::-webkit-details-marker]:hidden">
+          <IconBlob icon={icons[index]} index={index} />
+          <h3 className="flex-1 font-display text-xl leading-tight text-navy">{item.q}</h3>
+          <svg
+            viewBox="0 0 24 24"
+            aria-hidden
+            className="size-5 shrink-0 text-navy-body group-open:rotate-180 motion-safe:transition-transform motion-safe:duration-200"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="m6 9 6 6 6-6" />
+          </svg>
+        </summary>
+        {/* Left padding = icon (44px) + gap, so the answer lines up with its question */}
+        <div className="pb-lg pl-[3.75rem] text-[0.9375rem] leading-relaxed text-navy-body">
+          {item.a && <p>{item.a}</p>}
+          {item.steps && (
+            <ol className="list-decimal space-y-xs pl-lg">
+              {item.steps.map((step) => (
+                <li key={step}>{step}</li>
+              ))}
+            </ol>
+          )}
+        </div>
+      </details>
+    </li>
+  );
+}
+
 export function Faq() {
   return (
     <section id="faq" className="px-md py-xl sm:py-[3.4375rem]">
@@ -107,24 +146,16 @@ export function Faq() {
         }
         sub="The quick answers before you hit download."
       />
-      <ul data-reveal-group className="mx-auto mt-2xl grid max-w-[1000px] gap-x-2xl gap-y-xl text-left md:grid-cols-2">
-        {faqs.map((item, i) => (
-          <li key={item.q} data-reveal="rise" className="flex items-start gap-md">
-            <IconBlob icon={icons[i]} index={i} />
-            <div>
-              <h3 className="font-display text-xl leading-tight text-navy">{item.q}</h3>
-              {item.a && <p className="mt-xs text-[0.9375rem] leading-relaxed text-navy-body">{item.a}</p>}
-              {item.steps && (
-                <ol className="mt-xs list-decimal space-y-xs pl-lg text-[0.9375rem] leading-relaxed text-navy-body">
-                  {item.steps.map((step) => (
-                    <li key={step}>{step}</li>
-                  ))}
-                </ol>
-              )}
-            </div>
-          </li>
+      {/* Two separate lists, so opening an answer only moves the questions under it, not the other column */}
+      <div data-reveal-group className="mx-auto mt-2xl grid max-w-[1000px] items-start gap-x-2xl text-left md:grid-cols-2">
+        {[0, half].map((start) => (
+          <ul key={start}>
+            {faqs.slice(start, start + half).map((item, i) => (
+              <FaqRow key={item.q} item={item} index={start + i} />
+            ))}
+          </ul>
         ))}
-      </ul>
+      </div>
     </section>
   );
 }

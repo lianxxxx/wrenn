@@ -32,10 +32,6 @@ export function Hero() {
       <Cloud className="left-[12%] top-[34.5rem] hidden w-20 opacity-50 md:block" />
 
       <h1 style={heroStep(0)} className="hero-rise mx-auto max-w-4xl font-display text-[clamp(2.75rem,10vw,6.5rem)] leading-[1.02] text-navy">
-        {/* Small keyword line inside the H1, so Google knows what the page is about */}
-        <span className="mb-md block font-body text-base font-semibold leading-snug text-navy-body sm:text-lg">
-          AI motion graphics video maker for Windows
-        </span>{" "}
         No prompts.
         <br />
         Just{" "}
@@ -44,9 +40,10 @@ export function Hero() {
         </span>
       </h1>
 
+      {/* "AI motion graphics video maker for Windows" is the search phrase (also in the page title, layout.tsx) */}
       <p style={heroStep(1)} className="hero-rise mx-auto mt-xl max-w-[34rem] text-[1.1875rem] leading-relaxed text-navy-body">
-        Wrenn is a free Windows app that turns your screenshots, logo and screen recordings into
-        motion graphics promo videos, using the Claude Code you already have.
+        Wrenn is a free AI motion graphics video maker for Windows. It turns your screenshots, logo and
+        screen recordings into promo videos, using the Claude Code you already have.
       </p>
 
       <div style={heroStep(2)} className="hero-rise mt-xl flex flex-col items-center gap-sm">
