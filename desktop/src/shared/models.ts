@@ -18,7 +18,8 @@ export type ModelOption = { id: string; label: string; best?: boolean }
 // model of that kind, so they age better than full model names.
 // ChatGPT: from `codex debug models` (codex-cli 0.154.0), the models with visibility "list".
 // Only two were listed: GPT-6-Astra (the strongest coding model) and GPT-5.6-Luna (the
-// lighter, faster one). Luna is the default, like Sonnet is for Claude: cheaper on the plan's limit.
+// lighter, faster one). Astra is the default (Lian, 2026-12-05): a real test video with Luna had
+// text in the corners, missing spaces and a made-up stat, so Luna is too weak to start on.
 export const MODELS: Record<AiId, ModelOption[]> = {
   claude: [
     { id: 'sonnet', label: 'Sonnet' },
@@ -30,10 +31,11 @@ export const MODELS: Record<AiId, ModelOption[]> = {
   ]
 }
 
-// What new users start on: the middle model, not the most expensive one
+// What new users start on. Claude: the middle model (Sonnet makes good videos and lasts longer
+// on the plan). ChatGPT: the strong one, since the lighter one makes weak videos.
 export const DEFAULT_MODEL: Record<AiId, string> = {
   claude: 'sonnet',
-  codex: 'gpt-5.6-luna'
+  codex: 'gpt-6-astra'
 }
 
 export function isAiId(value: unknown): value is AiId {
