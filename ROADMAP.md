@@ -130,7 +130,7 @@ Release v1 first, then improve with the features below (Lian, 2026-11-08).
 - Lian's feature list (2026-11-07), after v1 is final:
   - macOS version: same Electron code, built by GitHub Actions on a Mac (can't build it on Windows). Shared on GitHub only, unsigned, so the README needs a 'how to open on Mac' guide (Privacy & Security, Open Anyway). Signing ($99/yr) not needed
   - Done 2026-11-28 (branch feat/first-user-fixes): Sidebar in the app: Home, templates, your videos, settings
-  - Choose the AI: Claude Code or GPT (Codex CLI), plus a model picker (for example Opus). Same Option B flow: the user runs it themselves
+  - Done 2026-12-17 (branch feat/codex-support): Choose the AI: Claude Code or GPT (Codex CLI), plus a model picker (for example Opus). Same Option B flow: the user runs it themselves
   - Who it's for (Lian, 2026-11-27): devs, people new to Claude, and vibe coders who want a promo video for what they built. Goal: full features, everything ready. The biggest selling point: a free LLM option included somewhere, so nobody has to pay to try it
   - Template order (Lian, 2026-11-27): replace the 3 Coming soon cards (Product launch, Before and after, Customer love) with 1. Logo reveal, 2. Kinetic typography, 3. Product launch, 4. Product explainer, 5. Showreel. First versions all on 2026-11-27
   - Full features plan (Lian, 2026-11-27). Suggested order:
@@ -157,4 +157,5 @@ Release v1 first, then improve with the features below (Lian, 2026-11-08).
 - Voiceover (Lian, 2026-11-19, after testing 2 videos): the videos feel like they're missing a voice. Two options for the user: record or upload their own voiceover, or let AI write the script and read it (ElevenLabs with their own key, local TTS later)
 - "Made with Wrenn" watermark (Lian, 2026-12-04): like CapCut's, free advertising for Wrenn. Users can turn it off, with a short guide showing how. Not in a corner (video rules: corners stay empty, TikTok/Reels cover them): a small "Made with Wrenn" on the last second, under the ending text. Decide default on or off when building
 - Better looking videos (2026-12-17, after the ChatGPT test): the video worked but looked plain (the same phone shot 3 times, barely any zoom, an almost empty opening). Idea: before the final render, Wrenn takes a few still frames and shows them to the AI so it can fix what looks bad. Helps Claude, ChatGPT and the free models. Costs more time and more of the user's plan
+- Color presets for real videos (Lian, 2026-12-18): for "Edit my video", one-tap color looks like the free filters in Snapseed, for the user's own footage (not the animated videos). Look at free presets first
 - Video colors (2026-12-17): the saved MP4 doesn't say which color format it uses, so some players may show the colors slightly off. Convert to bt709 and label it when encoding (desktop/src/main/render/render.ts)
