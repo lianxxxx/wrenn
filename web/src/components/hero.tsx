@@ -22,7 +22,7 @@ const heroStep = (step: number) => ({ "--hero-step": step }) as React.CSSPropert
 
 export function Hero() {
   return (
-    <section className="relative isolate overflow-hidden px-md pb-3xl pt-2xl text-center sm:pt-3xl">
+    <section className="relative isolate overflow-hidden px-md pb-3xl pt-lg text-center sm:pt-xl">
       <Stars />
       {/* First-draft positions (upper left, upper right, lower right, lower left),
           current sizes. None around the phone. */}
