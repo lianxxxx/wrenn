@@ -9,8 +9,8 @@ import { StepCarousel } from "@/components/step-carousel";
 // Desktop: the middle card sits higher and in front, the side cards tilt outward and sit lower.
 
 // shot = size and place of the screenshot in the top of the card. It's wider than the card, so it
-// fills the space and stays readable. The last step shows a video Wrenn made (G-Track sample)
-// with a play button on it. The button is only a picture, it does nothing.
+// fills the space and stays readable. The last step shows the app's "Your video is ready" screen.
+// play: true would put a play button picture on a card (not used right now).
 const steps = [
   {
     title: "Pick a template",
@@ -28,10 +28,11 @@ const steps = [
   },
   {
     title: "Hit render",
-    image: { src: "/steps/render-video.jpg", width: 900, height: 600 },
+    image: { src: "/steps/render-screen.png", width: 1200, height: 800 },
     body: "Wrenn makes the video with music and saves it to your computer.",
-    shot: "left-0 top-0 w-full",
-    play: true,
+    // Zoomed on "Your video is ready", starting right of the dark video player so none of it shows
+    shot: "-left-[78%] -top-[45%] w-[180%]",
+    play: false,
     className: "rotate-6 translate-y-lg",
   },
 ];
