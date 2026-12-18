@@ -70,7 +70,13 @@ function startFfmpeg(info: SceneInfo, outFile: string) {
     '-c:v', 'libx264',
     '-preset', 'medium',
     '-crf', '18',
-    '-pix_fmt', 'yuv420p',
+    // Colors: convert with BT.709 (ffmpeg's default is the older BT.601) and label the file,
+    // so phones and browsers, which read HD video as BT.709, show the scene's real colors
+    '-vf', 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p',
+    '-colorspace', 'bt709',
+    '-color_primaries', 'bt709',
+    '-color_trc', 'bt709',
+    '-color_range', 'tv',
     '-r', String(info.fps),
     '-movflags', '+faststart',
     outFile
