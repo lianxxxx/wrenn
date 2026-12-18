@@ -1,5 +1,5 @@
 import Image from "next/image";
-import { BlobWords } from "@/components/blob-words";
+import { BlobWords, type BlobWord } from "@/components/blob-words";
 import { SectionHeading } from "@/components/section-heading";
 import { StepCarousel } from "@/components/step-carousel";
 
@@ -35,6 +35,13 @@ const steps = [
     play: false,
     className: "rotate-6 translate-y-lg",
   },
+];
+
+// One marker-blob word per step. Phones: the step picker. Desktop: a row under the cards.
+const labels: BlobWord[] = [
+  { word: "Pick", bg: "bg-teal", text: "text-white" },
+  { word: "Drop", bg: "bg-lime", text: "text-[#023047]" },
+  { word: "Render", bg: "bg-lemon", text: "text-[#023047]" },
 ];
 
 function StepCard({
@@ -90,13 +97,7 @@ export function HowItWorks() {
         }
         sub="Make a promo video in three steps: no editing, no timeline."
       />
-      <StepCarousel
-        labels={[
-          { word: "Pick", bg: "bg-teal", text: "text-white" },
-          { word: "Drop", bg: "bg-lime", text: "text-[#023047]" },
-          { word: "Render", bg: "bg-lemon", text: "text-[#023047]" },
-        ]}
-      >
+      <StepCarousel labels={labels}>
         {steps.map((step) => (
           <StepCard key={step.title} step={step} className="h-full w-[250px]" />
         ))}
@@ -111,6 +112,13 @@ export function HowItWorks() {
             reveal
             className={`-mx-1 w-[212px] lg:w-[310px] ${step.className}`}
           />
+        ))}
+      </div>
+
+      {/* Desktop: the same step words as the phone picker, under the cards (labels only, not buttons) */}
+      <div className="hidden justify-center gap-sm sm:flex">
+        {labels.map((label, i) => (
+          <BlobWords key={label.word} className="text-lg lg:text-xl" offset={i} words={[label]} />
         ))}
       </div>
     </section>
