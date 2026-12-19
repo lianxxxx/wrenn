@@ -350,3 +350,26 @@ test('the best model says Best videos', async () => {
   await expect(opus).toBeChecked()
   await expect.poll(() => savedSettings(page)).toEqual(expect.objectContaining({ ai: 'claude', model: 'opus' }))
 })
+
+test('Settings: the look check is on by default, and turning it off sticks', async () => {
+  let page = await openSettingsWithoutCodex()
+  const look = page.getByRole('switch', { name: 'Check the look before rendering' })
+  await expect(look).toHaveAttribute('aria-checked', 'true')
+  await look.click()
+  await expect(look).toHaveAttribute('aria-checked', 'false')
+  await expect
+    .poll(() => JSON.parse(readFileSync(join(dirs.userData, 'settings.json'), 'utf8')).lookCheck)
+    .toBe(false)
+
+  // Close and open again: still off
+  await app!.close()
+  const launched = await launchApp(dirs, { hideCodex: true })
+  app = launched.app
+  page = launched.page
+  await expect(page.getByRole('heading', { name: /What are we/ })).toBeVisible()
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Settings' }).click()
+  await expect(page.getByRole('switch', { name: 'Check the look before rendering' })).toHaveAttribute(
+    'aria-checked',
+    'false'
+  )
+})

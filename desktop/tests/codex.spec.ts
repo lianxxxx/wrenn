@@ -3,6 +3,7 @@
 
 import { expect, test } from '@playwright/test'
 import { codex, codexSignInCommand, parseLoginStatus } from '../src/main/ai/codex'
+import { REVIEW_PROMPT } from '../src/main/ai/review'
 
 test("run command is locked to the job folder and skips the user's config", () => {
   const line = codex.runCommand('codex', 'gpt-x')
@@ -70,4 +71,21 @@ test('activity: a command that writes a file counts as building', () => {
   expect(run('rg "<h1>Hello" scene')).toBe('Looking at your files')
   expect(run('node -e "[1].map(x=>x.toString())"')).toBe('Looking at your files')
   expect(run('powershell.exe -Command "Get-Content brief.json 2>&1"')).toBe('Looking at your files')
+})
+
+test('the look check command keeps the same sandbox, with the review prompt', () => {
+  const run = codex.runCommand('codex', 'gpt-x')
+  const review = codex.reviewCommand('codex', 'gpt-x')
+  expect(review).toBe(run.replace('"make my video"', `"${REVIEW_PROMPT}"`))
+  expect(review).toContain('--sandbox workspace-write')
+  expect(review).not.toContain('dangerously')
+  expect(review).not.toContain('--add-dir')
+})
+
+test('the review prompt is safe on a command line and names the pictures and done.json', () => {
+  // It goes inside double quotes on a Windows command line: no characters cmd treats as special
+  expect(REVIEW_PROMPT).not.toMatch(/["%&|<>^!\r\n]/)
+  expect(REVIEW_PROMPT).toContain('review/')
+  expect(REVIEW_PROMPT).toContain('done.json')
+  expect(REVIEW_PROMPT.length).toBeLessThan(800)
 })

@@ -114,7 +114,7 @@ function App() {
     let alive = true
     window.api
       .getSettings()
-      .catch((): SettingsData => ({ setupDone: false, voiceoverKey: '', ai: 'claude', model: 'sonnet' }))
+      .catch((): SettingsData => ({ setupDone: false, voiceoverKey: '', ai: 'claude', model: 'sonnet', lookCheck: true }))
       .then((loaded) => {
         if (!alive) return
         setSettings(loaded)
@@ -227,7 +227,8 @@ function App() {
       }
       const { jobId } = await window.api.startJob(request)
       jobIdRef.current = jobId
-      setJobEvent({ jobId, stage: 'waiting-for-claude' })
+      // lookCheck: so the "Checking how it looks" step shows from the start (the main process sends it too)
+      setJobEvent({ jobId, stage: 'waiting-for-claude', lookCheck: settings?.lookCheck })
       setScreen('generating')
       // Catch up on anything that came in while we waited for the id
       const early = earlyEvents.current.get(jobId)
@@ -466,6 +467,8 @@ function App() {
               model={settings.model}
               onChangeAi={(ai) => saveSettings({ ai })}
               onChangeModel={(model) => saveSettings({ model })}
+              lookCheck={settings.lookCheck}
+              onChangeLookCheck={(lookCheck) => saveSettings({ lookCheck })}
               voiceoverKey={settings.voiceoverKey}
               onSaveKey={(voiceoverKey) => saveSettings({ voiceoverKey })}
               outputFolder={outputFolder}

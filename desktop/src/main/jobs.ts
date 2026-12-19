@@ -4,12 +4,15 @@
 // 2. It runs the user's own Claude Code in the background in that folder ("make my video"),
 //    so the user only clicks: no window, no typing ("No prompts. Just render.").
 // 3. Every 2 seconds we look for done.json, which Claude Code writes when it's finished.
+//    With the look check on (Settings): Wrenn takes still pictures of the scene, and the AI
+//    runs once more to look at them and fix what looks bad (see checkTheLook below).
 // 4. Then we render scene/index.html to an MP4, add music and sound effects (audio/),
 //    add it to the library and tell the screen.
 
 import { app, type WebContents } from 'electron'
 import { spawn, spawnSync, type ChildProcess } from 'child_process'
 import { randomBytes } from 'crypto'
+import { once } from 'events'
 import { existsSync } from 'fs'
 import { appendFile, copyFile, cp, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'fs/promises'
 import { basename, dirname, extname, isAbsolute, join } from 'path'
@@ -24,8 +27,9 @@ import { getCustomTemplate } from './customTemplates'
 import { estimate, type EtaStage, type SoundKind, type StageTimes } from './eta'
 import { addVideo, outputDir, SIZES } from './library'
 import { notifyJobEnd } from './notify'
-import { renderScene } from './render/render'
+import { renderScene, renderStills } from './render/render'
 import { getSettings } from './settings'
+import { stillTimes } from './stillTimes'
 import { expectedTimes, recordRun } from './timings'
 // "What does it do?" can be a bit longer than the other text: one or two sentences
 import { AUDIO_EXTS, MAX_ABOUT, MAX_EXTRA, MAX_SITE_URL } from '../shared/limits'
@@ -50,6 +54,10 @@ const POLL_MS = 2000
 const BAD_DONE_LIMIT_MS = 30_000
 // How long the AI may work on one video before Wrenn calls it stuck
 const AI_TIME_LIMIT_MS = 20 * 60 * 1000
+// The look check's second AI run gets less time. If it's slower, the first version is rendered.
+const REVIEW_TIME_LIMIT_MS = 8 * 60 * 1000
+// After done.json shows up, how long the AI gets to finish on its own before Wrenn stops it
+const AI_EXIT_WAIT_MS = 15_000
 // Old job folders are deleted when Wrenn starts (the videos themselves stay in Videos\Wrenn)
 const KEEP_JOBS_MS = 7 * 24 * 60 * 60 * 1000
 // Send at most about 10 progress updates per second to the screen
@@ -87,6 +95,11 @@ type RunningJob = {
   model: string
   // The background AI process, while it's working
   ai?: ChildProcess
+  // Look check on for this job (from Settings when it started), and whether it has run yet
+  lookCheck: boolean
+  lookChecked?: boolean
+  // A copy of the scene from before the look check, put back if the check goes wrong
+  firstVersion?: string
   // For the progress bar (see eta.ts): the video length, the expected seconds per part,
   // which part is running and since when, and how long the finished parts took
   length: JobRequest['length']
@@ -103,6 +116,7 @@ type RunningJob = {
 // Which part of the time estimate each screen stage is
 const PARTS: Partial<Record<JobEvent['stage'], EtaStage>> = {
   'waiting-for-claude': 'claude',
+  'checking-look': 'look',
   rendering: 'render',
   'adding-sound': 'sound'
 }
@@ -473,7 +487,8 @@ async function runAi(job: RunningJob): Promise<void> {
 
   child.on('close', (code) => {
     clearTimeout(tooLong)
-    job.ai = undefined
+    // Only if it's still this run: the look check may have started a second one by now
+    if (job.ai === child) job.ai = undefined
     // Give done.json a moment, then if it's still missing, the AI stopped without finishing
     setTimeout(() => {
       if (!jobs.has(job.id) || job.busy || existsSync(join(job.dir, 'done.json'))) return
@@ -509,7 +524,8 @@ function stopAi(job: RunningJob): void {
 // ---------------------------------------------------------------------------
 
 function send(job: RunningJob, event: Omit<JobEvent, 'jobId'>): void {
-  const full: JobEvent = { jobId: job.id, ...event }
+  // lookCheck tells the screen to show the "Checking how it looks" step
+  const full: JobEvent = { jobId: job.id, ...event, lookCheck: job.lookCheck }
 
   // Progress events also carry how far along the whole video is and the time left
   const part = PARTS[event.stage]
@@ -556,10 +572,18 @@ function soundKind(music: MusicChoice): SoundKind {
 
 // Saves how long each part of a finished video took, for the next time estimate
 function saveTimings(job: RunningJob): void {
-  const { claude, render } = job.partTimes
+  const { claude, look, render } = job.partTimes
   if (job.part !== 'sound' || claude === undefined || render === undefined) return
   const sound = (Date.now() - job.partStartedAt) / 1000
-  void recordRun(job.length, { claude, render, sound, kind: soundKind(job.music), ai: job.helper.id })
+  void recordRun(job.length, {
+    claude,
+    render,
+    sound,
+    // Only when the look check ran
+    ...(look !== undefined ? { look } : {}),
+    kind: soundKind(job.music),
+    ai: job.helper.id
+  })
 }
 
 // ---------------------------------------------------------------------------
@@ -599,6 +623,115 @@ async function moveFile(from: string, to: string): Promise<void> {
     await copyFile(from, to)
     await rm(from, { force: true })
   }
+}
+
+// ---------------------------------------------------------------------------
+// The look check
+// ---------------------------------------------------------------------------
+
+const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
+
+// Reads done.json. Returns undefined while it's missing or can't be read yet.
+async function readDone(job: RunningJob): Promise<{ ok?: unknown; reason?: unknown } | undefined> {
+  try {
+    return parseAiJson(await readFile(join(job.dir, 'done.json'))) as { ok?: unknown; reason?: unknown }
+  } catch {
+    return undefined
+  }
+}
+
+// The AI may still be wrapping up after writing done.json. Give it a moment to stop on its own,
+// then stop it, so two AI runs never work in the same folder at once.
+async function waitForAiToStop(job: RunningJob): Promise<void> {
+  const child = job.ai
+  if (!child || child.exitCode !== null) return
+  await Promise.race([once(child, 'close'), sleep(AI_EXIT_WAIT_MS)])
+  if (job.ai === child) stopAi(job)
+}
+
+// Runs the AI a second time with the review prompt (ai/review.ts). It looks at the stills in
+// review/, edits the scene and writes done.json again. Resolves true only for a done.json
+// with ok: true. False when it stops without one, says ok: false, or takes too long.
+async function runReview(job: RunningJob): Promise<boolean> {
+  const { helper } = job
+  const exe = await helper.find()
+  if (!exe) return false
+
+  // Same as runAi: fixed text and our own model list only, so the shell line is safe
+  const child = spawn(helper.reviewCommand(exe, job.model), {
+    cwd: job.dir,
+    shell: true,
+    windowsHide: true,
+    stdio: ['ignore', 'pipe', 'pipe']
+  })
+  job.ai = child
+  let exitedAt: number | undefined
+  child.on('close', () => {
+    exitedAt = Date.now()
+    if (job.ai === child) job.ai = undefined
+  })
+  child.on('error', () => (exitedAt = exitedAt ?? Date.now()))
+  // Nobody reads the output, but a full pipe would pause the AI
+  child.stdout?.resume()
+  child.stderr?.resume()
+
+  const startedAt = Date.now()
+  for (;;) {
+    await sleep(POLL_MS)
+    if (job.abort.signal.aborted) return false
+    const done = await readDone(job)
+    if (done) {
+      await waitForAiToStop(job)
+      return done.ok === true
+    }
+    // Stopped without done.json (a moment's grace, like the first run)
+    if (exitedAt !== undefined && Date.now() - exitedAt > POLL_MS + 500) return false
+    if (Date.now() - startedAt > REVIEW_TIME_LIMIT_MS) {
+      console.error(`The look check took too long for job ${job.id}, rendering the first version`)
+      stopAi(job)
+      return false
+    }
+  }
+}
+
+// Puts back the scene from before the look check
+async function restoreFirstVersion(job: RunningJob): Promise<void> {
+  if (!job.firstVersion) return
+  const sceneDir = join(job.dir, 'scene')
+  await rm(sceneDir, { recursive: true, force: true })
+  await cp(job.firstVersion, sceneDir, { recursive: true })
+  job.firstVersion = undefined
+}
+
+// The look check: still pictures of the first version, then one more AI run that looks at them
+// and fixes what looks bad. It never costs the user their video: if anything goes wrong,
+// the first version is put back and rendered as it was. Only a cancel stops the job here.
+async function checkTheLook(job: RunningJob): Promise<void> {
+  job.lookChecked = true
+  send(job, { stage: 'checking-look', message: 'Checking how it looks' })
+  const sceneDir = join(job.dir, 'scene')
+  const backup = join(job.dir, 'scene-first-version')
+  try {
+    await waitForAiToStop(job)
+    if (job.abort.signal.aborted) return
+    await cp(sceneDir, backup, { recursive: true })
+    job.firstVersion = backup
+    await renderStills({
+      sceneDir,
+      times: stillTimes(job.duration),
+      outDir: join(job.dir, 'review'),
+      signal: job.abort.signal
+    })
+    // The AI writes done.json again when it's finished
+    await rm(join(job.dir, 'done.json'), { force: true })
+    if (await runReview(job)) return
+    if (job.abort.signal.aborted) return
+    console.warn(`The look check didn't finish for job ${job.id}, rendering the first version`)
+  } catch (error) {
+    if (job.abort.signal.aborted) return
+    console.warn(`The look check failed for job ${job.id}, rendering the first version:`, error)
+  }
+  await restoreFirstVersion(job)
 }
 
 // Renders the job's scene/index.html to outFile. Sends about 10 progress updates a second.
@@ -693,7 +826,20 @@ async function checkForDone(job: RunningJob): Promise<void> {
   // That way the library never sees a half-written video.
   const tempFile = join(job.dir, 'video.mp4')
   try {
-    await renderJob(job, tempFile)
+    if (job.lookCheck && !job.lookChecked) {
+      await checkTheLook(job)
+      // Cancel already told the screen and forgot the job
+      if (job.abort.signal.aborted) return
+    }
+    try {
+      await renderJob(job, tempFile)
+    } catch (error) {
+      // The look check's edits can break the scene. Then the first version still makes a video.
+      if (job.abort.signal.aborted || !job.firstVersion) throw error
+      console.warn(`The checked scene didn't render for job ${job.id}, using the first version:`, error)
+      await restoreFirstVersion(job)
+      await renderJob(job, tempFile)
+    }
     const soundNote = await addJobSound(job, tempFile)
     // A cancel during the sound stops everything (addJobSound doesn't throw for it)
     if (job.abort.signal.aborted) throw new Error('Cancelled')
@@ -770,13 +916,14 @@ export async function startJob(sender: WebContents, input: unknown): Promise<{ j
     abort: new AbortController(),
     busy: false,
     length: request.length,
-    times: await expectedTimes(request.length, soundKind(request.music), helper.id),
+    times: await expectedTimes(request.length, soundKind(request.music), helper.id, settings.lookCheck),
     startedAt: Date.now(),
     part: 'claude',
     partStartedAt: Date.now(),
     partTimes: {},
     helper,
-    model: settings.model
+    model: settings.model,
+    lookCheck: settings.lookCheck
   }
   jobs.set(id, job)
   try {

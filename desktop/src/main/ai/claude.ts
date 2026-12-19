@@ -9,6 +9,7 @@ import { join } from 'path'
 
 import type { AiStatus, InstallResult } from '../../preload'
 import { findOnMac, isMac, isWindows, openInMacTerminal, parseJsonLine, run, runHiddenInstaller, unquote } from './shell'
+import { REVIEW_PROMPT } from './review'
 import type { AiHelper } from './types'
 
 // Where is Claude Code? First the PATH, then the native installer's usual spot
@@ -125,8 +126,18 @@ const TOOLS = 'Read,Write,Edit,Glob,Grep'
 // The background command for a video job. Windows needs a shell because npm installs
 // Claude Code as "claude.cmd". Every part is fixed text or from our own model list
 // (no user input), so building the line ourselves is safe.
+// prompt is one of our own fixed lines (PROMPT or REVIEW_PROMPT), never user text.
+function command(claude: string, model: string, prompt: string): string {
+  return `${claude} -p "${prompt}" --permission-mode acceptEdits --allowedTools "${TOOLS}" --max-turns 80 --output-format stream-json --verbose --model ${model}`
+}
+
 function runCommand(claude: string, model: string): string {
-  return `${claude} -p "${PROMPT}" --permission-mode acceptEdits --allowedTools "${TOOLS}" --max-turns 80 --output-format stream-json --verbose --model ${model}`
+  return command(claude, model, PROMPT)
+}
+
+// The look check run (see review.ts): same tools and limits. Read already opens PNGs.
+function reviewCommand(claude: string, model: string): string {
+  return command(claude, model, REVIEW_PROMPT)
 }
 
 // What Claude Code is doing, in plain words for the progress screen
@@ -159,5 +170,6 @@ export const claude: AiHelper = {
   install: installClaude,
   openSignIn: openClaudeSignIn,
   runCommand,
+  reviewCommand,
   activity
 }

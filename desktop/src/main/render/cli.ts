@@ -1,20 +1,24 @@
 // Dev tool: render a scene from the terminal, no app window.
 // Usage (from desktop/): npm run render -- <sceneDir> <outFile> [--sound <vibe>]
 // With --sound, Wrenn's own music for that vibe and the scene's sound.json are mixed in after.
+// Stills instead of a video (what the look check gives the AI):
+//   npm run render -- <sceneDir> <outDir> --stills 0,2.5,5
 // Built by electron-vite as a second main entry (out/main/render-cli.js).
 
 import { app } from 'electron'
 import { statSync } from 'fs'
 import { dirname, resolve } from 'path'
 import { addSound } from '../audio'
-import { renderScene } from './render'
+import { renderScene, renderStills } from './render'
 
 // Electron's argv is [electron, script, ...our arguments]
-const [sceneDir, outFile, flag, vibe] = process.argv.slice(2)
-const soundVibe = flag === '--sound' ? vibe || 'playful' : undefined
+const [sceneDir, outFile, flag, value] = process.argv.slice(2)
+const soundVibe = flag === '--sound' ? value || 'playful' : undefined
+const stills = flag === '--stills' ? (value ?? '').split(',').map(Number) : undefined
 
-if (!sceneDir || !outFile) {
+if (!sceneDir || !outFile || stills?.some((t) => !Number.isFinite(t))) {
   console.error('Usage: npm run render -- <sceneDir> <outFile> [--sound <vibe>]')
+  console.error('   or: npm run render -- <sceneDir> <outDir> --stills 0,2.5,5')
   process.exit(1)
 }
 
@@ -26,6 +30,13 @@ app.whenReady().then(async () => {
   let lastLogged = 0
 
   try {
+    if (stills) {
+      const files = await renderStills({ sceneDir, times: stills, outDir: outFile })
+      for (const file of files) console.log(file)
+      app.exit(0)
+      return
+    }
+
     await renderScene({
       sceneDir,
       outFile,

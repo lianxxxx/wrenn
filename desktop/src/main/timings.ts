@@ -10,7 +10,9 @@ import { join } from 'path'
 
 import {
   addRun,
+  averageLook,
   averageTimes,
+  DEFAULT_LOOK_TIMES,
   DEFAULT_TIMES,
   type PastRun,
   type SoundKind,
@@ -36,6 +38,8 @@ function cleanRuns(value: unknown): PastRun[] {
       claude: r.claude,
       render: r.render,
       sound: r.sound,
+      // Only runs with the look check on have it
+      ...(ok(r.look) ? { look: r.look } : {}),
       kind: r.kind === 'elevenlabs' ? 'elevenlabs' : 'other',
       // Older runs have no "ai": they were all Claude
       ai: r.ai === 'codex' ? 'codex' : 'claude'
@@ -55,10 +59,18 @@ async function readTimings(): Promise<TimingsFile> {
   }
 }
 
-// The expected seconds for each part of a video of this length, kind of music and AI
-export async function expectedTimes(length: VideoLength, kind: SoundKind, ai: AiId): Promise<StageTimes> {
+// The expected seconds for each part of a video of this length, kind of music and AI.
+// lookCheck: the look check is on, so its part gets a time too.
+export async function expectedTimes(
+  length: VideoLength,
+  kind: SoundKind,
+  ai: AiId,
+  lookCheck = false
+): Promise<StageTimes> {
   const timings = await readTimings()
-  return averageTimes(timings[length], DEFAULT_TIMES[length], kind, ai)
+  const times = averageTimes(timings[length], DEFAULT_TIMES[length], kind, ai)
+  if (lookCheck) times.look = averageLook(timings[length], DEFAULT_LOOK_TIMES[length], ai)
+  return times
 }
 
 // Saves one finished video's times. Errors are ignored: this is only for the estimate.

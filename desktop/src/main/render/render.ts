@@ -6,7 +6,7 @@
 import { BrowserWindow, session, type NativeImage } from 'electron'
 import { spawn } from 'child_process'
 import { once } from 'events'
-import { existsSync, mkdirSync, rmSync } from 'fs'
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'fs'
 import { dirname, join, resolve } from 'path'
 import ffmpegStatic from 'ffmpeg-static'
 
@@ -199,15 +199,18 @@ async function waitForViewport(run: <T>(code: string) => Promise<T>, info: Scene
   }
 }
 
-// Turn a captured image into raw BGRA pixels of exactly the video size.
+// Make a captured image exactly the video size.
 // With deviceScaleFactor 1 it already is, the resize is only a safety net.
-function toPixels(image: NativeImage, info: SceneInfo): Buffer {
+function toVideoSize(image: NativeImage, info: SceneInfo): NativeImage {
   const size = image.getSize()
-  const sized =
-    size.width === info.width && size.height === info.height
-      ? image
-      : image.resize({ width: info.width, height: info.height, quality: 'best' })
-  return sized.toBitmap()
+  return size.width === info.width && size.height === info.height
+    ? image
+    : image.resize({ width: info.width, height: info.height, quality: 'best' })
+}
+
+// Raw BGRA pixels of exactly the video size, for ffmpeg
+function toPixels(image: NativeImage, info: SceneInfo): Buffer {
+  return toVideoSize(image, info).toBitmap()
 }
 
 // Chromium's GPU sometimes fails for no reason we control ("UnknownVizError",
@@ -223,17 +226,26 @@ export async function renderScene(options: RenderOptions): Promise<void> {
   }
 }
 
-async function renderOnce({ sceneDir, outFile, onProgress, signal }: RenderOptions): Promise<void> {
+// A scene loaded in a hidden window, sized to the video and ready to seek
+type OpenScene = {
+  win: BrowserWindow
+  info: SceneInfo
+  // Run code in the scene, but stop if the page crashes, the user cancels, or an extra promise rejects
+  run: <T>(code: string, ...extra: Promise<never>[]) => Promise<T>
+  // Seek to a time (seconds) and grab the picture
+  frameAt: (seconds: number, ...extra: Promise<never>[]) => Promise<NativeImage>
+}
+
+// Opens sceneDir/index.html in a hidden capture window and waits until it's ready.
+// Used by both the video render and the look check stills, so a frame is always drawn the same way.
+// The caller destroys win when done. On an error the window is already gone.
+async function openScene(sceneDir: string, signal?: AbortSignal): Promise<OpenScene> {
   const indexFile = join(resolve(sceneDir), 'index.html')
   if (!existsSync(indexFile)) throw new Error(`No index.html in ${sceneDir}`)
   if (signal?.aborted) throw abortError()
 
-  const out = resolve(outFile)
-  mkdirSync(dirname(out), { recursive: true })
-
   const win = createCaptureWindow()
   const contents = win.webContents
-  let ffmpeg: ReturnType<typeof startFfmpeg> | undefined
 
   // If the scene's page crashes, executeJavaScript would wait forever. This rejects instead.
   const crashed = new Promise<never>((_, reject) => {
@@ -243,7 +255,6 @@ async function renderOnce({ sceneDir, outFile, onProgress, signal }: RenderOptio
   })
   crashed.catch(() => {})
 
-  // Run code in the scene, but stop if the page crashes, ffmpeg dies or the user cancels
   const cancelled = new Promise<never>((_, reject) => {
     signal?.addEventListener('abort', () => reject(abortError()), { once: true })
   })
@@ -265,17 +276,85 @@ async function renderOnce({ sceneDir, outFile, onProgress, signal }: RenderOptio
     contents.setZoomFactor(1)
     await waitForViewport(run, info)
 
+    const frameAt = async (seconds: number, ...extra: Promise<never>[]): Promise<NativeImage> => {
+      await run(`${SEEK_AND_PAINT}(${seconds})`, ...extra)
+      return Promise.race([contents.capturePage(), crashed, cancelled])
+    }
+    return { win, info, run, frameAt }
+  } catch (error) {
+    if (!win.isDestroyed()) win.destroy()
+    throw error
+  }
+}
+
+export type StillsOptions = {
+  /** Folder that holds the scene's index.html */
+  sceneDir: string
+  /** Seconds into the video, one PNG each */
+  times: number[]
+  /** Where the PNGs go, named like "12.3s.png". Made if it doesn't exist. */
+  outDir: string
+  /** Abort this to stop. */
+  signal?: AbortSignal
+}
+
+// Saves still pictures of a scene as PNGs (for the look check: the AI looks at them).
+// Same window, seek and screenshot as the video, so the stills look exactly like the frames.
+// Returns the files it wrote. Like the video, a random GPU error gets one more try.
+export async function renderStills(options: StillsOptions): Promise<string[]> {
+  try {
+    return await stillsOnce(options)
+  } catch (error) {
+    if (options.signal?.aborted || (error as Error).name === 'AbortError') throw error
+    console.warn('Stills failed, trying once more:', (error as Error).message)
+    return stillsOnce(options)
+  }
+}
+
+async function stillsOnce({ sceneDir, times, outDir, signal }: StillsOptions): Promise<string[]> {
+  const out = resolve(outDir)
+  mkdirSync(out, { recursive: true })
+  const scene = await openScene(sceneDir, signal)
+  try {
+    const files: string[] = []
+    for (const seconds of times) {
+      if (signal?.aborted) throw abortError()
+      // Never past the end: the last frame starts one frame before the duration
+      const t = Math.min(Math.max(0, seconds), scene.info.duration - 1 / scene.info.fps)
+      const image = await scene.frameAt(t)
+      const file = join(out, `${seconds.toFixed(1)}s.png`)
+      writeFileSync(file, toVideoSize(image, scene.info).toPNG())
+      files.push(file)
+    }
+    return files
+  } finally {
+    if (!scene.win.isDestroyed()) scene.win.destroy()
+  }
+}
+
+async function renderOnce({ sceneDir, outFile, onProgress, signal }: RenderOptions): Promise<void> {
+  const out = resolve(outFile)
+  mkdirSync(dirname(out), { recursive: true })
+
+  const { win, info, frameAt } = await openScene(sceneDir, signal)
+  let ffmpeg: ReturnType<typeof startFfmpeg> | undefined
+
+  try {
     const total = Math.round(info.duration * info.fps)
     ffmpeg = startFfmpeg(info, out)
     // ffmpeg dying should also stop a wait inside the scene
     const ffmpegFailed = ffmpeg.done.then(() => new Promise<never>(() => {}))
     ffmpegFailed.catch(() => {})
+    // A cancel should also stop the wait for ffmpeg at the end
+    const cancelled = new Promise<never>((_, reject) => {
+      signal?.addEventListener('abort', () => reject(abortError()), { once: true })
+    })
+    cancelled.catch(() => {})
 
     for (let frame = 0; frame < total; frame++) {
       if (signal?.aborted) throw abortError()
 
-      await run(`${SEEK_AND_PAINT}(${frame / info.fps})`, ffmpegFailed)
-      const image = await Promise.race([contents.capturePage(), crashed, cancelled])
+      const image = await frameAt(frame / info.fps, ffmpegFailed)
       await writeFrame(ffmpeg.stdin, toPixels(image, info), ffmpeg.done)
 
       onProgress?.(frame + 1, total)
