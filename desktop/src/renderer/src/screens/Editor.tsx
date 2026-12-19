@@ -219,6 +219,18 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
   const [recordSeconds, setRecordSeconds] = useState(0)
 
   const videoRef = useRef<HTMLVideoElement>(null)
+  // The preview's box, so it can go full screen with its button
+  const previewRef = useRef<HTMLDivElement>(null)
+  const [fullScreen, setFullScreen] = useState(false)
+  useEffect(() => {
+    const update = (): void => setFullScreen(document.fullscreenElement === previewRef.current && !!previewRef.current)
+    document.addEventListener('fullscreenchange', update)
+    return () => document.removeEventListener('fullscreenchange', update)
+  }, [])
+  function toggleFullScreen(): void {
+    if (document.fullscreenElement) void document.exitFullscreen()
+    else void previewRef.current?.requestFullscreen()
+  }
   const rootRef = useRef<HTMLDivElement>(null)
   const audioEls = useRef(new Map<string, HTMLAudioElement>())
   // The piece the preview is in, and the newest values for the play loop
@@ -604,7 +616,10 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
       <div className="flex min-h-0 flex-1 gap-lg">
         {/* Preview and its controls */}
         <div className="flex min-w-0 flex-1 flex-col gap-sm">
-          <div className="flex min-h-[140px] flex-1 items-center justify-center overflow-hidden rounded-lg border-2 border-line bg-ink">
+          <div
+            ref={previewRef}
+            className={`relative flex min-h-[140px] flex-1 items-center justify-center overflow-hidden bg-ink ${fullScreen ? '' : 'rounded-lg border-2 border-line'}`}
+          >
             <video
               ref={videoRef}
               src={videoUrl}
@@ -614,6 +629,17 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
               className="h-full w-full object-contain"
               onClick={togglePlay}
             />
+            <button
+              type="button"
+              onClick={toggleFullScreen}
+              aria-label={fullScreen ? 'Exit full screen' : 'Full screen'}
+              title={fullScreen ? 'Exit full screen (Esc)' : 'Full screen'}
+              className="press absolute right-sm bottom-sm flex size-10 cursor-pointer items-center justify-center rounded-full bg-[#023047]/70 text-white hover:bg-[#023047]/90"
+            >
+              <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                {fullScreen ? <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" /> : <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />}
+              </svg>
+            </button>
           </div>
 
           <div className="flex flex-wrap items-center gap-sm" role="toolbar" aria-label="Editing tools" data-editor-keys>
