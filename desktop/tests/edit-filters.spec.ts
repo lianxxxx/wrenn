@@ -3,7 +3,7 @@
 
 import { expect, test } from '@playwright/test'
 import { keepSegments, nearestSize, parseProbe, parseSilences, totalLength } from '../src/main/edit/parse'
-import { buildEditArgs, LOOKS, lookFilter, reframeFilter, stillArgs } from '../src/main/edit/filters'
+import { buildEditArgs, buildTimelineArgs, LOOKS, lookFilter, reframeFilter, stillArgs } from '../src/main/edit/filters'
 
 test.describe('reading ffmpeg', () => {
   test('length, size and sound of a video', () => {
@@ -228,5 +228,89 @@ test.describe('the ffmpeg command', () => {
     expect(flag(args, '-ss')).toBe('1.500')
     expect(flag(args, '-filter_complex')).toContain(`split=${LOOKS.length}`)
     for (const f of files) expect(args).toContain(f.file)
+  })
+})
+
+test.describe('the ffmpeg command from the editor timeline', () => {
+  const base = {
+    input: 'in.mov',
+    output: 'out.mp4.part',
+    hasAudio: true,
+    clips: [
+      { start: 0, end: 2 },
+      { start: 4, end: 6 }
+    ],
+    cleanAudio: false,
+    look: 'none' as const,
+    size: 'keep' as const,
+    volume: { video: 1, voice: 1, sound: 0.5 },
+    duck: true,
+    voice: [],
+    sound: []
+  }
+  const voiceClip = { file: 'voice.webm', kind: 'voice' as const, at: 1.5, start: 0.25, end: 2.25 }
+  const song = { file: 'song.mp3', kind: 'music' as const, at: 0, start: 3, end: 7 }
+
+  test('the pieces are cut and joined, and the video is as long as the pieces', () => {
+    const args = buildTimelineArgs(base)
+    const graph = flag(args, '-filter_complex')
+    expect(graph).toContain('[0:v]split=2[sv0][sv1]')
+    expect(graph).toContain('[sv1]trim=start=4.000:end=6.000,setpts=PTS-STARTPTS[cv1]')
+    expect(graph).toContain('[cv0][ca0][cv1][ca1]concat=n=2:v=1:a=1')
+    expect(graph).toContain('out_color_matrix=bt709')
+    expect(flag(args, '-t')).toBe('4.000')
+    expect(flag(args, '-colorspace')).toBe('bt709')
+  })
+
+  test('a voice clip is trimmed, turned up or down, and placed at its time', () => {
+    const graph = flag(buildTimelineArgs({ ...base, voice: [voiceClip], volume: { video: 1, voice: 0.8, sound: 0.5 } }), '-filter_complex')
+    expect(graph).toContain('[1:a]atrim=start=0.250:end=2.250,asetpts=PTS-STARTPTS,')
+    expect(graph).toContain('volume=0.800,adelay=1500:all=1[vo0]')
+    // Mixed with the video's own sound
+    expect(graph).toContain('[orig][vo0]amix=inputs=2:duration=longest:normalize=0[voice]')
+  })
+
+  test('music is placed, faded, and dips under the voice when ducking is on', () => {
+    const args = buildTimelineArgs({ ...base, voice: [voiceClip], sound: [song] })
+    expect(args.filter((a) => a === '-i')).toHaveLength(3)
+    // No looping: the clip says exactly which part of the song plays
+    expect(args).not.toContain('-stream_loop')
+    const graph = flag(args, '-filter_complex')
+    expect(graph).toContain('[2:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,atrim=start=3.000:end=7.000')
+    expect(graph).toContain('afade=t=out')
+    expect(graph).toContain('sidechaincompress')
+  })
+
+  test('ducking off: music and voice are only mixed', () => {
+    const graph = flag(buildTimelineArgs({ ...base, duck: false, voice: [voiceClip], sound: [song] }), '-filter_complex')
+    expect(graph).not.toContain('sidechaincompress')
+    expect(graph).toContain('[voice][sx0]amix=inputs=2')
+  })
+
+  test('a sound effect gets no long fade', () => {
+    const graph = flag(buildTimelineArgs({ ...base, sound: [{ ...song, kind: 'sfx', start: 0, end: 0.5 }] }), '-filter_complex')
+    expect(graph).not.toContain('afade=t=out')
+  })
+
+  test('video sound at 0 is left out', () => {
+    const graph = flag(buildTimelineArgs({ ...base, volume: { video: 0, voice: 1, sound: 1 }, voice: [voiceClip] }), '-filter_complex')
+    expect(graph).not.toContain('[0:a]')
+    expect(graph).toContain('concat=n=2:v=1:a=0')
+  })
+
+  test('clips past the end are dropped, and one that runs over is cut at the end', () => {
+    const graph = flag(
+      buildTimelineArgs({ ...base, voice: [{ ...voiceClip, at: 9 }], sound: [{ ...song, at: 2, start: 0, end: 10 }] }),
+      '-filter_complex'
+    )
+    expect(graph).not.toContain('voice.webm')
+    // Starts at 2 s on a 4 s video: only 2 s of the song plays
+    expect(graph).toContain('atrim=start=0.000:end=2.000')
+    expect(graph).not.toContain('[vo0]')
+  })
+
+  test('no sound anywhere: no audio map', () => {
+    const args = buildTimelineArgs({ ...base, hasAudio: false })
+    expect(args).not.toContain('[aout]')
   })
 })
