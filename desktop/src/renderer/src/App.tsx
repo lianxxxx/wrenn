@@ -114,7 +114,18 @@ function App() {
     let alive = true
     window.api
       .getSettings()
-      .catch((): SettingsData => ({ setupDone: false, voiceoverKey: '', ai: 'claude', model: 'sonnet', lookCheck: true }))
+      .catch(
+        (): SettingsData => ({
+          setupDone: false,
+          voiceoverKey: '',
+          ai: 'claude',
+          model: 'sonnet',
+          lookCheck: true,
+          freeProvider: 'openrouter',
+          openrouterKey: '',
+          geminiKey: ''
+        })
+      )
       .then((loaded) => {
         if (!alive) return
         setSettings(loaded)
@@ -336,6 +347,14 @@ function App() {
               }}
               voiceoverKey={settings.voiceoverKey}
               onKeyChange={(voiceoverKey) => setSettings({ ...settings, voiceoverKey })}
+              freeProvider={settings.freeProvider}
+              openrouterKey={settings.openrouterKey}
+              geminiKey={settings.geminiKey}
+              onSaveFree={async (changes) => {
+                const saved = await window.api.saveSettings(changes)
+                // Keep the ElevenLabs key typed on this screen: it only saves on Continue
+                setSettings((current) => ({ ...saved, voiceoverKey: current?.voiceoverKey ?? saved.voiceoverKey }))
+              }}
               onContinue={async () => {
                 await saveSettings({ setupDone: true, voiceoverKey: settings.voiceoverKey })
                 setScreen('home')
@@ -471,6 +490,10 @@ function App() {
               onChangeLookCheck={(lookCheck) => saveSettings({ lookCheck })}
               voiceoverKey={settings.voiceoverKey}
               onSaveKey={(voiceoverKey) => saveSettings({ voiceoverKey })}
+              freeProvider={settings.freeProvider}
+              openrouterKey={settings.openrouterKey}
+              geminiKey={settings.geminiKey}
+              onSaveFree={saveSettings}
               outputFolder={outputFolder}
             />
           )}

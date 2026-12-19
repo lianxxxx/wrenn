@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button } from '../components/Button'
 import { ChoiceGroup } from '../components/ChoiceGroup'
+import { FreeAiSetup } from '../components/FreeAiSetup'
 import { ScreenTitle } from '../components/ScreenTitle'
 import { CheckIcon, Spinner } from '../components/Spinner'
 import { TextField } from '../components/TextField'
 import { Toggle } from '../components/Toggle'
-import type { AiId } from '../../../preload'
+import type { AiId, FreeModel, FreeProvider, Settings as SettingsData } from '../../../preload'
 import { MODELS } from '../../../shared/models'
-import { AI_COPY, API_KEY_NOTE, FREE_NOTE, NO_SANDBOX_NOTE } from '../aiCopy'
+import { AI_COPY, API_KEY_NOTE, NO_SANDBOX_NOTE } from '../aiCopy'
 import { keyWarning } from '../elevenlabsKey'
 import { RECHECK_MS, SIGN_IN_NOTE, WAITING_NOTE } from './Setup'
 
@@ -25,6 +26,11 @@ type Props = {
   onSaveKey: (key: string) => Promise<void>
   // Where videos go, e.g. C:\Users\Lian\Videos\Wrenn
   outputFolder: string
+  // The free AI's service and saved keys, and a save for them (right away)
+  freeProvider: FreeProvider
+  openrouterKey: string
+  geminiKey: string
+  onSaveFree: (changes: Partial<SettingsData>) => Promise<void>
 }
 
 type Theme = 'light' | 'dark'
@@ -48,7 +54,11 @@ export function Settings({
   onChangeLookCheck,
   voiceoverKey,
   onSaveKey,
-  outputFolder
+  outputFolder,
+  freeProvider,
+  openrouterKey,
+  geminiKey,
+  onSaveFree
 }: Props) {
   const [theme, setTheme] = useState<Theme>(
     document.documentElement.classList.contains('dark') ? 'dark' : 'light'
@@ -76,19 +86,18 @@ export function Settings({
 
       <div className="flex flex-col gap-xl">
         <div className="flex flex-col gap-md">
-          <ChoiceGroup<AiId | 'free'>
+          <ChoiceGroup<AiId>
             legend="Which AI makes your videos"
             name="ai"
             value={ai}
             onChange={(next) => {
-              if (next === 'free') return
               setAiError(false)
               void onChangeAi(next).catch(() => setAiError(true))
             }}
             options={[
               { id: 'claude', name: AI_COPY.claude.name },
               { id: 'codex', name: AI_COPY.codex.name },
-              { id: 'free', name: 'Free', hint: FREE_NOTE, disabled: true }
+              { id: 'free', name: AI_COPY.free.name }
             ]}
           />
           {aiError && (
@@ -96,11 +105,25 @@ export function Settings({
               Couldn't save. Try again.
             </p>
           )}
-          {/* key: a fresh status card for each AI, so the old one's answer never shows for the new one */}
-          <AiCheck key={ai} ai={ai} />
+          {ai === 'free' ? (
+            <FreeAiSetup
+              provider={freeProvider}
+              openrouterKey={openrouterKey}
+              geminiKey={geminiKey}
+              onSave={onSaveFree}
+            />
+          ) : (
+            // key: a fresh status card for each AI, so the old one's answer never shows for the new one
+            <AiCheck key={ai} ai={ai} />
+          )}
         </div>
 
-        <ModelPicker ai={ai} model={model} onChange={onChangeModel} />
+        {ai === 'free' ? (
+          // key: a fresh list when the service changes
+          <FreeModelPicker key={freeProvider} provider={freeProvider} model={model} onChange={onChangeModel} />
+        ) : (
+          <ModelPicker ai={ai} model={model} onChange={onChangeModel} />
+        )}
 
         <div>
           <Toggle
@@ -212,6 +235,96 @@ function ModelPicker({ ai, model, onChange }: { ai: AiId; model: string; onChang
       </div>
       <p id="model-hint" className="mt-xs text-[0.8125rem] font-medium text-navy-body">
         Better models make better videos but use up your plan's limit faster.
+      </p>
+      {error && (
+        <p role="alert" className="mt-xs text-[0.8125rem] font-semibold text-navy-body">
+          Couldn't save. Try again.
+        </p>
+      )}
+    </fieldset>
+  )
+}
+
+// The free models. OpenRouter's come from its own list (they change often): "Pick for me" uses
+// the best one it has. Gemini has one: its newest free Flash model, picked by Wrenn.
+function FreeModelPicker({
+  provider,
+  model,
+  onChange
+}: {
+  provider: FreeProvider
+  model: string
+  onChange: (model: string) => Promise<void>
+}) {
+  // null while loading
+  const [models, setModels] = useState<FreeModel[] | null>(null)
+  const [error, setError] = useState(false)
+
+  useEffect(() => {
+    let alive = true
+    window.api
+      .freeModels(provider)
+      .catch((): FreeModel[] => [])
+      .then((list) => {
+        if (alive) setModels(list)
+      })
+    return () => {
+      alive = false
+    }
+  }, [provider])
+
+  if (provider === 'gemini') {
+    return (
+      <div>
+        <div className="text-[0.9375rem] font-semibold text-navy">Model</div>
+        <p className="mt-xs text-[0.9375rem] text-navy-body">
+          Wrenn uses Google's newest free Flash model. The look check works with it.
+        </p>
+      </div>
+    )
+  }
+
+  const options: { id: string; label: string; best?: boolean }[] = [
+    { id: '', label: 'Pick for me' },
+    ...(models ?? [])
+  ]
+  return (
+    <fieldset aria-describedby="free-model-hint">
+      <legend className="mb-sm text-[0.9375rem] font-semibold text-navy">Model</legend>
+      <div className="flex flex-col gap-sm">
+        {options.map((option) => (
+          <label
+            key={option.id || 'auto'}
+            className={`flex cursor-pointer items-center gap-md rounded-sm border-2 px-md py-[10px] transition-colors duration-150 has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-teal ${model === option.id ? 'border-navy bg-sky-soft dark:bg-teal/25' : 'border-line bg-card hover:border-navy/25'}`}
+          >
+            <input
+              type="radio"
+              name="model"
+              value={option.id}
+              checked={model === option.id}
+              onChange={() => {
+                setError(false)
+                void onChange(option.id).catch(() => setError(true))
+              }}
+              className="size-4 accent-navy focus-visible:outline-none"
+            />
+            <span className="flex flex-1 flex-wrap items-center gap-sm text-navy">
+              <span className="font-semibold">{option.label}</span>
+              {option.best && (
+                <span className="rounded-pill border-2 border-ink bg-lemon px-sm text-[0.8125rem] font-semibold text-ink">
+                  Best videos
+                </span>
+              )}
+            </span>
+          </label>
+        ))}
+      </div>
+      <p id="free-model-hint" className="mt-xs text-[0.8125rem] font-medium text-navy-body" aria-live="polite">
+        {models === null
+          ? 'Loading the free models...'
+          : models.length === 0
+            ? "Couldn't load the free models right now. Wrenn picks one for you."
+            : 'Free models make simpler videos than Claude or ChatGPT. The look check only runs with models that can see pictures.'}
       </p>
       {error && (
         <p role="alert" className="mt-xs text-[0.8125rem] font-semibold text-navy-body">

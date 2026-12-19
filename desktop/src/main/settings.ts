@@ -2,15 +2,16 @@
 // File: <userData>\settings.json (on Windows: %APPDATA%\Wrenn\settings.json).
 // No database, no server: just this one file.
 //
-// The ElevenLabs key is encrypted with Windows' own protection (safeStorage) when it's
-// available, so the file never holds the key as plain text. Never log the key.
+// The keys (ElevenLabs, and the free AI's OpenRouter and Gemini keys) are encrypted with
+// Windows' own protection (safeStorage) when it's available, so the file never holds a key as
+// plain text. Never log a key.
 
 import { app, safeStorage } from 'electron'
 import { promises as fs } from 'fs'
 import { join } from 'path'
 
 import type { AiId, Settings } from '../preload'
-import { DEFAULT_MODEL, isAiId, isModelFor } from '../shared/models'
+import { DEFAULT_MODEL, isAiId, isFreeProvider, isModelFor } from '../shared/models'
 
 // No AI saved yet: Claude, on its middle model. The look check starts on.
 const DEFAULTS: Settings = {
@@ -18,20 +19,26 @@ const DEFAULTS: Settings = {
   voiceoverKey: '',
   ai: 'claude',
   model: DEFAULT_MODEL.claude,
-  lookCheck: true
+  lookCheck: true,
+  freeProvider: 'openrouter',
+  openrouterKey: '',
+  geminiKey: ''
 }
 
-// What actually goes into the file. The key is in one of the two key fields, never both.
+// The settings that hold a key. Each one is saved encrypted under "<name>Encrypted".
+const KEY_FIELDS = ['voiceoverKey', 'openrouterKey', 'geminiKey'] as const
+type KeyField = (typeof KEY_FIELDS)[number]
+
+// What actually goes into the file. Each key is in one of its two fields, never both:
+//   <name>Encrypted  base64 of the encrypted key (the normal case)
+//   <name>           plain key, only when encryption isn't available on this computer
 type SettingsFile = {
   setupDone?: boolean
   ai?: string
   model?: string
   lookCheck?: boolean
-  // base64 of the encrypted key (the normal case)
-  voiceoverKeyEncrypted?: string
-  // plain key, only when encryption isn't available on this computer
-  voiceoverKey?: string
-}
+  freeProvider?: string
+} & Partial<Record<KeyField | `${KeyField}Encrypted`, string>>
 
 // Kept in memory after the first read, so we don't read the file every time
 let cache: Settings | null = null
@@ -43,19 +50,21 @@ function settingsPath(): string {
   return join(app.getPath('userData'), 'settings.json')
 }
 
-// Turns the key back into plain text. Returns '' if it can't (for example the file
+// Turns a key back into plain text. Returns '' if it can't (for example the file
 // was copied from another computer, where the encryption doesn't match).
 // Uses the async version: Electron is removing the old one. It still opens keys saved the old way.
-async function decryptKey(file: SettingsFile): Promise<string> {
-  if (typeof file.voiceoverKeyEncrypted === 'string' && file.voiceoverKeyEncrypted) {
+async function decryptKey(file: SettingsFile, field: KeyField): Promise<string> {
+  const encrypted = file[`${field}Encrypted`]
+  if (typeof encrypted === 'string' && encrypted) {
     try {
-      const { result } = await safeStorage.decryptStringAsync(Buffer.from(file.voiceoverKeyEncrypted, 'base64'))
+      const { result } = await safeStorage.decryptStringAsync(Buffer.from(encrypted, 'base64'))
       return result
     } catch {
       return ''
     }
   }
-  if (typeof file.voiceoverKey === 'string') return file.voiceoverKey
+  const plain = file[field]
+  if (typeof plain === 'string') return plain
   return ''
 }
 
@@ -72,11 +81,14 @@ export async function getSettings(): Promise<Settings> {
       const ai: AiId = isAiId(file.ai) ? file.ai : DEFAULTS.ai
       settings = {
         setupDone: typeof file.setupDone === 'boolean' ? file.setupDone : DEFAULTS.setupDone,
-        voiceoverKey: await decryptKey(file),
+        voiceoverKey: await decryptKey(file, 'voiceoverKey'),
         ai,
         model: isModelFor(ai, file.model) ? (file.model as string) : DEFAULT_MODEL[ai],
         // Missing in settings from before the look check: on
-        lookCheck: typeof file.lookCheck === 'boolean' ? file.lookCheck : DEFAULTS.lookCheck
+        lookCheck: typeof file.lookCheck === 'boolean' ? file.lookCheck : DEFAULTS.lookCheck,
+        freeProvider: isFreeProvider(file.freeProvider) ? file.freeProvider : DEFAULTS.freeProvider,
+        openrouterKey: await decryptKey(file, 'openrouterKey'),
+        geminiKey: await decryptKey(file, 'geminiKey')
       }
     }
   } catch {
@@ -97,6 +109,7 @@ function cleanChanges(changes: unknown, current: Settings): Partial<Settings> {
   if (typeof input.setupDone === 'boolean') clean.setupDone = input.setupDone
   if (typeof input.lookCheck === 'boolean') clean.lookCheck = input.lookCheck
   if (isAiId(input.ai)) clean.ai = input.ai
+  if (isFreeProvider(input.freeProvider)) clean.freeProvider = input.freeProvider
   // The AI after this save: the new one if this change picks one
   const ai = clean.ai ?? current.ai
   if (isModelFor(ai, input.model)) {
@@ -107,8 +120,9 @@ function cleanChanges(changes: unknown, current: Settings): Partial<Settings> {
     clean.model = DEFAULT_MODEL[ai]
   }
   // API keys are short. A very long string is a mistake, so it's ignored.
-  if (typeof input.voiceoverKey === 'string' && input.voiceoverKey.length <= 500) {
-    clean.voiceoverKey = input.voiceoverKey.trim()
+  for (const field of KEY_FIELDS) {
+    const value = input[field]
+    if (typeof value === 'string' && value.length <= 500) clean[field] = value.trim()
   }
   return clean
 }
@@ -120,14 +134,18 @@ async function writeFile(settings: Settings): Promise<void> {
     setupDone: settings.setupDone,
     ai: settings.ai,
     model: settings.model,
-    lookCheck: settings.lookCheck
+    lookCheck: settings.lookCheck,
+    freeProvider: settings.freeProvider
   }
-  if (settings.voiceoverKey) {
-    if (await safeStorage.isAsyncEncryptionAvailable()) {
-      file.voiceoverKeyEncrypted = (await safeStorage.encryptStringAsync(settings.voiceoverKey)).toString('base64')
+  const canEncrypt = await safeStorage.isAsyncEncryptionAvailable()
+  for (const field of KEY_FIELDS) {
+    const key = settings[field]
+    if (!key) continue
+    if (canEncrypt) {
+      file[`${field}Encrypted`] = (await safeStorage.encryptStringAsync(key)).toString('base64')
     } else {
       // Fallback: this computer can't encrypt, so the key is saved as plain text
-      file.voiceoverKey = settings.voiceoverKey
+      file[field] = key
     }
   }
 

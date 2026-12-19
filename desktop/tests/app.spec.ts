@@ -42,19 +42,17 @@ test('first launch shows the setup screen', async () => {
   await expect(page.getByRole('navigation', { name: 'Main' })).toHaveCount(0)
 })
 
-test('first launch asks Claude or ChatGPT, Free is coming later', async () => {
+test('first launch asks Claude, ChatGPT or Free', async () => {
   const launched = await launchApp(dirs, { hideCodex: true })
   app = launched.app
   const page = launched.page
+  await expect(page.getByRole('heading', { name: 'Claude, ChatGPT or Free?' })).toBeVisible()
   await expect(page.getByRole('button', { name: /^Claude/ })).toBeVisible()
   await expect(page.getByRole('button', { name: /^ChatGPT/ })).toBeVisible()
+  // Free can be picked now (free-app.spec.ts goes through its setup)
   const free = page.getByRole('button', { name: /^Free/ })
-  await expect(free).toBeVisible()
-  await expect(free).toHaveAttribute('aria-disabled', 'true')
-  await expect(free).toContainText('Coming in a future update')
-  // Clicking Free anyway does nothing: still on the pick step
-  await free.click({ force: true })
-  await expect(page.getByRole('button', { name: /^ChatGPT/ })).toBeVisible()
+  await expect(free).toBeEnabled()
+  await expect(free).toContainText('No plan needed, just a free key')
 })
 
 test("picking ChatGPT saves it and shows ChatGPT's install step", async () => {
@@ -327,7 +325,7 @@ test('Settings switches to ChatGPT and back', async () => {
   const page = await openSettingsWithoutCodex()
   const aiGroup = page.getByRole('group', { name: 'Which AI makes your videos' })
   await expect(aiGroup.getByRole('radio', { name: /Claude/ })).toBeChecked()
-  await expect(aiGroup.getByRole('radio', { name: /Free/ })).toBeDisabled()
+  await expect(aiGroup.getByRole('radio', { name: /Free/ })).toBeEnabled()
 
   await aiGroup.getByText('ChatGPT').click()
   await expect(page.getByText("Not installed. Wrenn can't make videos without it.")).toBeVisible()

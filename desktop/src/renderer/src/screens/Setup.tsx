@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import type { AiId } from '../../../preload'
+import type { AiId, FreeProvider, Settings } from '../../../preload'
 import { AI_COPY, API_KEY_NOTE, NO_SANDBOX_NOTE } from '../aiCopy'
 import { AiPicker } from '../components/AiPicker'
 import { Button } from '../components/Button'
 import { ScreenTitle } from '../components/ScreenTitle'
+import { FreeAiSetup } from '../components/FreeAiSetup'
 import { CheckIcon, Spinner } from '../components/Spinner'
 import { TextField } from '../components/TextField'
 import { keyWarning } from '../elevenlabsKey'
@@ -15,12 +16,18 @@ type Props = {
   onPickAi: (ai: AiId) => Promise<void>
   voiceoverKey: string
   onKeyChange: (key: string) => void
+  // The free AI's service and saved keys, and a save for them (right away)
+  freeProvider: FreeProvider
+  openrouterKey: string
+  geminiKey: string
+  onSaveFree: (changes: Partial<Settings>) => Promise<void>
   // Saves "setup done" and the key, then goes to Home
   onContinue: () => Promise<void>
 }
 
 // Where setup is. People only click buttons here, and Wrenn checks again on its own.
-// First they pick Claude or ChatGPT, then these steps run for the one they picked:
+// First they pick Claude, ChatGPT or Free. For Free they pick a service and paste a free key
+// (FreeAiSetup). For Claude or ChatGPT these steps run:
 //   checking    -> asking the computer for the AI's tool (Claude Code or Codex)
 //   missing     -> not installed: "Install ..." installs it for them
 //   installing  -> the maker's installer runs hidden in the background
@@ -49,10 +56,23 @@ export const WAITING_NOTE = onMac
   ? 'Finish signing in on the page that opened in your browser, then close Terminal. Wrenn will notice on its own.'
   : "Finish signing in on the page that opened in your browser, then close the black window. Wrenn will notice on its own."
 
-export function Setup({ ai, onPickAi, voiceoverKey, onKeyChange, onContinue }: Props) {
-  // Setup starts with "Claude or ChatGPT?". The steps below only run once one is picked.
+export function Setup({
+  ai,
+  onPickAi,
+  voiceoverKey,
+  onKeyChange,
+  freeProvider,
+  openrouterKey,
+  geminiKey,
+  onSaveFree,
+  onContinue
+}: Props) {
+  // Setup starts with "Claude, ChatGPT or Free?". The steps below only run once one is picked.
   const [picked, setPicked] = useState(false)
   const copy = AI_COPY[ai]
+  const isFree = ai === 'free'
+  // The free AI is ready once a key for the picked service is saved (only after Check key passed)
+  const freeReady = Boolean(freeProvider === 'gemini' ? geminiKey : openrouterKey)
   const [status, setStatus] = useState<Status>('checking')
   const [version, setVersion] = useState<string>()
   const [apiKey, setApiKey] = useState(false)
@@ -130,19 +150,20 @@ export function Setup({ ai, onPickAi, voiceoverKey, onKeyChange, onContinue }: P
     target?.focus()
   }, [picked])
 
-  // First check once an AI is picked (and again if the saved AI changes)
+  // First check once an AI is picked (and again if the saved AI changes).
+  // The free AI has nothing to look for: FreeAiSetup checks the key instead.
   useEffect(() => {
-    if (picked) check()
-  }, [picked, check])
+    if (picked && !isFree) check()
+  }, [picked, isFree, check])
 
   // While someone is installing or signing in, check again every few seconds.
   // Not during Wrenn's own install: that one tells us when it's done.
   useEffect(() => {
-    if (!picked || status === 'checking' || status === 'installing' || status === 'found' || status === 'no-sandbox')
+    if (!picked || isFree || status === 'checking' || status === 'installing' || status === 'found' || status === 'no-sandbox')
       return
     const timer = window.setInterval(() => check(status === 'waiting'), RECHECK_MS)
     return () => window.clearInterval(timer)
-  }, [picked, status, check])
+  }, [picked, isFree, status, check])
 
   function signIn() {
     setStatus('waiting')
@@ -171,8 +192,12 @@ export function Setup({ ai, onPickAi, voiceoverKey, onKeyChange, onContinue }: P
 
   // Says why Continue is greyed out
   const blocked = !picked
-    ? 'Pick Claude or ChatGPT first.'
-    : status === 'missing' || status === 'installing'
+    ? 'Pick Claude, ChatGPT or Free first.'
+    : isFree
+      ? freeReady
+        ? ''
+        : 'Check your free key first.'
+      : status === 'missing' || status === 'installing'
       ? `Install ${copy.tool} first.`
       : status === 'no-sandbox'
         ? 'Pick Claude first.'
@@ -187,28 +212,32 @@ export function Setup({ ai, onPickAi, voiceoverKey, onKeyChange, onContinue }: P
         sub={
           picked
             ? copy.intro
-            : "Wrenn uses an AI you already pay for to build your videos. We'll get it ready in a couple of clicks."
+            : "Wrenn uses an AI to build your videos: one you already pay for, or a free one. We'll get it ready in a couple of clicks."
         }
       />
 
       <div ref={box} tabIndex={-1} className="rounded-lg border-2 border-line bg-card p-lg outline-none">
         {!picked ? (
           <AiPicker onPick={pick} />
+        ) : isFree ? (
+          <>
+            <div className="mb-lg flex flex-wrap items-center justify-between gap-md">
+              <p className="font-display text-2xl leading-tight text-navy">Use a free AI</p>
+              <ChangeButton onClick={change} />
+            </div>
+            <FreeAiSetup
+              provider={freeProvider}
+              openrouterKey={openrouterKey}
+              geminiKey={geminiKey}
+              onSave={onSaveFree}
+            />
+          </>
         ) : (
           <>
             <div className="flex flex-wrap items-center justify-between gap-md">
               <Steps status={status} tool={copy.tool} name={copy.name} />
               {/* Hidden while installing, so a finished install can't land on the other AI's screen */}
-              {status !== 'installing' && (
-                <button
-                  type="button"
-                  onClick={change}
-                  className="cursor-pointer text-[0.9375rem] font-semibold text-navy underline"
-                  aria-label="Change AI"
-                >
-                  Change
-                </button>
-              )}
+              {status !== 'installing' && <ChangeButton onClick={change} />}
             </div>
 
             <div className="mt-lg border-t-2 border-line pt-lg" aria-live="polite">
@@ -339,13 +368,13 @@ export function Setup({ ai, onPickAi, voiceoverKey, onKeyChange, onContinue }: P
       />
 
       <div className="mt-xl flex items-center justify-end gap-md">
-        {!saveError && status !== 'found' && blocked && <p className="text-[0.9375rem] text-navy-body">{blocked}</p>}
+        {!saveError && (isFree || status !== 'found') && blocked && <p className="text-[0.9375rem] text-navy-body">{blocked}</p>}
         {saveError && (
           <p className="text-[0.9375rem] font-semibold text-navy" role="alert">
             Couldn't save your settings. Try again.
           </p>
         )}
-        <Button onClick={finish} disabled={!picked || status !== 'found' || saving}>
+        <Button onClick={finish} disabled={!picked || (isFree ? !freeReady : status !== 'found') || saving}>
           {saving ? 'Saving...' : 'Continue'}
         </Button>
       </div>
@@ -377,6 +406,20 @@ function Steps({ status, tool, name }: { status: Status; tool: string; name: str
         </li>
       ))}
     </ol>
+  )
+}
+
+// Back to "Claude, ChatGPT or Free?"
+function ChangeButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="cursor-pointer text-[0.9375rem] font-semibold text-navy underline"
+      aria-label="Change AI"
+    >
+      Change
+    </button>
   )
 }
 

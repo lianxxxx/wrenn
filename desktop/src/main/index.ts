@@ -3,7 +3,8 @@ import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import { helperFor } from './ai'
 import { fixMacPath } from './ai/shell'
-import { isAiId } from '../shared/models'
+import { checkKey as checkFreeKey, freeModels } from './ai/free'
+import { isAiId, isFreeProvider } from '../shared/models'
 import { deleteCustomTemplate, listCustomTemplates, saveCustomTemplate } from './customTemplates'
 import { cancelJob, cleanOldJobs, openClaudeInJob, startJob, stopAllJobs } from './jobs'
 import { outputDir, listVideos } from './library'
@@ -27,7 +28,7 @@ registerMediaScheme()
 // Everything a screen sends is checked here or in the module it goes to.
 // ---------------------------------------------------------------------------
 
-// The AI calls take which AI ("claude" or "codex", see ai/). The name comes from the page,
+// The AI calls take which AI ("claude", "codex" or "free", see ai/). The name comes from the page,
 // so anything else is ignored: it checks as "not installed" and never installs or opens anything.
 // Is that AI installed and signed in?
 ipcMain.handle('check-ai', (_event, ai: unknown) =>
@@ -41,6 +42,23 @@ ipcMain.handle('open-ai-sign-in', async (_event, ai: unknown) => {
 ipcMain.handle('install-ai', (_event, ai: unknown) =>
   isAiId(ai) ? helperFor(ai).install() : { ok: false, message: "Wrenn doesn't know that AI." }
 )
+
+// The free AI (see ai/free.ts). The provider name comes from the page, so anything else is
+// turned down. The key goes only to that provider and is never logged.
+ipcMain.handle('check-free-key', (_event, provider: unknown, key: unknown) => {
+  if (!isFreeProvider(provider) || typeof key !== 'string' || key.length > 500) return "Wrenn doesn't know that key."
+  return checkFreeKey(provider, key)
+})
+// The free models to pick from. Gemini's list needs the saved key. [] when it can't be fetched.
+ipcMain.handle('free-models', async (_event, provider: unknown) => {
+  if (!isFreeProvider(provider)) return []
+  const settings = await getSettings()
+  try {
+    return await freeModels(provider, provider === 'gemini' ? settings.geminiKey : settings.openrouterKey)
+  } catch {
+    return []
+  }
+})
 
 // Where finished videos go: Videos\Wrenn (outputDir makes it if it's missing), opened in File Explorer.
 // The main process owns this path: the screens never send a path to open.

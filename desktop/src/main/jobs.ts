@@ -856,6 +856,9 @@ export async function startJob(sender: WebContents, input: unknown): Promise<{ j
     const status = await helper.check()
     if (!status.installed || !status.signedIn || status.sandboxMissing) throw new Error(notReady)
   }
+  // The look check (Settings) needs a model that can see pictures. A free model that can't
+  // skips it, so it doesn't spend the user's free requests on stills it can't look at.
+  const lookCheck = settings.lookCheck && (await helper.lookCheckWorks(settings.model))
 
   const id = newJobId()
   const dir = join(jobsDir(), id)
@@ -882,14 +885,14 @@ export async function startJob(sender: WebContents, input: unknown): Promise<{ j
     abort: new AbortController(),
     busy: false,
     length: request.length,
-    times: await expectedTimes(request.length, soundKind(request.music), helper.id, settings.lookCheck),
+    times: await expectedTimes(request.length, soundKind(request.music), helper.id, lookCheck),
     startedAt: Date.now(),
     part: 'claude',
     partStartedAt: Date.now(),
     partTimes: {},
     helper,
     model: settings.model,
-    lookCheck: settings.lookCheck
+    lookCheck
   }
   jobs.set(id, job)
   try {

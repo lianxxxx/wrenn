@@ -42,7 +42,7 @@ function cleanRuns(value: unknown): PastRun[] {
       ...(ok(r.look) ? { look: r.look } : {}),
       kind: r.kind === 'elevenlabs' ? 'elevenlabs' : 'other',
       // Older runs have no "ai": they were all Claude
-      ai: r.ai === 'codex' ? 'codex' : 'claude'
+      ai: r.ai === 'codex' || r.ai === 'free' ? r.ai : 'claude'
     }))
 }
 
