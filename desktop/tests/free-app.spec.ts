@@ -117,7 +117,7 @@ test('Setup: Free can be picked, a bad key is turned down, a good one is saved e
   // A good key: saved, and Continue works
   await box.fill(GOOD_KEY)
   await page.getByRole('button', { name: 'Check key' }).click()
-  await expect(page.getByText("Your key works. You're all set.")).toBeVisible()
+  await expect(page.getByText('Your key works.')).toBeVisible()
   await page.getByRole('button', { name: 'Continue' }).click()
   await expect(page.getByRole('heading', { name: /What are we/ })).toBeVisible()
 

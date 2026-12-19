@@ -100,8 +100,14 @@ export function readJobFile(dir: string, rel: unknown): string {
   return `${text.slice(0, MAX_READ_CHARS)}\n\n(The file is longer: only the first ${MAX_READ_CHARS} characters are shown.)`
 }
 
-// Where the template lets the AI write: scene/ (but not Wrenn's own helpers in it) and done.json
-function writeAllowed(clean: string): boolean {
+// Where the template lets the AI write: scene/ (but not Wrenn's own helpers in it) and done.json.
+// Windows and Mac ignore upper and lower case, and Windows drops dots and spaces at the end of a
+// name, so "scene/Wrenn.js." is the same file as "scene/wrenn.js": compare that way.
+function writeAllowed(path: string): boolean {
+  const clean = path
+    .split('/')
+    .map((part) => part.toLowerCase().replace(/[. ]+$/, ''))
+    .join('/')
   if (clean === 'done.json') return true
   if (!clean.startsWith('scene/')) return false
   if (clean === 'scene/wrenn.js' || clean.startsWith('scene/vendor/') || clean.startsWith('scene/fonts/')) return false

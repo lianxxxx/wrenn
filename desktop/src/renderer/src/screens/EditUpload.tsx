@@ -101,9 +101,15 @@ export function EditUpload({ draft, onChange, onBack, onMake, starting = false, 
         files={draft.video}
         onFiles={pickVideo}
       />
-      <p aria-live="polite" className="mt-sm min-h-6 text-[0.9375rem] text-navy-body">
-        {reading ? 'Reading your video...' : readError || (draft.probe ? describe(draft.probe) : '')}
-      </p>
+      {readError ? (
+        <p role="alert" className="mt-sm min-h-6 text-[0.9375rem] font-semibold text-error">
+          {readError}
+        </p>
+      ) : (
+        <p aria-live="polite" className="mt-sm min-h-6 text-[0.9375rem] text-navy-body">
+          {reading ? 'Reading your video...' : draft.probe ? describe(draft.probe) : ''}
+        </p>
+      )}
 
       <div className="mt-lg rounded-lg border-2 border-line bg-card">
         <button
@@ -210,9 +216,12 @@ export function EditUpload({ draft, onChange, onBack, onMake, starting = false, 
                 return {
                   ...look,
                   // The look on a frame from the user's own video, once it's read
+                  // Same height before and after the still loads, so the cards don't jump
                   visual: still ? (
                     <img src={still} alt="" className="h-20 w-auto max-w-full rounded-sm border-2 border-line object-contain" />
-                  ) : undefined
+                  ) : (
+                    <span aria-hidden className="block h-20 w-full rounded-sm border-2 border-line" />
+                  )
                 }
               })}
             />
@@ -220,6 +229,7 @@ export function EditUpload({ draft, onChange, onBack, onMake, starting = false, 
             <ChoiceGroup
               legend="Size"
               name="edit-size"
+              columns="grid-cols-5"
               value={draft.size}
               onChange={(size) => onChange({ size })}
               options={sizeOptions}
@@ -229,14 +239,15 @@ export function EditUpload({ draft, onChange, onBack, onMake, starting = false, 
       </div>
 
       <div className="mt-xl flex items-center justify-end gap-md">
-        <p aria-live="polite" className="text-[0.9375rem] text-navy-body">
-          {error ||
-            (draft.video.length === 0
-              ? 'Add a video to start.'
-              : needsSong
-                ? 'Add your song, or pick other music.'
-                : '')}
-        </p>
+        {error ? (
+          <p role="alert" className="text-[0.9375rem] font-semibold text-error">
+            {error}
+          </p>
+        ) : (
+          <p aria-live="polite" className="text-[0.9375rem] text-navy-body">
+            {draft.video.length === 0 ? 'Add a video to start.' : needsSong ? 'Add your song, or pick other music.' : ''}
+          </p>
+        )}
         <Button onClick={onMake} disabled={!ready}>
           {starting ? 'Starting...' : 'Make my video'}
         </Button>
