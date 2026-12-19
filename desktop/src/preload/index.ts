@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 
 import type { AiId } from '../shared/models'
+import type { AiVoiceId } from '../shared/voices'
 
 // Which AI makes the videos ("claude" or "codex"). Defined with the model lists in shared/models.ts.
 export type { AiId } from '../shared/models'
@@ -49,6 +50,13 @@ export type Settings = {
 //   elevenlabs -> ElevenLabs makes a song with the user's own key (from Settings)
 //   none       -> no music (sound effects only)
 export type MusicChoice = 'wrenn' | 'own' | 'elevenlabs' | 'none'
+
+// The voiceover on the template path
+//   none -> no voice (the default)
+//   own  -> the user's own recording (voiceFile is its real path on disk)
+//   ai   -> the AI writes a short script, ElevenLabs reads it with the user's own key
+export type VoiceChoice = 'none' | 'own' | 'ai'
+export type { AiVoiceId } from '../shared/voices'
 
 // A finished video in Videos\Wrenn
 export type VideoInfo = {
@@ -122,19 +130,26 @@ export type JobRequest = {
   musicFile?: string
   // Colors and font names from "Grab from my site". Missing when the user didn't use it.
   site?: SiteBrand
+  // The voiceover. Missing means no voice (older screens don't send it).
+  voice?: VoiceChoice
+  // Only when voice is "own": real path of the recording (same file types as a song)
+  voiceFile?: string
+  // Only when voice is "ai": which voice reads it (see shared/voices.ts)
+  aiVoice?: AiVoiceId
 }
 
 // Sent by the main process while a video is being made
 //   waiting-for-claude -> the job folder is ready, Claude Code works in the background, waiting for done.json
 //   checking-look      -> look check (Settings): Wrenn takes stills and the AI fixes what looks bad
 //   rendering          -> turning the scene into an MP4 (frame / total)
+//   recording-voice    -> AI voice only: ElevenLabs reads the AI's script
 //   adding-sound       -> mixing the music and sound effects into the MP4 (message may say e.g. "Making your song")
 //   done               -> finished, video is set
 //   failed             -> something broke, message says what (plain words)
 //   cancelled          -> the user pressed Cancel
 export type JobEvent = {
   jobId: string
-  stage: 'waiting-for-claude' | 'checking-look' | 'rendering' | 'adding-sound' | 'done' | 'failed' | 'cancelled'
+  stage: 'waiting-for-claude' | 'checking-look' | 'rendering' | 'recording-voice' | 'adding-sound' | 'done' | 'failed' | 'cancelled'
   frame?: number
   total?: number
   video?: VideoInfo
@@ -145,6 +160,8 @@ export type JobEvent = {
   secondsLeft?: number
   // True when this job has the look check (the screen then shows its step)
   lookCheck?: boolean
+  // True when this job has the AI voice (the screen then shows "Recording the voice")
+  aiVoice?: boolean
 }
 
 // "Edit my video" (see main/edit/). One-tap color looks for the user's own footage.

@@ -12,8 +12,10 @@ import {
   addRun,
   averageLook,
   averageTimes,
+  averageVoice,
   DEFAULT_LOOK_TIMES,
   DEFAULT_TIMES,
+  DEFAULT_VOICE_TIMES,
   type PastRun,
   type SoundKind,
   type StageTimes,
@@ -40,6 +42,8 @@ function cleanRuns(value: unknown): PastRun[] {
       sound: r.sound,
       // Only runs with the look check on have it
       ...(ok(r.look) ? { look: r.look } : {}),
+      // Only runs with the AI voice have it
+      ...(ok(r.voice) ? { voice: r.voice } : {}),
       kind: r.kind === 'elevenlabs' ? 'elevenlabs' : 'other',
       // Older runs have no "ai": they were all Claude
       ai: r.ai === 'codex' ? 'codex' : 'claude'
@@ -60,16 +64,18 @@ async function readTimings(): Promise<TimingsFile> {
 }
 
 // The expected seconds for each part of a video of this length, kind of music and AI.
-// lookCheck: the look check is on, so its part gets a time too.
+// lookCheck: the look check is on, so its part gets a time too. aiVoice: same for the AI voice.
 export async function expectedTimes(
   length: VideoLength,
   kind: SoundKind,
   ai: AiId,
-  lookCheck = false
+  lookCheck = false,
+  aiVoice = false
 ): Promise<StageTimes> {
   const timings = await readTimings()
   const times = averageTimes(timings[length], DEFAULT_TIMES[length], kind, ai)
   if (lookCheck) times.look = averageLook(timings[length], DEFAULT_LOOK_TIMES[length], ai)
+  if (aiVoice) times.voice = averageVoice(timings[length], DEFAULT_VOICE_TIMES[length])
   return times
 }
 

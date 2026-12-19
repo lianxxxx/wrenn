@@ -5,8 +5,10 @@ import {
   addRun,
   averageLook,
   averageTimes,
+  averageVoice,
   DEFAULT_LOOK_TIMES,
   DEFAULT_TIMES,
+  DEFAULT_VOICE_TIMES,
   estimate,
   KEEP_RUNS,
   partLeft,
@@ -199,4 +201,30 @@ test('look check: timed from past runs of the same AI, or the first-time guess',
   expect(averageLook(runs, DEFAULT_LOOK_TIMES['30'], 'claude')).toBe(60)
   expect(averageLook(runs, DEFAULT_LOOK_TIMES['30'], 'codex')).toBe(300)
   expect(averageLook(runs.slice(0, 1), DEFAULT_LOOK_TIMES['30'], 'claude')).toBe(DEFAULT_LOOK_TIMES['30'])
+})
+
+// With the AI voice, ElevenLabs reads the script between rendering and the sound
+const withVoice = { claude: 300, render: 100, voice: 30, sound: 20 }
+
+test('AI voice: its part sits between rendering and the sound', () => {
+  const rendering = estimate({ stage: 'render', times: withVoice, elapsed: 300, stageElapsed: 0 })
+  expect(rendering.secondsLeft).toBeCloseTo(100 + 30 + 20 + 2)
+
+  const midVoice = estimate({ stage: 'voice', times: withVoice, elapsed: 410, stageElapsed: 10 })
+  expect(midVoice.secondsLeft).toBeCloseTo(20 + 20 + 2)
+  expect(midVoice.progress).toBeGreaterThan(rendering.progress)
+
+  // While the AI works, the voice is counted in the whole
+  const start = estimate({ stage: 'claude', times: withVoice, elapsed: 0, stageElapsed: 0 })
+  expect(start.secondsLeft).toBeCloseTo(300 + 100 + 30 + 20 + 2)
+})
+
+test('AI voice: timed from past runs that had one, or the first-time guess', () => {
+  expect(averageVoice(undefined, DEFAULT_VOICE_TIMES['15'])).toBe(DEFAULT_VOICE_TIMES['15'])
+  const runs = [
+    { claude: 200, render: 80, sound: 10 },
+    { claude: 200, render: 80, sound: 10, voice: 20 },
+    { claude: 200, render: 80, sound: 10, voice: 40 }
+  ]
+  expect(averageVoice(runs, DEFAULT_VOICE_TIMES['15'])).toBe(30)
 })
