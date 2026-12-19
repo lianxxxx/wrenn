@@ -47,6 +47,7 @@ If a test fails, Playwright tries it once more. A test that passes on the second
 
 - **Reading ffmpeg.** A video's length, size and sound (an upright phone video swaps width and height), and the pauses silencedetect finds, also one that runs to the end.
 - **Cut list.** Keeps the talking with 0.15 s of padding, cuts quiet starts and ends, leaves pauses too short to matter, drops tiny clicks between pauses, and keeps the whole video when it's all quiet.
+- **Talk videos.** The picture's codec is read from ffmpeg. An HEVC .mov (like an iPhone's) becomes an H.264 MP4 with BT.709 tags and its sound, only as long as needed. An H.264 video is used as it is.
 - **The command.** Cuts are trimmed and joined (picture and sound together), the clean-up filters, look and size before the BT.709 step, music that starts on its beat and dips under the voice, a voiceover with or without the video's sound, no audio when there's no sound at all, and the look stills.
 
 `edit-video.spec.ts` (Edit my video, for real)
@@ -182,12 +183,17 @@ If a test fails, Playwright tries it once more. A test that passes on the second
 - **The .ass file.** Times, colors (&HAABBGGRR), safe text, size about 4.5% of the height, Low sits 22% up on tall videos (above TikTok and Reels buttons), Plain has an outline, Box a solid box, file paths escaped for ffmpeg.
 - **The editor export.** The subtitles filter goes after the size and look, before the color conversion.
 - **Burning in.** Real ffmpeg on a made-up dark video: white words show in the low band while a line is on, corners stay empty, the sound is kept, and Wrenn's own Figtree Bold is the font used.
-- **Speech to text** (skipped unless `WRENN_TEST_MODELS_DIR` points at a folder that has the speech model, Windows only). Windows' own speech voice says two sentences, Whisper writes them down: English, the right words, in order, with times.
+- **Speech to text** (skipped unless `WRENN_TEST_MODELS_DIR` points at a folder that has the speech model, Windows only). Windows' own speech voice says two sentences, Whisper writes them down: English, the right words, in order, with times. Cancel stops a long talk in under half a second while the test's own thread keeps ticking (Whisper runs in its own thread, built into `out/main/transcribe-worker.js`), and the next file still works. A file over 30 minutes is cut there and marked `cut`.
+
+`speech-model.spec.ts` (the speech model download, no window)
+
+- A tiny server on 127.0.0.1 stands in for Hugging Face with two small made-up files. Every file is checked with its SHA-256: a broken one is deleted and downloaded again, one that never passes gives the plain "couldn't get the speech model" message and leaves nothing behind, and a broken file already on disk is found and replaced. Two callers at once share one download. One caller cancelling doesn't stop the other, the last one cancelling stops it.
 
 `talk-job.spec.ts` ("Talk + subtitles", with a fake Claude Code)
 
 - **The screens.** The card shows, step 2 has no Voiceover choice and says the video is as long as the talk, step 3 asks for the talk, shows the subtitle choices without a switch and "Add a little motion" off.
-- **Checks.** No talk file, or a picture as the talk, gets a plain message.
+- **Checks.** No talk file, a picture as the talk, or a file in a network folder (`\\server\share`) gets a plain message.
+- **Cleanup.** With a stand-in speech model (right sizes, marked checked) and a silent talk, the job fails with "couldn't hear any talk" and its folder is deleted.
 - **Writing down the talk** and **a whole job** (both need `WRENN_TEST_MODELS_DIR`, like above). transcript.json has the words and lines, brief.json gets `talk`, `subtitles.band` and `motion`, then the AI starts. The whole job renders, burns the subtitles in and uses the talk as the sound.
 
 To run the speech tests, download the model once by turning on subtitles in the app, then point the tests at the app's own models folder, for example `WRENN_TEST_MODELS_DIR=%APPDATA%\wrenn\models`.

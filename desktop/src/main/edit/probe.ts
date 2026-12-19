@@ -8,7 +8,7 @@ import { join } from 'path'
 import type { EditProbe } from '../../preload'
 import { getFfmpegPath } from '../render/render'
 import { LOOKS, stillArgs } from './filters'
-import { parseProbe, parseSilences, type Segment, type VideoProbe } from './parse'
+import { parseProbe, parseSilences, parseVideoFormat, playsInChromium, type Segment, type VideoProbe } from './parse'
 
 export type FfmpegRun = {
   /** Abort to stop ffmpeg (it's killed, and the promise rejects with an AbortError) */
@@ -56,6 +56,33 @@ export async function probeVideo(file: string, signal?: AbortSignal): Promise<Vi
   const probe = parseProbe(log)
   if (!probe) throw new Error("Wrenn can't read this video. Try an MP4, MOV or WebM file.")
   return probe
+}
+
+/**
+ * A video Wrenn's capture window can play: the file itself when it's already 8-bit H.264,
+ * otherwise an H.264 MP4 made from it at output (with the same BT.709 color tags as render.ts).
+ * maxSeconds: only this much of the start is needed. Returns the file to use.
+ */
+export async function playableVideo(input: string, output: string, o: { maxSeconds?: number; signal?: AbortSignal } = {}): Promise<string> {
+  const log = await runFfmpeg(['-hide_banner', '-i', input], { signal: o.signal, allowFail: true })
+  if (playsInChromium(parseVideoFormat(log))) return input
+  await runFfmpeg(
+    [
+      '-hide_banner', '-nostats', '-v', 'error', '-y',
+      '-i', input,
+      ...(o.maxSeconds ? ['-t', String(o.maxSeconds)] : []),
+      '-map', '0:v:0', '-map', '0:a:0?',
+      '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18',
+      // Same colors as render.ts: BT.709, labelled, so the picture looks the same everywhere
+      '-vf', 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p',
+      '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv',
+      '-c:a', 'aac', '-b:a', '192k',
+      '-movflags', '+faststart',
+      output
+    ],
+    { signal: o.signal }
+  )
+  return output
 }
 
 // What counts as a pause: quieter than -35 dB for at least 0.6 seconds

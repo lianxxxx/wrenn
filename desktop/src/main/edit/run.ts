@@ -53,10 +53,14 @@ type RunningEdit = {
 
 const edits = new Map<string, RunningEdit>()
 
+/** Network paths (\\server\share) are turned down: opening one would make Windows sign in to that server */
+export function isNetworkPath(value: string): boolean {
+  return /^[\\/]{2}/.test(value)
+}
+
 // A path the user picked: a real, existing file with one of the allowed endings
 export function checkFile(value: unknown, exts: string[], what: string): string {
-  // Network paths (\\server\share) are turned down: opening one would make Windows sign in to that server
-  if (typeof value !== 'string' || !isAbsolute(value) || /^[\\/]{2}/.test(value) || !exts.includes(extname(value).toLowerCase())) {
+  if (typeof value !== 'string' || !isAbsolute(value) || isNetworkPath(value) || !exts.includes(extname(value).toLowerCase())) {
     throw new Error(`Wrenn can't use that ${what}.`)
   }
   if (!existsSync(value) || !statSync(value).isFile()) throw new Error(`Wrenn can't find your ${what}. Was it moved?`)
@@ -206,9 +210,12 @@ async function save(
 // video's own sound and the voice clips, moved to where they play after the cuts, written as an
 // .ass file in a temp folder. Subtitles never cost the user their video: if anything goes wrong
 // the video is saved without them and a note says so. Only a cancel stops the edit here.
+// The temp folder is deleted here unless the subtitles are handed back (runEdit deletes it then).
 async function editSubtitles(edit: RunningEdit, t: Timeline): Promise<{ assFile?: string; dir?: string; note?: string }> {
   const r = edit.request
   const signal = edit.controller.signal
+  let dir: string | undefined
+  let handedBack = false
   try {
     if (!(await modelReady())) {
       send(edit, { stage: 'working', step: 'speech-model', progress: AFTER_READING })
@@ -224,9 +231,12 @@ async function editSubtitles(edit: RunningEdit, t: Timeline): Promise<{ assFile?
 
     const words: Word[] = []
     const end = timelineLength(t.video)
+    // A file over 30 minutes is only written down that far (transcribe.ts MAX_SECONDS)
+    let cut = false
     // The video's own talk, if it's heard in the export
     if (r.probe.hasAudio && t.volume.video > 0) {
       const heard = await transcribe(r.video, signal)
+      cut ||= heard.cut === true
       const starts = clipStarts(t.video)
       words.push(...placeWords(heard.words, t.video.map((c, i) => ({ at: starts[i], start: c.start, end: c.end }))))
     }
@@ -234,20 +244,19 @@ async function editSubtitles(edit: RunningEdit, t: Timeline): Promise<{ assFile?
     if (t.volume.voice > 0) {
       for (const c of t.voice) {
         const heard = await transcribe(c.file, signal)
+        cut ||= heard.cut === true
         words.push(...placeWords(heard.words, [{ at: c.at, start: c.start, end: Math.min(c.end, c.start + (end - c.at)) }]))
       }
     }
     if (signal.aborted) throw abortError()
 
     const size = r.size === 'keep' ? { width: even(r.probe.width), height: even(r.probe.height) } : SIZE_PX[r.size]
-    const dir = await mkdtemp(join(tmpdir(), 'wrenn-subtitles-'))
+    dir = await mkdtemp(join(tmpdir(), 'wrenn-subtitles-'))
     const assFile = join(dir, 'subtitles.ass')
     const lines = await writeSubtitleFile(assFile, words.sort((a, b) => a.start - b.start), { ...r.subtitles, ...size })
-    if (lines === 0) {
-      await rm(dir, { recursive: true, force: true }).catch(() => {})
-      return { note: "Wrenn didn't hear any talk, so your video has no subtitles." }
-    }
-    return { assFile, dir }
+    if (lines === 0) return { note: "Wrenn didn't hear any talk, so your video has no subtitles." }
+    handedBack = true
+    return { assFile, dir, ...(cut ? { note: 'Subtitles stop at 30 minutes.' } : {}) }
   } catch (error) {
     if (signal.aborted) throw abortError()
     console.error('Subtitles failed:', error)
@@ -257,6 +266,8 @@ async function editSubtitles(edit: RunningEdit, t: Timeline): Promise<{ assFile?
         ? "Wrenn couldn't get the speech model, so your video has no subtitles. Check your internet and save again."
         : "Wrenn couldn't write the subtitles this time, so your video has none."
     }
+  } finally {
+    if (dir && !handedBack) await rm(dir, { recursive: true, force: true }).catch(() => {})
   }
 }
 
@@ -279,22 +290,23 @@ async function runEdit(edit: RunningEdit): Promise<void> {
       const duration = timelineLength(t.video)
       const subs = r.subtitles.on ? await editSubtitles(edit, t) : {}
       const from = r.subtitles.on ? AFTER_SUBTITLES : AFTER_READING
-      send(edit, { stage: 'working', step: 'saving', progress: from })
-      const args = buildTimelineArgs({
-        input: r.video,
-        output: partFile,
-        hasAudio: r.probe.hasAudio,
-        clips: t.video,
-        cleanAudio: r.cleanAudio,
-        look: r.look,
-        size: r.size,
-        volume: t.volume,
-        duck: t.duck,
-        voice: t.voice,
-        sound: t.sound,
-        subtitles: subs.assFile ? { assFile: subs.assFile, fontsDir: subtitleFontsDir() } : undefined
-      })
+      // The subtitles' temp folder goes away whatever happens next
       try {
+        send(edit, { stage: 'working', step: 'saving', progress: from })
+        const args = buildTimelineArgs({
+          input: r.video,
+          output: partFile,
+          hasAudio: r.probe.hasAudio,
+          clips: t.video,
+          cleanAudio: r.cleanAudio,
+          look: r.look,
+          size: r.size,
+          volume: t.volume,
+          duck: t.duck,
+          voice: t.voice,
+          sound: t.sound,
+          subtitles: subs.assFile ? { assFile: subs.assFile, fontsDir: subtitleFontsDir() } : undefined
+        })
         await save(edit, args, duration, from, partFile, finalFile, subs.note)
       } finally {
         if (subs.dir) await rm(subs.dir, { recursive: true, force: true }).catch(() => {})

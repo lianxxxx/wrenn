@@ -115,8 +115,8 @@ body::before {
 }
 
 /* Text boxes show focus with their own border (teal, see TextField and TextArea),
-   so no second ring around them */
-input:not([type='radio'], [type='checkbox'], [type='file']):focus-visible,
+   so no second ring around them. Sliders and color pickers have no such border: they keep the ring. */
+input:not([type='radio'], [type='checkbox'], [type='file'], [type='range'], [type='color']):focus-visible,
 textarea:focus-visible {
   outline: none;
 }

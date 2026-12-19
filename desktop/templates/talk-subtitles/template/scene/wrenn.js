@@ -746,6 +746,8 @@
   // or out through an edge, as long as it misses the corners.
   // Checks text, images, videos, device frames and anything with [data-safe].
   // Open the page with #debug in the URL to see the safe box and corner zones.
+  // Talk + subtitles only: the talking video (../assets/talk.*) fills the frame on purpose,
+  // so it's skipped, and so is anything marked [data-full-frame].
   // ---------------------------------------------------------------------------
   function isVisible(el) {
     for (let n = el; n && n.nodeType === 1; n = n.parentNode) {
@@ -775,6 +777,8 @@
       [0, s.bottom, s.left, H],
       [s.right, s.bottom, W, H],
     ];
+    const fillsFrame = (el) =>
+      el.hasAttribute("data-full-frame") || (el.tagName === "VIDEO" && /(^|\/)assets\/talk\.\w+$/.test(el.getAttribute("src") || ""));
     const hitsCorner = (r) => corners.some(([x1, y1, x2, y2]) => r.left < x2 && r.right > x1 && r.top < y2 && r.bottom > y1);
     // Text: split words, or text blocks that were not split. Things inside a device frame are skipped.
     const isText = (el) => el.classList.contains("wrenn-w") || /^(H1|H2|H3|P)$/.test(el.tagName) || el.hasAttribute("data-safe");
@@ -790,7 +794,7 @@
         const r = el.getBoundingClientRect();
         if (!r.width || !r.height) continue;
         const onCanvas = r.right > 0 && r.bottom > 0 && r.left < W && r.top < H;
-        if (!onCanvas || found.has(el) || !isVisible(el)) continue;
+        if (!onCanvas || found.has(el) || fillsFrame(el) || !isVisible(el)) continue;
         const outOfSafe = r.left < s.left - 0.5 || r.top < s.top - 0.5 || r.right > s.right + 0.5 || r.bottom > s.bottom + 0.5;
         if (hitsCorner(r)) found.set(el, { at: +t.toFixed(2), what: describe(el), problem: "in a corner zone" });
         else if (isText(el) && outOfSafe) found.set(el, { at: +t.toFixed(2), what: describe(el), problem: "text outside the safe box" });

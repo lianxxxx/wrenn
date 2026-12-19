@@ -146,7 +146,7 @@ function Progress({ event, onCancel }: { event: JobEvent; onCancel: () => void }
               active={subtitling}
               done={recording || addingSound}
               title="Adding the subtitles"
-              text={subtitling ? 'Burning them into your video...' : recording || addingSound ? 'Done' : 'Up next'}
+              text={subtitling ? 'Putting them on your video...' : recording || addingSound ? 'Done' : 'Up next'}
             />
           </>
         )}

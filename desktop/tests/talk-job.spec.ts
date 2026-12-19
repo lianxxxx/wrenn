@@ -4,8 +4,9 @@
 
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { execFileSync } from 'child_process'
-import { readFileSync } from 'fs'
-import { join } from 'path'
+import { existsSync, mkdirSync, readdirSync, readFileSync, truncateSync, writeFileSync } from 'fs'
+import { dirname, join } from 'path'
+import { CHECKED_FILE_NAME, MODEL_FILES, MODEL_ID, MODEL_LABEL } from '../src/main/subtitles/model'
 import { ffmpeg, launchApp, makeTempDirs, removeTempDirs, seedSettings, stopFakeClaude, type TestDirs } from './helpers'
 
 let dirs: TestDirs
@@ -102,6 +103,44 @@ test('a talk job needs a talk file Wrenn can use', async () => {
   ffmpeg(['-y', '-f', 'lavfi', '-i', 'color=c=red:s=64x64', '-frames:v', '1', picture])
   const wrong = await runUntil({ ...request, talkFile: picture }, 'listening')
   expect(wrong.error).toContain("isn't a video or recording Wrenn can use")
+})
+
+test('a talk file in a network folder gets a plain message', async () => {
+  const run = await runUntil({ ...request, talkFile: '\\\\server\\share\\me talking.mp4' }, 'listening')
+  expect(run.error).toContain('network folder')
+  expect(existsSync(join(dirs.userData, 'jobs')) ? readdirSync(join(dirs.userData, 'jobs')) : []).toEqual([])
+})
+
+test('a talk that fails to be written down leaves no job folder behind', async () => {
+  // A stand-in speech model: the right sizes and marked as checked, but empty. A silent talk
+  // never loads it, so the job fails at "no talk heard" without any download.
+  const models = join(dirs.root, 'models')
+  for (const f of MODEL_FILES) {
+    const file = join(models, MODEL_ID, ...f.name.split('/'))
+    mkdirSync(dirname(file), { recursive: true })
+    writeFileSync(file, '')
+    truncateSync(file, f.bytes)
+  }
+  writeFileSync(join(models, MODEL_ID, CHECKED_FILE_NAME), MODEL_LABEL + '\n')
+  await stopFakeClaude(dirs)
+  await app.close()
+  const before = process.env.WRENN_TEST_MODELS_DIR
+  process.env.WRENN_TEST_MODELS_DIR = models
+  try {
+    ;({ app, page } = await launchApp(dirs, { fakeClaude: true }))
+  } finally {
+    if (before === undefined) delete process.env.WRENN_TEST_MODELS_DIR
+    else process.env.WRENN_TEST_MODELS_DIR = before
+  }
+  await expect(page.getByRole('heading', { name: /What are we/ })).toBeVisible()
+
+  const quiet = join(dirs.root, 'quiet.wav')
+  ffmpeg(['-y', '-f', 'lavfi', '-i', 'anullsrc=r=16000:cl=mono', '-t', '3', quiet])
+  const run = await runUntil({ ...request, talkFile: quiet }, 'waiting-for-claude')
+  expect(run.events.at(-1)?.stage).toBe('failed')
+  expect(run.events.at(-1)?.message).toContain("couldn't hear any talk")
+  const jobs = join(dirs.userData, 'jobs')
+  await expect.poll(() => readdirSync(jobs)).toEqual([])
 })
 
 test('the talk is written down before the AI starts: transcript.json and the brief', async () => {

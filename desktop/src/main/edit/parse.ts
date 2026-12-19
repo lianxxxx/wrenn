@@ -46,6 +46,21 @@ export function parseProbe(log: string): VideoProbe | null {
   return { duration, width, height, hasAudio: /Stream #\d+:\d+.*?: Audio:/.test(log) }
 }
 
+/**
+ * The picture's codec and pixel format from "ffmpeg -i" (like "h264" and "yuv420p").
+ * Null when there's no picture.
+ */
+export function parseVideoFormat(log: string): { codec: string; pixelFormat: string } | null {
+  const m = /Stream #\d+:\d+.*?: Video: (\w+)[^,\n]*, (\w+)/.exec(log)
+  return m ? { codec: m[1], pixelFormat: m[2] } : null
+}
+
+/** Chromium (Wrenn's capture window) plays 8-bit H.264 everywhere. HEVC (iPhone), ProRes or
+ *  10-bit video may show as a black box, so those are made into H.264 first. */
+export function playsInChromium(format: { codec: string; pixelFormat: string } | null): boolean {
+  return format?.codec === 'h264' && (format.pixelFormat === 'yuv420p' || format.pixelFormat === 'yuvj420p')
+}
+
 /** The quiet bits ffmpeg's silencedetect found. A pause still going at the end runs to the end. */
 export function parseSilences(log: string, duration: number): Segment[] {
   const silences: Segment[] = []

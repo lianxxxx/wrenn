@@ -409,7 +409,7 @@ function App() {
           tabIndex={-1}
           // Short "moment" screens sit in the middle. Step and form screens start at the top,
           // so the title and Back link stay in the same spot from step to step.
-          className={`screen-in flex flex-1 flex-col px-xl pb-2xl outline-none ${centered ? 'justify-center pt-md' : 'pt-md'}`}
+          className={`screen-in flex flex-1 flex-col px-xl outline-none ${screen === 'edit-editor' ? 'pb-md' : 'pb-2xl'} ${centered ? 'justify-center pt-md' : 'pt-md'}`}
         >
           {screen === 'setup' && (
             <Setup
