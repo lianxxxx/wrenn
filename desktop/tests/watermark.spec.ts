@@ -5,6 +5,7 @@ import { expect, test } from '@playwright/test'
 import { spawn } from 'child_process'
 import { cpSync, existsSync, readFileSync } from 'fs'
 import { join } from 'path'
+import { inflateSync } from 'zlib'
 import { MARK_SECONDS, watermarkOpacity } from '../src/main/render/watermark'
 import { DESKTOP, makeTempDirs, removeTempDirs, RENDER_CLI, type TestDirs } from './helpers'
 
@@ -34,6 +35,62 @@ test('watermark: a very short video still shows it at the end', () => {
   expect(watermarkOpacity(0.9, 1)).toBe(1)
 })
 
+// Reads an 8-bit RGBA PNG (what Electron's toPNG writes) into raw pixels, no extra package
+function readPng(file: string): { width: number; height: number; pixels: Buffer } {
+  const data = readFileSync(file)
+  const width = data.readUInt32BE(16)
+  const height = data.readUInt32BE(20)
+  const chunks: Buffer[] = []
+  for (let at = 8; at < data.length; ) {
+    const length = data.readUInt32BE(at)
+    if (data.toString('ascii', at + 4, at + 8) === 'IDAT') chunks.push(data.subarray(at + 8, at + 8 + length))
+    at += 12 + length
+  }
+  const raw = inflateSync(Buffer.concat(chunks))
+  const row = width * 4
+  const pixels = Buffer.alloc(row * height)
+  for (let y = 0; y < height; y++) {
+    const filter = raw[y * (row + 1)]
+    for (let x = 0; x < row; x++) {
+      const value = raw[y * (row + 1) + 1 + x]
+      const left = x >= 4 ? pixels[y * row + x - 4] : 0
+      const up = y > 0 ? pixels[(y - 1) * row + x] : 0
+      const upLeft = x >= 4 && y > 0 ? pixels[(y - 1) * row + x - 4] : 0
+      let add = 0
+      if (filter === 1) add = left
+      else if (filter === 2) add = up
+      else if (filter === 3) add = (left + up) >> 1
+      else if (filter === 4) {
+        const p = left + up - upLeft
+        const pa = Math.abs(p - left)
+        const pb = Math.abs(p - up)
+        const pc = Math.abs(p - upLeft)
+        add = pa <= pb && pa <= pc ? left : pb <= pc ? up : upLeft
+      }
+      pixels[y * row + x] = (value + add) & 0xff
+    }
+  }
+  return { width, height, pixels }
+}
+
+// How many pixels clearly differ between two stills, in the strip where the label sits
+// (centered, 14% up from the bottom). Tiny render noise doesn't count.
+function labelAreaChanges(a: string, b: string): number {
+  const one = readPng(a)
+  const two = readPng(b)
+  let changed = 0
+  const top = Math.round(one.height * 0.78)
+  const bottom = Math.round(one.height * 0.88)
+  for (let y = top; y < bottom; y++) {
+    for (let x = Math.round(one.width * 0.25); x < Math.round(one.width * 0.75); x++) {
+      const i = (y * one.width + x) * 4
+      const diff = Math.abs(one.pixels[i] - two.pixels[i]) + Math.abs(one.pixels[i + 1] - two.pixels[i + 1]) + Math.abs(one.pixels[i + 2] - two.pixels[i + 2])
+      if (diff > 60) changed++
+    }
+  }
+  return changed
+}
+
 function stills(sceneDir: string, outDir: string, times: string, watermark: boolean): Promise<void> {
   return new Promise((resolvePromise, reject) => {
     const args = [RENDER_CLI, sceneDir, outDir, '--stills', times, `--user-data-dir=${dirs.userData}`]
@@ -60,7 +117,7 @@ test('watermark: drawn on the last second only, and only when asked', async () =
   await stills(sceneDir, plain, '1,4.9', false)
   await stills(sceneDir, marked, '1,4.9', true)
 
-  const same = (name: string): boolean => readFileSync(join(plain, name)).equals(readFileSync(join(marked, name)))
-  expect(same('1.0s.png'), 'no label before the last second').toBe(true)
-  expect(same('4.9s.png'), 'the label shows at the end').toBe(false)
+  const changes = (name: string): number => labelAreaChanges(join(plain, name), join(marked, name))
+  expect(changes('1.0s.png'), 'no label before the last second').toBeLessThan(50)
+  expect(changes('4.9s.png'), 'the label shows at the end').toBeGreaterThan(1000)
 })
