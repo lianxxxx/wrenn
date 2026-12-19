@@ -8,6 +8,7 @@ import { join } from 'path'
 
 import type { MusicChoice } from '../../preload'
 import { getSettings } from '../settings'
+import { beatPlan } from './beats'
 import { makeElevenLabsSong } from './elevenlabs'
 import { mixSound, videoDuration } from './mix'
 import { hashText, listSfx, listSongs, readHits } from './sounds'
@@ -28,14 +29,18 @@ export type AddSoundOptions = {
 }
 
 // One of Wrenn's own songs for this vibe. The job id picks which, so the same job
-// always gets the same song.
-async function wrennSong(vibe: string, jobId: string): Promise<string | undefined> {
+// always gets the same song. Songs that fit the 120 BPM grid come first (beats.ts), so the
+// cuts land on the music; a vibe with none that fit still gets a song.
+async function wrennSong(vibe: string, jobId: string, signal?: AbortSignal): Promise<string | undefined> {
   const songs = await listSongs(vibe)
   if (songs.length === 0) {
     console.warn(`No Wrenn songs found for the "${vibe}" vibe, using sound effects only.`)
     return undefined
   }
-  return songs[hashText(jobId) % songs.length]
+  const fits: string[] = []
+  for (const song of songs) if ((await beatPlan(song, signal)).onGrid) fits.push(song)
+  const pool = fits.length > 0 ? fits : songs
+  return pool[hashText(jobId) % pool.length]
 }
 
 // The song to use, plus a short note for the user when we had to use something else
@@ -47,7 +52,7 @@ async function pickMusic(o: AddSoundOptions, duration: number): Promise<Picked> 
   if (o.music === 'own') {
     if (o.ownSongFile && (await isUsableSong(o.ownSongFile))) return { file: o.ownSongFile }
     console.warn('The own song is missing or has no sound, using a Wrenn song instead.')
-    return { file: await wrennSong(o.vibe, o.jobId), note: "Wrenn couldn't play your song, so it used one of its own." }
+    return { file: await wrennSong(o.vibe, o.jobId, o.signal), note: "Wrenn couldn't play your song, so it used one of its own." }
   }
 
   if (o.music === 'elevenlabs') {
@@ -64,13 +69,13 @@ async function pickMusic(o: AddSoundOptions, duration: number): Promise<Picked> 
       const reason = (error as Error).message
       console.warn(`ElevenLabs song failed (${reason}), using a Wrenn song instead.`)
       return {
-        file: await wrennSong(o.vibe, o.jobId),
+        file: await wrennSong(o.vibe, o.jobId, o.signal),
         note: `ElevenLabs didn't make a song (${reason}), so Wrenn used one of its own.`
       }
     }
   }
 
-  return { file: await wrennSong(o.vibe, o.jobId) }
+  return { file: await wrennSong(o.vibe, o.jobId, o.signal) }
 }
 
 // A file with almost no sound (or none) could make the looping mix run for minutes, so skip it
@@ -96,6 +101,18 @@ export async function addSound(o: AddSoundOptions): Promise<SoundResult> {
   const hits = await readHits(join(o.jobDir, 'scene'), duration)
   const sfx = await listSfx()
 
-  const added = await mixSound({ videoFile: o.videoFile, duration, musicFile: music.file, hits, sfx, signal: o.signal })
+  // Any song (Wrenn's, the user's own, ElevenLabs) starts on its beat and is stretched to the grid when it fits
+  const beat = music.file ? await beatPlan(music.file, o.signal) : undefined
+
+  const added = await mixSound({
+    videoFile: o.videoFile,
+    duration,
+    musicFile: music.file,
+    musicStart: beat?.start,
+    musicTempo: beat?.tempo,
+    hits,
+    sfx,
+    signal: o.signal
+  })
   return { added, note: music.note }
 }
