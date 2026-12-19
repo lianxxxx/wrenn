@@ -19,6 +19,7 @@ import { parseAiJson } from './aiJson'
 import { addSound } from './audio'
 import { helperFor, type AiHelper } from './ai'
 import { findClaude } from './ai/claude'
+import { openInMacTerminal, shellQuote } from './ai/shell'
 import { getCustomTemplate } from './customTemplates'
 import { estimate, type EtaStage, type SoundKind, type StageTimes } from './eta'
 import { addVideo, outputDir, SIZES } from './library'
@@ -420,8 +421,8 @@ async function openClaudeConsole(jobDir: string): Promise<void> {
       windowsVerbatimArguments: true
     }).unref()
   } else if (process.platform === 'darwin') {
-    // Mac: open Terminal in the folder. The user starts Claude Code there (not tested yet).
-    spawn('open', ['-a', 'Terminal', jobDir], { detached: true, stdio: 'ignore' }).unref()
+    // Mac: a new Terminal window in the job folder with Claude Code running (not tried on a real Mac yet)
+    openInMacTerminal(`cd ${shellQuote(jobDir)} && ${claude}`)
   } else {
     throw new Error('Opening Claude Code is only set up for Windows for now.')
   }

@@ -16,7 +16,8 @@
     "render": "electron-vite build && electron out/main/render-cli.js",
     "test": "electron-vite build && playwright test",
     "pack": "npm run build && electron-builder --win --dir --publish never",
-    "dist": "npm run build && electron-builder --win --publish never"
+    "dist": "npm run build && electron-builder --win --publish never",
+    "dist:mac": "npm run build && electron-builder --mac --publish never"
   },
   "dependencies": {
     "@electron-toolkit/utils": "^4.0.0",

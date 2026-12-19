@@ -8,10 +8,11 @@ import { homedir } from 'os'
 import { join } from 'path'
 
 import type { AiStatus, InstallResult } from '../../preload'
-import { isWindows, parseJsonLine, run, runHiddenInstaller } from './shell'
+import { findOnMac, isMac, isWindows, openInMacTerminal, parseJsonLine, run, runHiddenInstaller, unquote } from './shell'
 import type { AiHelper } from './types'
 
-// Where is Claude Code? First the PATH, then the native installer's usual spot.
+// Where is Claude Code? First the PATH, then the native installer's usual spot
+// (on a Mac also Homebrew's and npm's folders).
 // Returns a command ready for a command line ("claude", or a quoted full path), or null.
 export async function findClaude(): Promise<string | null> {
   const lookup = await run(isWindows ? 'where' : 'which', ['claude'])
@@ -19,6 +20,8 @@ export async function findClaude(): Promise<string | null> {
 
   const native = join(homedir(), '.local', 'bin', isWindows ? 'claude.exe' : 'claude')
   if (existsSync(native)) return `"${native}"`
+
+  if (isMac) return findOnMac('claude')
 
   return null
 }
@@ -64,8 +67,11 @@ export async function openClaudeSignIn(): Promise<void> {
       windowsHide: false,
       windowsVerbatimArguments: true
     }).unref()
+  } else if (isMac) {
+    // A new Terminal window, for the same reason as the Windows one above
+    openInMacTerminal(`${claude} auth login`)
   } else {
-    spawn(claude, ['auth', 'login'], { detached: true, stdio: 'ignore' }).unref()
+    spawn(unquote(claude), ['auth', 'login'], { detached: true, stdio: 'ignore' }).unref()
   }
 }
 

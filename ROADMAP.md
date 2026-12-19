@@ -128,7 +128,7 @@ Release v1 first, then improve with the features below (Lian, 2026-11-08).
 - v2: more templates (promo, product showcase, testimonial, stats, tips), export all sizes at once, ElevenLabs
 - v3: edit mode (user's own video + Whisper), local TTS (Kokoro)
 - Lian's feature list (2026-11-07), after v1 is final:
-  - macOS version: same Electron code, built by GitHub Actions on a Mac (can't build it on Windows). Shared on GitHub only, unsigned, so the README needs a 'how to open on Mac' guide (Privacy & Security, Open Anyway). Signing ($99/yr) not needed
+  - Done 2026-12-19 (branch feat/mac-build), not tried on a real Mac yet: macOS version: same Electron code, built by GitHub Actions on a Mac (can't build it on Windows). Shared on GitHub only, unsigned, so the README needs a 'how to open on Mac' guide (Privacy & Security, Open Anyway). Signing ($99/yr) not needed
   - Done 2026-11-28 (branch feat/first-user-fixes): Sidebar in the app: Home, templates, your videos, settings
   - Done 2026-12-17 (branch feat/codex-support): Choose the AI: Claude Code or GPT (Codex CLI), plus a model picker (for example Opus). Same Option B flow: the user runs it themselves
   - Who it's for (Lian, 2026-11-27): devs, people new to Claude, and vibe coders who want a promo video for what they built. Goal: full features, everything ready. The biggest selling point: a free LLM option included somewhere, so nobody has to pay to try it

@@ -26,7 +26,7 @@ import { tmpdir } from 'os'
 import { join } from 'path'
 
 import type { AiStatus, InstallResult } from '../../preload'
-import { isWindows, parseJsonLine, run, runHiddenInstaller } from './shell'
+import { findOnMac, isMac, isWindows, openInMacTerminal, parseJsonLine, run, runHiddenInstaller, unquote } from './shell'
 import type { AiHelper } from './types'
 
 // Codex's Windows sandbox that works without admin rights. Fixed text, used on every command
@@ -45,6 +45,9 @@ export async function findCodex(): Promise<string | null> {
   if (lookup.ok && lookup.out) return 'codex'
 
   if (isWindows && existsSync(installedPath())) return `"${installedPath()}"`
+
+  // OpenAI's Mac installer puts it in ~/.local/bin (read from its install.sh on 2026-12-19)
+  if (isMac) return findOnMac('codex')
 
   return null
 }
@@ -122,8 +125,10 @@ export async function openCodexSignIn(): Promise<void> {
       windowsHide: false,
       windowsVerbatimArguments: true
     }).unref()
+  } else if (isMac) {
+    openInMacTerminal(`${codex} login`)
   } else {
-    spawn(codex, ['login'], { detached: true, stdio: 'ignore' }).unref()
+    spawn(unquote(codex), ['login'], { detached: true, stdio: 'ignore' }).unref()
   }
 }
 

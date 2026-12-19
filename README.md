@@ -14,7 +14,7 @@ Tap. Render. Post.
 2. Pick a template, then a size (Reels, Feed, Square or YouTube), a length (15, 30 or 60 seconds) and a vibe.
 3. Add your logo and screenshots (or a screen recording), your brand name and the line you want at the end. If you like, also add your brand's font files and a sentence or two about what your product does. Both are optional, but they help the video look and sound like you.
 4. Click **Make my video**. Wrenn works in the background while you wait. A progress bar shows how far along it is and about how much time is left.
-5. Your MP4 lands in your `Videos\Wrenn` folder, ready to post. If you switched to another window while you waited, Windows pops up a notification when it's done.
+5. Your MP4 lands in your `Videos\Wrenn` folder (on a Mac: `Movies/Wrenn`), ready to post. If you switched to another window while you waited, you get a notification when it's done.
 
 ![Picking the size, length and vibe](desktop/templates/feature-walkthrough/sample-job/assets/light-04-template-options.png)
 
@@ -24,21 +24,46 @@ Tap. Render. Post.
 
 ## What you need
 
-- **Windows.** A Mac version is planned for later.
+- **Windows or a Mac.** The Mac version is new and hasn't been tried on many Macs yet. If something breaks, please open an issue.
 - **A paid Claude or ChatGPT plan.** Wrenn doesn't come with its own AI. It runs Claude Code (for Claude) or Codex (for ChatGPT) on your computer, signed in to your account, so every video uses some of your own plan. If you don't have the one you picked, Wrenn can install it for you.
 - **An ElevenLabs key (optional).** Only if you want a new song made just for your video. Without one, Wrenn uses its own free songs, or you can add your own song, or pick no music.
 
 ## Download and install
+
+### Windows
 
 1. Go to the [Releases page](https://github.com/lianxxxx/wrenn/releases) and download `Wrenn-Setup.exe` from the latest release.
 2. Run it.
 3. Windows will probably show "Windows protected your PC". That's because the app isn't code signed yet (signing costs money every year). Click **More info**, then **Run anyway**.
 4. Wrenn installs for your user only, so it won't ask for admin rights. It adds a desktop shortcut and a Start menu shortcut.
 
+### Mac
+
+1. Go to the [Releases page](https://github.com/lianxxxx/wrenn/releases) and download the Mac file from the latest release:
+   - `Wrenn-Mac-arm64.dmg` if your Mac has an Apple chip (M1 or newer).
+   - `Wrenn-Mac-x64.dmg` if it has an Intel chip.
+
+   Not sure? Click the Apple menu, then **About This Mac**. It says **Chip: Apple M...** or **Processor: Intel**.
+2. Open the `.dmg` and drag Wrenn into your **Applications** folder.
+3. Open Wrenn from Applications. The first time, the Mac stops it, because the app isn't signed with Apple (that costs money every year).
+
+### Open Wrenn on a Mac
+
+You only do this once.
+
+1. Open Wrenn. When the Mac says it can't check the app, click **Done** (or **OK**).
+2. Open **System Settings**, then **Privacy & Security**.
+3. Scroll down to **Security**. You'll see a line saying Wrenn was blocked. Click **Open Anyway**.
+4. Type your Mac password if it asks, then click **Open Anyway** again.
+
+On older Macs (macOS 14 and before) you can also right click Wrenn in Applications, pick **Open**, then click **Open** again.
+
+Wrenn doesn't update itself on a Mac yet. To get a new version, download the new `.dmg` and drag it into Applications again.
+
 ## Privacy
 
 - Wrenn has no account, no server and no tracking. Your videos are saved on your computer.
-- Your ElevenLabs key is saved encrypted on your computer, using Windows' own protection.
+- Your ElevenLabs key is saved encrypted on your computer, using your computer's own protection (Windows' protection, or the Keychain on a Mac).
 - Your screenshots, logo and details go to the AI you picked (Claude or ChatGPT), because it needs them to build the video. Claude Code only gets file tools, inside the folder Wrenn makes for that video. Codex runs in its own sandbox, so it can only change files in that folder.
 - If you pick the ElevenLabs song option, Wrenn sends ElevenLabs a short description of the music (the vibe and the length). Your files are never sent there.
 
@@ -87,6 +112,8 @@ npm run dist
 
 The installer lands in `desktop/dist/`. See [desktop/PACKAGING.md](desktop/PACKAGING.md) for what gets bundled and where the app saves things.
 
+The Mac app can only be built on a Mac. GitHub Actions does it for you: see "Mac version" in [desktop/PACKAGING.md](desktop/PACKAGING.md).
+
 ### How a video gets made
 
 1. Wrenn makes a **job folder**: it copies the template, your files and a `brief.json` with your choices (size, length, vibe, brand name, ending line).
@@ -110,7 +137,7 @@ More on templates and the scene rules in [desktop/templates/README.md](desktop/t
 - **[GSAP](https://gsap.com/)** 3.15.1 by GreenSock, for the animation in each video. Used under GreenSock's standard "no charge" license ([gsap.com/standard-license](https://gsap.com/standard-license)). The copyright notice stays at the top of the file.
 - **[Devices.css](https://github.com/picturepan2/devices.css)** 0.2.0 by Yan Zhu, for the phone, laptop and tablet frames in the videos. MIT License (copy in `desktop/templates/feature-walkthrough/template/scene/vendor/devices.LICENSE.txt`).
 - **Fonts**: [Figtree](https://github.com/erikdkennedy/figtree) by Erik Kennedy and Bubblegum Sans by Angel Koziupa and Alejandro Paul, both under the SIL Open Font License 1.1.
-- **[FFmpeg](https://ffmpeg.org/)**, through [ffmpeg-static](https://github.com/eugeneware/ffmpeg-static). The Windows build Wrenn ships is a GPL build (GPL v3). See [ffmpeg.org/legal.html](https://ffmpeg.org/legal.html).
+- **[FFmpeg](https://ffmpeg.org/)**, through [ffmpeg-static](https://github.com/eugeneware/ffmpeg-static). The Windows build Wrenn ships is a GPL build (GPL v3). The Mac build ships with its own license file, in the app's `licenses` folder. See [ffmpeg.org/legal.html](https://ffmpeg.org/legal.html).
 - **[Electron](https://www.electronjs.org/)**, **[React](https://react.dev/)** and **[Tailwind CSS](https://tailwindcss.com/)** for the app.
 
 ## License
