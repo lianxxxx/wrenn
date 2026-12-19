@@ -33,17 +33,44 @@ The result is a launch trailer: a tiny keynote reveal for something new, made by
 
 ## Step 2: Decide the look
 
-- **Colors:** pick 2 or 3 colors from the logo: one main brand color, one accent, plus a background (a very dark or very light tone of the brand color often works best). Write them as CSS variables at the top of `scene/index.html`. If there is no logo, pick a tasteful palette that fits the vibe: playful (warm, saturated, 2 bright colors on a deep background), clean (one strong color on near-white), bold (high contrast, one loud color on near-black), calm (soft muted tones, low contrast background, one gentle accent). Check text contrast with `Wrenn.contrast(a, b)` (aim for 4.5 or more) or pick text color with `Wrenn.readableOn(bg)`. For this template, also pick a **night tone**: a near-black tinted with the brand color (`Wrenn.shade(brand, -0.85)` or similar). The open lives in it.
-- **Fonts:** if `assets/` has brand fonts, add them with `@font-face` (path `../assets/<file>`) and use them. Otherwise use Figtree, already in `scene/fonts/`: weight 800 to 900 for big lines, 600 to 700 for labels.
-- **Shapes: copy the brand's own shape language from the screenshots, never default to perfect pills.** Before you draw any chip, tag, label, highlight or badge, look at how the brand draws them: highlighted words, tags, cards, buttons and icons' backgrounds. Write down in a comment what you see (for example "hand-painted blobs with rough edges behind words, pill only for the main button", or "sharp 4px corners, thin outlines", or "soft fully round pills").
-  - Use that same shape for every chip, label, highlight and badge you add. Use the brand's button shape only for buttons (like the ending button).
-  - Hand-drawn or organic shapes (rough blobs, brush or marker marks): build them so they still look hand-made, for example an uneven `border-radius` (like `45% 38% 42% 40% / 50% 46% 54% 50%`) plus a small tilt, and roughen the edge with an SVG filter (`feTurbulence` + `feDisplacementMap`, fixed `seed` so every frame is the same). Give neighbouring chips different radii and tilts so they don't look stamped out.
-  - If the brand has no clear shape style, pick one that fits the vibe and keep it the same everywhere in the video.
-- **Vibe** changes the motion. Use `const v = Wrenn.vibe(brief.vibe)`, which gives eases (`v.enter`, `v.exit`, `v.move`, `v.pop`), a stagger (`v.stagger`) and `v.d(seconds)` to scale durations by speed.
-  - playful: bouncy overshoot, faster, little rotations, things pop and squash.
-  - clean: smooth expo eases, precise, minimal rotation, generous space.
-  - bold: fast and punchy, big type, strong scale hits.
-  - calm: slower, soft eases, gentle drift, small overshoot only.
+The look to aim for: a keynote reveal. Dark, quiet and precise at the start, then clean and bright for the product. Tension comes from timing and space, not from effects.
+
+### Color: a neutral base and one brand accent
+
+- **Base:** the video sits on one neutral background: an off-white (around `#F6F5F2`) or a near-black (around `#111213`), tinted very slightly toward the brand with `Wrenn.mix(base, brand, 0.04)`. Light base for `clean`, `calm` and `playful`, near-black for `bold` (or when the brand itself is clearly dark). If the logo is dark and would disappear on a near-black base, use the light base (even for `bold`).
+- **Ink:** text is near-black on a light base, off-white on a dark base. Quieter text is the ink mixed about 40% toward the background (`Wrenn.mix`), not transparent.
+- **Accent:** ONE color, the brand's main color, taken from the logo or the buttons in the screenshots (or from `site.colors` if `brief.json` has them). It's the only strong color in the video. Use it small and on purpose: one word, the ending button, a thin rule or ring. As a guide, the accent covers less than 15% of any frame, except for a few deliberate moments where it fills the frame.
+- **A second brand color is optional,** only if the brand clearly uses two. Use it even less than the accent.
+- **Multicolor logos** (a rainbow, a gradient, many colored parts): pick ONE of its colors as the accent. The logo itself is the only place all its colors appear.
+- Never add a color that isn't in the user's logo, screenshots or `site.colors`. No rainbow, no gradients.
+- Write the colors as CSS variables at the top of `scene/index.html` (`--bg`, `--ink`, `--muted`, `--accent`, plus `--accent-2` only if you use it), each with a short comment saying where it came from. Check text contrast with `Wrenn.contrast(a, b)` (4.5 or more).
+- No logo and no colors to read? Use the neutral base and ink with one calm, grown-up accent (a deep blue, a green, a warm red), never a set of bright colors.
+- **Night tone (this template only):** a near-black tinted with the brand color (`Wrenn.shade(brand, -0.85)` or similar). The tease lives in it. After the reveal, the video either stays on the night tone or moves to the light base once, through one morph, and stays there. Those two, plus the accent, are the whole palette.
+
+### Type: one family, a strict scale
+
+- **Font:** the brand's font from `assets/` if there is one (add it with `@font-face`, path `../assets/<file>`). Otherwise Figtree, already in `scene/fonts/`.
+- **Few sizes:** pick your display size and your label size from the sizes in Step 4 and keep them for the whole video. Never more than 2 text sizes on screen at once.
+- **Weight comes from the vibe:** calm 500, clean 600, playful 600 to 700, bold 800. Never 900.
+- Letter spacing about `-0.02em`, line height about 1.05. Sentence case, no ALL CAPS lines.
+- **Balanced lines:** give every text block a max width and `text-wrap: balance`, so lines break evenly. Never leave one short word alone on the last line.
+- Choose one alignment for the whole video (left on the safe margin, or centered) and keep it.
+
+### Space and shapes
+
+- **Generous margins:** keep text and pictures well inside `C.safe`, with extra breathing room. Content fills about 60 to 70% of the frame; the rest is calm, empty base color. Empty space is part of the design, not a gap to fill.
+- **One idea at a time:** one main thing on screen, plus at most one small supporting thing.
+- **Shapes:** no decorative blobs, circles, squiggles or color panels. When you need a shape (a crop box, the ending button, a highlight ring), copy the brand's own shape from the screenshots or the logo: its corner radius and border weight. Write what you see in a comment (for example "buttons: 10px radius, solid; cards: 16px radius, hairline border"). A thin 1px border in the ink at about 10% is often all a box needs.
+- **The ending button** looks like a real button, just bigger: its text on one line at about `C.u * 7.5` to `C.u * 8.5` (a label, not a headline), padding about 0.5em by 1.2em, in the brand's button shape. Never a giant banner. If the ending line needs more weight, put the logo or the brand name in display size above it.
+
+### Vibe: pace and weight, never more color
+
+Use `const v = Wrenn.vibe(brief.vibe)`, which gives eases (`v.enter`, `v.exit`, `v.move`, `v.pop`), a stagger (`v.stagger`) and `v.d(seconds)` to scale durations by speed. The vibe changes timing and type weight. It never adds colors.
+
+- **clean:** weight 600, smooth expo eases, no rotation, the product on the light base after the reveal.
+- **calm:** weight 500, slower, a longer tease, soft eases.
+- **bold:** weight 800, stays on the night tone, faster, one hard accent flood for the reveal.
+- **playful:** weight 600 to 700, a small overshoot on pops, tilts of 3 degrees at most.
 
 ## Step 3: Plan the launch (one take, no cuts)
 
@@ -56,12 +83,12 @@ Before writing any code, write a shot list as a comment at the top of the script
 1. **Tease (dark open, about 15% of the video):** start in the night tone, almost empty. One single thing in the brand color: a thin light line, a dot, a sliver of the logo's shape. It moves with intent: the line draws across, the dot pulses on the beat, a crack of brand color opens. Then 1 or 2 short tease lines rise out of a mask line, built from what the product is about (for example "Something new" or a 2 to 3 word hint from `about`). Avoid cliché words like "Introducing", "Coming soon" or "Get ready" if you can say it more specifically. Tension: small, slow, and then...
 2. **Name reveal (the hit):** the line or dot from the tease becomes the reveal. It snaps open into a shape, or floods the frame with the brand color, and the logo lands with overshoot right on a bar (2.0, 4.0 ...). The brand name rises out of a mask beside or under it. This is the `impact` moment, with a `riser` into it.
 3. **Hero features (2 to 4 moments, the middle):** the real screens in real devices (`Wrenn.mockup`, see below). Each moment shows one screen and one idea (a 1 to 4 word label). The first device grows out of the name reveal (for example the brand shape behind the logo contracts into the device's screen, or the logo shrinks into an icon on the first screen). Each next moment is made from the previous one: the camera zooms into part of the screen until it becomes the next frame, the phone turns and becomes a laptop's screen, the device slides aside and a second one comes up from where it went.
-4. **What's new (quick-fire montage, 1.5 to 3 seconds):** a fast run of chips or words, one per beat or faster, naming what the product does (from `about` and the screens: "Dark mode", "Offline", "One tap export"). They pop in on a spring, stack, swap, light up in the accent color. Built from the last device: for example the last screen shrinks to a chip, or chips fly out of it.
-5. **Finale (at least the last 2 seconds):** the chips gather into the logo, the logo and `brandName` settle, and the `endingText` appears as a button in the brand's button shape. A cursor glides to it and clicks (the button dips and springs back). Add a small "date or call to action" feel under it if it fits (a thin line, a short "Out now" style word only if `endingText` doesn't already say it). Hold the ending text fully on screen for at least 1.5 seconds, still breathing gently.
+4. **What's new (quick-fire montage, 1.5 to 3 seconds):** a short run of words, naming what the product does (from `about` and the screens: "Dark mode", "Offline", "One tap export"). Make it 2 to 4 words, one per beat, rising out of a mask in the same spot (each replaces the last), plain type, the current one in the accent color. No chips or badges. Built from the last device: for example the last screen shrinks away and the first word rises where it was.
+5. **Finale (at least the last 2 seconds):** the last word hands off to the logo, the logo and `brandName` settle, and the `endingText` appears as a button in the brand's button shape. A cursor glides to it and clicks (the button dips and springs back). Add a small "date or call to action" feel under it if it fits (a thin line, a short "Out now" style word only if `endingText` doesn't already say it). Hold the ending text fully on screen for at least 1.5 seconds, still breathing gently.
 
 ### How scenes turn into each other (morphs, not cuts)
 
-There are no cuts in this video. Every change is one of these, and it starts from where the eye already is. Use at least 3 different kinds in a 30 second video.
+There are no cuts in this video. Every change is one of these, and it starts from where the eye already is. Pick 2 kinds and repeat them: one clear motion language.
 
 - **Grow into the frame:** a shape from this moment (a chip, the button, a card on the screenshot, the logo's background) scales up until it fills the screen, and its color becomes the next background. Or the reverse: the whole frame shrinks down into a shape in the next scene.
 - **Flood and contract:** a black or brand-color shape floods the frame from a point (a circle, a rounded box, the logo shape), then contracts into the next scene's frame: it becomes the device screen, the card, the chip.
@@ -74,20 +101,20 @@ Build a morph with real sizes: the shape's start box is the old element's box, i
 ### Keynote moves (use them all through the middle)
 
 - **Mask line text:** every line of text rises out of a thin line, as if out of a slot: the line sits inside a box with `overflow: hidden`, a thin brand-color rule can draw first, then the text slides up from below (`Wrenn.reveal(tl, el, { by: "lines", at, vibe: v })`). It leaves the same way, quickly (`Wrenn.hide`).
-- **Spring pops:** icons, chips and badges pop in on a spring (`v.pop`), from scale 0 to a little over 1 and back, staggered.
+- **Small pops:** the logo and the button land with `v.pop` (a small overshoot). Use pops rarely; most things rise out of a mask or slide into place.
 - **Cursor drives the change:** draw a simple arrow cursor (inline SVG). It moves with easing to a button or item, presses (scale 0.85 for 0.08 seconds and back), and the click is what starts the next change (a screen swaps, a chip lights up, the flood starts from that point).
 - **Camera zoom:** the camera always has a target. Zoom the whole device or the whole stage so the moment that matters fills the frame, then pull back out for the next one (`m.focus` for a spot inside the screen, or animate `m.el` / a stage wrapper for the whole thing).
-- **Highlight:** an accent-color ring or outline snaps around the key part while everything else dims.
+- **Highlight:** a thin accent ring (2 to 3 px, the brand's corner radius) draws around the key part.
 
 **Device frames: use real ones, not drawn boxes.** Whenever a screenshot appears inside a phone, laptop or tablet, use `Wrenn.mockup(img, { model, width })` (realistic frames from Devices.css, already in `scene/vendor/`): `"iphone-14-pro"`, `"iphone-14"`, `"google-pixel-6-pro"` or `"galaxy-s8"` for phones, `"macbook-pro"` or `"macbook-pro-2018"` for laptops, `"ipad-pro"` for a tablet, `"imac"` for a desktop. Phone screenshots go in a phone, wide desktop screenshots in a laptop or iMac. A home-made rounded box with a fake notch looks cheap. `Wrenn.device(...)` is only for a plain browser window. You may still build your own panels, cards and shapes in HTML and CSS.
 
 ### Backgrounds
 
-The video travels from dark to light, or from dark to the full brand color: night tone for the tease, the brand color for the reveal, then 1 or 2 more moods (a light tint, the full brand color, back to deep) through the features and the montage. A background only ever changes through a morph (a shape that grows into it), never on its own.
+Night tone for the tease. The reveal may flood the frame with the accent for a moment. Then the product sits on one base (stay on the night tone, or move to the light base once) until the end. A background only ever changes through a morph (a shape that grows into it), never on its own.
 
 ### Pace
 
-- **Something changes on every beat (0.5 seconds at 120 BPM):** a line rises, a chip pops, the cursor clicks, the camera lands a zoom, a shape starts its morph.
+- **Something changes on most beats (0.5 seconds at 120 BPM):** a line rises, the cursor clicks, the camera lands a zoom, a shape starts its morph. Holds are welcome too: a device can sit for 2 to 4 beats with a slow push while its label is read.
 - **Holds are short:** once a moment has landed, move on within about 1 second. The only long hold is the ending (1.5 seconds or more).
 - **The camera never stops:** under every hold, a slow push-in or drift keeps running.
 - **Rough split:**
@@ -103,22 +130,20 @@ The video travels from dark to light, or from dark to the full brand color: nigh
 
 **Canvas** from `size`: `Wrenn.canvas(brief.size)` sets the page size. reels 1080x1920, feed 1080x1350, square 1080x1080, youtube 1920x1080. Lay everything out from `C.safe`, `C.cx`, `C.cy` and `C.u` (1% of the shorter side), never hard-coded pixels, so the layout fits the size. On `youtube` (landscape) put the label beside the device frame instead of above it.
 
-### Energy: make it feel alive
+### Motion language
 
-Test videos felt a bit slow. Keep this pace:
-
-- **Moves are quick:** entrances 0.3 to 0.5 seconds, exits 0.2 to 0.3 seconds, transitions 0.25 to 0.4 seconds. Nothing but a slow camera push takes longer than 0.7 seconds.
-- **Sharp eases:** `expo.out`, `back.out(1.6)`, `power4.inOut`. Never `sine` or a slow `power1`.
-- **Something lands on every beat** (every 0.5 seconds). If a beat has nothing, add a small hit: a shape pops, a word bumps, the camera punches in 3%.
-- **Nothing is ever still:** under every hold, a push-in, drift or bob keeps running. Once something has landed and can be read, move on within 1 second.
+- **Moves are crisp:** entrances 0.4 to 0.7 seconds, exits 0.25 to 0.4 seconds, transitions 0.3 to 0.5 seconds. Only slow camera pushes take longer.
+- **One motion language:** the vibe's eases (`v.enter`, `v.exit`, `v.move`) for everything, the same duration for the same kind of move. Never linear, never a slow floaty fade.
+- **Hits land on the beat,** but not every beat needs one. A clear moment that holds for 2 to 4 beats beats filler.
+- **Never frozen:** under every hold, a slow push or drift of a few percent keeps running. Once something has been read, move on.
 
 ## Step 4: Motion rules (anti-slop)
 
 - **Corners stay empty.** Nothing may sit within 6% of any corner (a box 6% of the width by 6% of the height at each corner). Only the background fill, and a flood shape while it covers the whole frame, may reach the corners. All text stays inside `C.safe`.
-- **Big, readable on mute.** Tease, name and ending lines at least `C.u * 11`. Labels and chips at least `C.u * 6.5`. Short words, high contrast, never more than about 6 words on screen at once.
-- **Easing and overshoot on everything.** No linear motion. Entrances overshoot a little (the vibe eases do this). Exits are quicker than entrances.
-- **Secondary motion.** While something holds, something else moves gently (a slow drift, a soft scale, a shape breathing). No frozen frames longer than half a second.
-- **Continuity, always.** Every scene is derived from the one before it. One or two shapes or colors live through the whole video (the tease line that becomes the reveal shape, that becomes the first screen's backdrop, that becomes the button). The viewer should never see a hard reset.
+- **Big, readable on mute.** Tease and name lines at least `C.u * 11`; the ending text at least `C.u * 7.5` inside its button (`C.u * 11` if it's plain type). Labels and chips at least `C.u * 6.5`. Short words, high contrast, never more than about 6 words on screen at once.
+- **Real easing, one motion language.** No linear motion. Use the vibe's eases for everything, and the same duration for the same kind of move all through the video. Exits are quicker than entrances. Text never bounces; a small overshoot is only for things landing.
+- **Secondary motion, kept quiet.** While something holds, a slow push or drift keeps going. That's enough: no breathing shapes, no bobbing, no wiggles.
+- **Continuity, always.** Every scene is derived from the one before it. One or two shapes or colors live through the whole video (the tease line that becomes the reveal, that becomes the first device's screen, that becomes the button). The viewer should never see a hard reset.
 - **No cuts, no generic transitions.** No crossfades, no hard cuts, no plain slide-in from the side, no spinning cube, no glitch, no zoom blur. Use the morphs from Step 3.
 - **Hidden until its moment.** `tl.fromTo()` shows its start values right away, from the very first frame. So anything that appears later (the logo, labels, shapes) must start invisible: include `autoAlpha: 0` in the "from" values (or `gsap.set` it hidden and use `tl.to`). Check frame 0: only the start of the tease may be visible.
 - **One scene at a time.** Keep each scene in its own container and hide it (`visibility: hidden`) once the next scene has fully covered it, so old scenes never peek through.
@@ -126,9 +151,18 @@ Test videos felt a bit slow. Keep this pace:
 - **Never cut through words.** Whatever you zoom, crop or frame, every word and number the viewer can see must be whole. A screen edge may cut through empty space or a picture, never through text ("come back, Lian" or "51,400" with the start missing is a fail). Plan each zoom with real numbers: from the screenshot's size, the zoom and the focus point, work out which part of the image is visible, and check that no line of text runs past its left or right edge. This goes for morph shapes too: a shape that grows or shrinks never clips a word in half while it's readable.
 - **Phone screens show their full width.** A screenshot inside a phone frame always fits the phone's width exactly (no zooming in sideways). To show more, scroll it up and down. For a closer look at a phone screen, zoom the whole phone, not the picture inside it.
 - **Screenshots stay clear.** Shapes, rings, cursors and highlights may sit on a screenshot, but never cover the key words or numbers. Don't zoom a full screenshot past 2.2 (it gets blurry). Keep the important part inside the frame (no key buttons or words cut off at the edge).
-- **No AI-slop look.** These make a video look auto-generated, so avoid them: soft blurry glows or radial gradients behind things (the tease light line is a crisp solid line, not a glow), lens flares, everything fading and scaling up from the center the same way, the same ease and the same duration on every move, slow floaty motion, things drifting in at half opacity, gradient text, glassy blurred cards. Instead: solid brand colors, crisp edges, sharp eases, moves with different speeds and directions.
-- **No stock emoji**, no clip art, no fake UI you invent, no lorem ipsum. Only the user's real screenshots, logo, words and colors.
 - **On the beat:** the music is 120 BPM, so one beat is 0.5 seconds and one bar is 2 seconds. Land hits (pops, clicks, scale punches, text lines) on the 0.5 second grid, and put the name reveal and big morphs on a full bar (2, 4, 6 ...) when you can. Morphs should peak right on the beat.
+
+### Don't (these make a video look auto-generated)
+
+- No decorative blobs, circles, squiggles, sparkles, confetti or color shapes behind things.
+- No extra colors: no rainbow, no new color for every scene, no gradients (linear or radial), no glows, no blur, no glassy boxes, no text shadows, no heavy drop shadows.
+- No spinning, no shaking, no elastic wobble, no squash and stretch on text.
+- Not everything popping or scaling up from the center the same way, and never more than one thing popping in at the same moment.
+- No hype words: "revolutionize", "seamless", "unlock", "supercharge", "effortless", "next level", "game changer", no exclamation marks. Plain words a person would say.
+- No empty frames between scenes: on the frame of a cut, the next scene's main thing is already on screen (mid-move is fine). An empty base-color frame only at the very start, if at all.
+- No stock emoji, no clip art, no fake UI you invent, no lorem ipsum. Only the user's real material.
+- No lens flares, light leaks or glows: the tease line is a crisp solid line.
 
 ## Step 5: Technical contract (must follow exactly)
 

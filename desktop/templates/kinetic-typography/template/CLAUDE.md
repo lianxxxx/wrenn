@@ -6,7 +6,7 @@ You are making a short motion-graphics video for someone who is not technical. T
 
 The result must look like a premium type-driven piece made by a studio, not a lyric video and not words fading in on a background.
 
-**Your mindset: the words are the whole show.** No screenshots, no devices, no pictures. Just the user's own lines, huge, slamming in on the beat on solid brand colors. Every half second the type does something new. The size and length always come from `brief.json` (never assume a size or a length).
+**Your mindset: the words are the whole show.** No screenshots, no devices, no pictures. Just the user's own lines, big and beautifully set, landing on the beat with lots of space around them. Type, space and timing do all the work. The size and length always come from `brief.json` (never assume a size or a length).
 
 ## How to talk to the user
 
@@ -32,14 +32,37 @@ The result must look like a premium type-driven piece made by a studio, not a ly
 
 ## Step 2: Decide the look
 
-- **Colors:** pick 3 or 4 solid colors to use as full-frame backgrounds, each with a text color that reads well on it. Take them from the logo if there is one: the main brand color, an accent, a very dark tone and a very light tint of the brand color (`Wrenn.shade(hex, amount)` and `Wrenn.mix(a, b, t)` help). Write them as CSS variables at the top of `scene/index.html`. No logo? Pick a palette that fits the vibe: playful (warm, saturated, 2 bright colors plus a deep tone), clean (one strong color, near-white, near-black), bold (one loud color, near-black, white), calm (soft muted tones, one gentle accent). For every background, pick the text color with `Wrenn.readableOn(bg)` or check it with `Wrenn.contrast(a, b)` (aim for 4.5 or more).
-- **Fonts:** if `assets/` has brand fonts, add them with `@font-face` (path `../assets/<file>`) and use them. Otherwise use Figtree, already in `scene/fonts/`: weight 900 for the slams, 700 to 800 for the rest. Tight letter spacing (around `-0.03em`) and tight line height (0.9 to 0.95) on the big words.
-- **Shapes:** you mostly don't need any. If you add one (a bar behind a word, a block that wipes), copy the logo's shape language: its corners, stroke weight and curves. No logo? Pick one simple shape that fits the vibe and keep it the same everywhere.
-- **Vibe** changes the motion. Use `const v = Wrenn.vibe(brief.vibe)`, which gives eases (`v.enter`, `v.exit`, `v.move`, `v.pop`), a stagger (`v.stagger`) and `v.d(seconds)` to scale durations by speed.
-  - playful: bouncy overshoot, words squash as they land, little rotations, letters hop.
-  - clean: smooth expo eases, precise, straight lines, mask reveals more than slams.
-  - bold: fast and punchy, scale slams, hard color cuts on every beat, big rotations.
-  - calm: slower, soft eases, one phrase per bar, small overshoot only.
+The look to aim for: editorial type in motion. Think of a well-set magazine spread that moves: one typeface, a clear scale, lots of space, and color used like a highlighter, not like paint.
+
+### Color: the type does the work
+
+- **Base and ink:** one neutral background (an off-white around `#F6F5F2` or a near-black around `#111213`, tinted very slightly toward the brand with `Wrenn.mix(base, brand, 0.04)`) and one ink (near-black on light, off-white on dark). Light base for `clean`, `calm` and `playful`, near-black for `bold`. If the logo is dark and would disappear on a near-black base, use the light base (even for `bold`).
+- **Accent:** ONE color, the brand's main color from the logo (or `site.colors`). Use it on one word per phrase at most (the word that matters), or a thin rule. Not every phrase needs it.
+- **Inversion:** the background may swap with the ink (dark frame, light type, or back) on a big beat. That's your main "color change". Use it a few times, on purpose.
+- **Accent frames:** the whole frame in the accent color, with ink or base type on it, at most 2 times in the video (3 for `bold`).
+- **Multicolor logos:** pick ONE of its colors as the accent. Never cycle through the logo's colors.
+- Never add a color that isn't in the user's logo or `site.colors`. No new color per phrase, no rainbow, no gradients, no textures, no pictures.
+- Write the colors as CSS variables at the top of `scene/index.html` (`--bg`, `--ink`, `--accent`), each with a short comment saying where it came from. For every pair you use, check contrast with `Wrenn.contrast(a, b)` (4.5 or more).
+- No logo? Use the base and ink with one calm, grown-up accent (a deep blue, a green, a warm red).
+
+### Type: one family, a strict scale
+
+- **Font:** the brand's font from `assets/` if there is one (add it with `@font-face`, path `../assets/<file>`): in this video the font is everything. Otherwise Figtree, already in `scene/fonts/`.
+- **Three sizes only:** big (the key phrases, `C.u * 14` and up, as big as fits), medium (`C.u * 11`, the ending line and longer phrases), small (`C.u * 6.5`, only for a short kicker). Never more than 2 sizes on screen at once.
+- **Weight comes from the vibe:** calm 500, clean 600, playful 600 to 700, bold 800. You may mix two weights of the same family for contrast (for example 400 and 700), never 900.
+- Letter spacing about `-0.03em` on big words, line height about 1.0. Sentence case or all lower case, no ALL CAPS sentences.
+- **Balanced lines:** give every text block a max width and `text-wrap: balance`, so lines break evenly. Never leave one short word alone on the last line.
+- **Layout:** pick one alignment (left on the safe margin, or centered) and keep it. Lots of empty space around the words: a phrase fills at most about 70% of the safe width unless it's a deliberate full-width moment.
+- **Shapes:** you mostly need none. If you add one (a thin rule, a block that wipes), copy the logo's shape language and use the ink or the accent. No blobs, no badges.
+
+### Vibe: pace and weight, never more color
+
+Use `const v = Wrenn.vibe(brief.vibe)`, which gives eases (`v.enter`, `v.exit`, `v.move`, `v.pop`), a stagger (`v.stagger`) and `v.d(seconds)` to scale durations by speed. The vibe changes timing and type weight. It never adds colors.
+
+- **clean:** light base, weight 600, one phrase every 1 to 2 beats, mask reveals more than slams, no rotation.
+- **calm:** light base, weight 500, one phrase per bar, soft eases, long readable holds.
+- **bold:** near-black base, weight 800, faster, scale slams and hard inversions on the beat.
+- **playful:** light base, weight 600 to 700, words hop in with a small overshoot, small tilts (3 degrees at most), letter staggers.
 
 ## Step 3: Plan the edit
 
@@ -55,66 +78,61 @@ Then fit them to the length. The music is 120 BPM: one beat is 0.5 seconds, one 
 - **30 seconds:** about 12 to 18 phrases, then the ending.
 - Each phrase gets 1 to 4 beats on screen. Give the important words more beats and a bigger move.
 - Too many words for the length? Go faster (1 beat per phrase, words snapping in one at a time). If it still doesn't fit, keep the strongest lines, in their order, and leave the rest out. Never squeeze in small text.
-- Too few words? Give each phrase more beats and more moves (it comes in, swaps, flips color, collapses), and bring `brandName` in once in the middle as its own slam. Never invent new lines.
+- Too few words? Give each phrase more beats and more moves (it comes in, swaps a word, inverts), and bring `brandName` in once in the middle as its own slam. Never invent new lines.
 
 ### Techniques
 
-Every phrase gets a technique, and the next one is different. Never the same technique twice in a row. Use at least 6 different ones in 15 seconds, all of them in 30 seconds.
+Every phrase gets a technique, and the next one is different. Never the same technique twice in a row. Use 3 or 4 techniques in 15 seconds, 5 or 6 in 30 seconds, and come back to them: a small set used well looks designed, every trick at once looks like a demo.
 
-- **Scale slam:** the word comes in at scale 3 or more and slams down to 1 on the beat with a hard ease, a tiny overshoot, and the frame shakes once (a few `C.u` for 0.1 seconds).
+- **Scale settle:** the word comes in at scale 1.6 and settles to 1 on the beat with `expo.out`. No shake.
 - **Per-letter stagger:** each letter rises out of its own mask, one after another, then the whole word settles.
 - **Mask reveal:** the word is uncovered by a growing `clip-path: inset(...)`, from one side or from the middle out.
-- **Rotation:** the phrase enters rotated (90 degrees, or tilted 8 to 15 degrees) and snaps straight, or the whole stack sits tilted on purpose for a beat.
+- **Rotation:** the phrase enters rotated 90 degrees as one block and snaps straight (`bold` and `playful` only, once or twice).
 - **Outline vs filled:** the word shows as an outline (`-webkit-text-stroke` with transparent fill), then fills solid on the beat. Or one word in the phrase is filled and the rest are outlines.
 - **Word swap in place:** one word stays, the word next to it flips out and a new one flips in at the same spot (rising out of a mask), so the line changes without moving.
-- **Cluster and collapse:** the words of a phrase land scattered around the center at different sizes and angles, then all collapse to one point in the center and are gone, on the beat.
 - **Scramble:** the letters show random characters and settle one by one into the real word, left to right.
 - **Line build:** letters fly in from different directions and assemble into one clean line.
 - **Zoom through a letter:** the camera zooms into one letter (a heavy one, like O, B or a thick stroke) until its color fills the whole frame and becomes the next background.
-- **Hard flash:** on a big beat, the whole frame flips to the accent color (or white) for 2 frames (about 0.07 seconds) and back with the next phrase. At most 2 or 3 in the whole video, never in a row.
+- **Inversion:** on a big beat, base and ink swap (dark frame, light type, or back) as the next phrase lands, through a block that wipes across. Your main color change.
 
 ### Backgrounds
 
-Every phrase gets a new solid background from your palette, switched on the beat. The switch is part of the move: a color block wipes across with the new word, the zoom through a letter becomes the new color, a flash lands on the new color. Never the same background twice in a row. No pictures, no textures, no gradients.
+Most phrases sit on the base color. Change it only on purpose: an inversion (base and ink swap) on a big beat, or one of the 2 accent frames (3 for `bold`). The switch is part of the move: a block wipes across with the new word, or the zoom through a letter becomes the new color. No pictures, no textures, no gradients.
 
 ### Ending
 
-- Last 2 to 3 seconds: `brandName` slams in big (with the logo above or beside it if there is one), then `endingText` reveals under it.
+- Last 2 to 3 seconds: `brandName` lands big (with the logo above or beside it if there is one), then `endingText` reveals under it.
 - Hold `brandName` and `endingText` fully on screen for at least 1.5 seconds, with a very slow push-in so it never freezes, and one last pulse on the final beat.
 
 ### Pace
 
-- **Every half second something happens:** a word lands, a letter swaps, the color flips, a phrase collapses. Nothing just sits.
+- **Something happens on most beats:** a word lands, a word swaps, a line reveals. An important phrase can hold for 2 to 4 beats; the slow push underneath keeps it alive.
 - **Never more than about 6 words on screen.** Usually 1 to 4.
 - A phrase leaves fast (0.15 to 0.3 seconds, sharp ease) right before the next one lands, or the next one pushes it out. Nothing fades out slowly.
-- Put the hardest hits (slams, flashes, zooms) on a full bar (2, 4, 6 ...) and the smaller moves on the beats between.
+- Put the hardest hits (settles, inversions, zooms) on a full bar (2, 4, 6 ...) and the smaller moves on the beats between.
 
 **Timing** from `length`: the total must equal `length` exactly. Plan the times yourself on the 0.5 second grid.
 
 **Canvas** from `size`: `Wrenn.canvas(brief.size)` sets the page size. reels 1080x1920, feed 1080x1350, square 1080x1080, youtube 1920x1080. Lay everything out from `C.safe`, `C.cx`, `C.cy` and `C.u` (1% of the shorter side), never hard-coded pixels, so the layout fits the size. On `reels` stack the words, one or two per line. On `youtube` a phrase can sit on one line.
 
-### Energy: make it feel alive
+### Motion language
 
-Test videos felt a bit slow. Keep this pace:
-
-- **Moves are quick:** entrances 0.3 to 0.5 seconds, exits 0.2 to 0.3 seconds, transitions 0.25 to 0.4 seconds. Nothing but a slow camera push takes longer than 0.7 seconds.
-- **Sharp eases:** `expo.out`, `back.out(1.6)`, `power4.inOut`. Never `sine` or a slow `power1`.
-- **Something lands on every beat** (every 0.5 seconds). If a beat has nothing, add a small hit: a shape pops, a word bumps, the camera punches in 3%.
-- **Nothing is ever still:** under every hold, a push-in, drift or bob keeps running. Once something has landed and can be read, move on within 1 second.
+- **Moves are crisp:** entrances 0.4 to 0.7 seconds, exits 0.25 to 0.4 seconds, transitions 0.3 to 0.5 seconds. Only slow camera pushes take longer.
+- **One motion language:** the vibe's eases (`v.enter`, `v.exit`, `v.move`) for everything, the same duration for the same kind of move. Never linear, never a slow floaty fade.
+- **Hits land on the beat,** but not every beat needs one. A clear moment that holds for 2 to 4 beats beats filler.
+- **Never frozen:** under every hold, a slow push or drift of a few percent keeps running. Once something has been read, move on.
 
 ## Step 4: Motion rules (anti-slop)
 
 - **Corners stay empty.** Nothing may sit within 6% of any corner (a box 6% of the width by 6% of the height at each corner). Only the background fill may reach the corners. All text stays inside `C.safe`, also when it's rotated: check the corners of the rotated box, not just the word's width.
 - **Huge, readable on mute.** Main words at least `C.u * 14`, the slams bigger. The ending line at least `C.u * 11`. Measure every word after the fonts load: if a long word is wider than `C.safe.width`, make only that word smaller until it fits, or break the phrase onto more lines. Never let a word run off the frame.
 - **Never cut through words.** Every word the viewer can read must be whole. A mask may hide a word while it enters or leaves, but once it's landed, it's all there.
-- **Easing and overshoot on everything.** No linear motion. Entrances overshoot a little (the vibe eases do this). Exits are quicker than entrances.
-- **Secondary motion.** While a phrase holds, something moves gently (a slow push-in, a small drift, one letter breathing). No frozen frames longer than half a second.
-- **Continuity.** Each phrase comes out of the one before: a letter of the old phrase becomes the new background, a word stays while the others swap, the collapse point is where the next word slams from. Never a hard reset to an empty frame.
+- **Real easing, one motion language.** No linear motion. Use the vibe's eases for everything, and the same duration for the same kind of move all through the video. Exits are quicker than entrances. Text never bounces; a small overshoot is only for things landing.
+- **Secondary motion, kept quiet.** While something holds, a slow push or drift keeps going. That's enough: no breathing shapes, no bobbing, no wiggles.
+- **Continuity.** Each phrase comes out of the one before: a word stays while the others swap, the zoom through a letter becomes the next frame, the next phrase enters from where the last one left. Never a hard reset to an empty frame.
 - **No generic transitions.** No crossfades, no plain slide-in from the side, no spinning cube, no glitch, no zoom blur, no typewriter with a blinking cursor.
 - **Hidden until its moment.** `tl.fromTo()` shows its start values right away, from the very first frame. So anything that appears later must start invisible: include `autoAlpha: 0` in the "from" values (or `gsap.set` it hidden and use `tl.to`). Check frame 0: only the first phrase may be visible.
 - **One phrase at a time.** Keep each phrase in its own container and hide it (`visibility: hidden`) once it's gone, so old words never peek through.
-- **No AI-slop look.** These make a video look auto-generated, so avoid them: soft blurry glows or radial gradients behind text, every word fading and scaling up from the center the same way, the same ease and the same duration on every move, slow floaty motion, things drifting in at half opacity, gradient text, text shadows, glassy blurred boxes. Instead: solid brand colors, crisp edges, sharp eases, moves with different speeds and directions, and hard, confident cuts.
-- **No stock emoji**, no clip art, no lorem ipsum. Only the user's real words, logo and colors.
 - **On the beat:** the music is 120 BPM, so one beat is 0.5 seconds and one bar is 2 seconds. Every word, slam, swap and color change lands on the 0.5 second grid.
 
 **Tips for the tricky ones:**
@@ -122,6 +140,16 @@ Test videos felt a bit slow. Keep this pace:
 - Split words into letters yourself (a `<span>` per letter, inside a box with `overflow: hidden` if it rises from a mask). `Wrenn.split(el)` splits into words, and `Wrenn.reveal` / `Wrenn.hide` do word by word or line by line reveals.
 - **Scramble** must give the same frame every time. Pick the random letters ahead of time (`const rand = Wrenn.random(7)`, fill a fixed list of characters per letter), then tween a number on `tl` and in `onUpdate` show the list item that matches the number. Never call `rand()` inside `onUpdate`.
 - **Zoom through a letter:** set `transform-origin` on the letter's thick part, scale the letter (40 or more) until its color covers the frame, then on that same frame switch the background to that color and hide the letter. Keep the zoom short (0.3 to 0.5 seconds, `expo.in`).
+
+### Don't (these make a video look auto-generated)
+
+- No decorative blobs, circles, squiggles, sparkles, confetti or color shapes behind things.
+- No extra colors: no rainbow, no new color for every scene, no gradients (linear or radial), no glows, no blur, no glassy boxes, no text shadows, no heavy drop shadows.
+- No spinning, no shaking, no elastic wobble, no squash and stretch on text.
+- Not everything popping or scaling up from the center the same way, and never more than one thing popping in at the same moment.
+- No hype words: "revolutionize", "seamless", "unlock", "supercharge", "effortless", "next level", "game changer", no exclamation marks. Plain words a person would say.
+- No empty frames between scenes: on the frame of a cut, the next scene's main thing is already on screen (mid-move is fine). An empty base-color frame only at the very start, if at all.
+- No stock emoji, no clip art, no fake UI you invent, no lorem ipsum. Only the user's real material.
 
 ## Step 5: Technical contract (must follow exactly)
 

@@ -34,17 +34,43 @@ The result must look like a premium showreel cut by a studio editor, not a slide
 
 ## Step 2: Decide the look
 
-- **Colors:** pick 2 or 3 colors from the logo: one main brand color, one accent, plus a background (a very dark or very light tone of the brand color often works best). Write them as CSS variables at the top of `scene/index.html`. If there is no logo, pick a tasteful palette that fits the vibe: playful (warm, saturated, 2 bright colors on a deep background), clean (one strong color on near-white), bold (high contrast, one loud color on near-black), calm (soft muted tones, low contrast background, one gentle accent). Check text contrast with `Wrenn.contrast(a, b)` (aim for 4.5 or more) or pick text color with `Wrenn.readableOn(bg)`.
-- **Fonts:** if `assets/` has brand fonts, add them with `@font-face` (path `../assets/<file>`) and use them. Otherwise use Figtree, already in `scene/fonts/`: weight 800 to 900 for the big words, 600 to 700 for anything small.
-- **Shapes: copy the brand's own shape language from the screenshots, never default to perfect pills.** Before you draw any panel, frame, highlight or badge, look at how the brand draws them: highlighted words, tags, cards, buttons and icons' backgrounds. Write down in a comment what you see (for example "hand-painted blobs with rough edges behind words, pill only for the main button", or "sharp 4px corners, thin outlines", or "soft fully round pills").
-  - Use that same shape for every panel, crop box, highlight and badge you add. Use the brand's button shape only for buttons (like the ending button).
-  - Hand-drawn or organic shapes (rough blobs, brush or marker marks): build them so they still look hand-made, for example an uneven `border-radius` (like `45% 38% 42% 40% / 50% 46% 54% 50%`) plus a small tilt, and roughen the edge with an SVG filter (`feTurbulence` + `feDisplacementMap`, fixed `seed` so every frame is the same). Give neighbouring shapes different radii and tilts so they don't look stamped out.
-  - If the brand has no clear shape style, pick one that fits the vibe and keep it the same everywhere in the video.
-- **Vibe** changes the motion. Use `const v = Wrenn.vibe(brief.vibe)`, which gives eases (`v.enter`, `v.exit`, `v.move`, `v.pop`), a stagger (`v.stagger`) and `v.d(seconds)` to scale durations by speed. A showreel is always energetic, the vibe only sets the flavor:
-  - playful: bouncy overshoot, little rotations, things pop and squash, the most half-beat bursts.
-  - clean: smooth expo eases, precise moves, minimal rotation, crisp hard cuts.
-  - bold: the hardest hits, big scale slams, whip pans, high contrast cuts.
-  - calm: cut on every beat instead of half beats, softer eases, longer breather, still no slow fades.
+The look to aim for: a sharp, confident studio edit. The energy comes from the cutting and the rhythm, not from color or decoration. Clean frames, lots of space around each screen, one brand color used with care.
+
+### Color: a neutral base and one brand accent
+
+- **Base:** the video sits on one neutral background: an off-white (around `#F6F5F2`) or a near-black (around `#111213`), tinted very slightly toward the brand with `Wrenn.mix(base, brand, 0.04)`. Light base for `clean`, `calm` and `playful`, near-black for `bold` (or when the brand itself is clearly dark). If the logo is dark and would disappear on a near-black base, use the light base (even for `bold`).
+- **Ink:** text is near-black on a light base, off-white on a dark base. Quieter text is the ink mixed about 40% toward the background (`Wrenn.mix`), not transparent.
+- **Accent:** ONE color, the brand's main color, taken from the logo or the buttons in the screenshots (or from `site.colors` if `brief.json` has them). It's the only strong color in the video. Use it small and on purpose: one word, the ending button, a thin rule or ring. As a guide, the accent covers less than 15% of any frame, except for a few deliberate moments where it fills the frame.
+- **A second brand color is optional,** only if the brand clearly uses two. Use it even less than the accent.
+- **Multicolor logos** (a rainbow, a gradient, many colored parts): pick ONE of its colors as the accent. The logo itself is the only place all its colors appear.
+- Never add a color that isn't in the user's logo, screenshots or `site.colors`. No rainbow, no gradients.
+- Write the colors as CSS variables at the top of `scene/index.html` (`--bg`, `--ink`, `--muted`, `--accent`, plus `--accent-2` only if you use it), each with a short comment saying where it came from. Check text contrast with `Wrenn.contrast(a, b)` (4.5 or more).
+- No logo and no colors to read? Use the neutral base and ink with one calm, grown-up accent (a deep blue, a green, a warm red), never a set of bright colors.
+
+### Type: one family, a strict scale
+
+- **Font:** the brand's font from `assets/` if there is one (add it with `@font-face`, path `../assets/<file>`). Otherwise Figtree, already in `scene/fonts/`.
+- **Few sizes:** pick your display size and your label size from the sizes in Step 4 and keep them for the whole video. Never more than 2 text sizes on screen at once.
+- **Weight comes from the vibe:** calm 500, clean 600, playful 600 to 700, bold 800. Never 900.
+- Letter spacing about `-0.02em`, line height about 1.05. Sentence case, no ALL CAPS lines.
+- **Balanced lines:** give every text block a max width and `text-wrap: balance`, so lines break evenly. Never leave one short word alone on the last line.
+- Choose one alignment for the whole video (left on the safe margin, or centered) and keep it.
+
+### Space and shapes
+
+- **Generous margins:** keep text and pictures well inside `C.safe`, with extra breathing room. Content fills about 60 to 70% of the frame; the rest is calm, empty base color. Empty space is part of the design, not a gap to fill.
+- **One idea at a time:** one main thing on screen, plus at most one small supporting thing.
+- **Shapes:** no decorative blobs, circles, squiggles or color panels. When you need a shape (a crop box, the ending button, a highlight ring), copy the brand's own shape from the screenshots or the logo: its corner radius and border weight. Write what you see in a comment (for example "buttons: 10px radius, solid; cards: 16px radius, hairline border"). A thin 1px border in the ink at about 10% is often all a box needs.
+- **The ending button** looks like a real button, just bigger: its text on one line at about `C.u * 7.5` to `C.u * 8.5` (a label, not a headline), padding about 0.5em by 1.2em, in the brand's button shape. Never a giant banner. If the ending line needs more weight, put the logo or the brand name in display size above it.
+
+### Vibe: pace and weight, never more color
+
+Use `const v = Wrenn.vibe(brief.vibe)`, which gives eases (`v.enter`, `v.exit`, `v.move`, `v.pop`), a stagger (`v.stagger`) and `v.d(seconds)` to scale durations by speed. A showreel always has drive; the vibe sets how fast it cuts and how heavy the type is. It never adds colors.
+
+- **clean:** light base, weight 600, cuts mostly on full beats, crisp expo eases, no rotation.
+- **calm:** light base, weight 500, a cut every beat or every 2 beats, no half-beat runs, softer eases, a longer breather.
+- **bold:** near-black base, weight 800, half-beat runs, hard cuts, the accent may fill the frame on 2 or 3 cuts.
+- **playful:** light base, weight 600 to 700, half-beat runs, a small overshoot on slams, tilts of 3 degrees at most, the brand's second color allowed for small details.
 
 ## Step 3: Plan the cut (the rhythm plan)
 
@@ -71,7 +97,7 @@ Also write the plan as a comment at the top of the script: for every shot, its s
 
 ### The shape of the edit
 
-1. **Brand hit (bar 1, 0 to 2s):** the logo slams in with overshoot on the first beat, a brand shape snaps in behind it, and the brand name wipes in with a mask (`clip-path: inset(...)`). The brand name is one of your few words. No logo? Slam the brand name huge on a brand shape instead.
+1. **Brand hit (bar 1, 0 to 2s):** the logo lands on the first beat on the clean base, with lots of space around it, and the brand name wipes in with a mask (`clip-path: inset(...)`). The brand name is one of your few words. No logo? Bring the brand name in big on the base instead.
 2. **Burst 1:** a run of quick shots, 1 or 2 beats each. Near the end of the burst, 2 to 4 shots on half beats (0.25s each) to speed up into the next part.
 3. **Breather (1 bar):** the best screen (the one that shows what the app is for). One clean framing, a slow push-in, one focus stop on the key part on a beat. This is where the eye rests. Optionally your one verb word just before or after it.
 4. **Burst 2:** faster than burst 1: more 1-beat shots, more half beats, the grid collapse fits well here.
@@ -92,8 +118,8 @@ For 30 seconds (60 beats): brand hit (bar 1), burst 1 (bars 2 to 4), one word hi
 Never the same framing twice in a row. In a 15 second video use at least 6 of these, in 30 seconds all of them.
 
 - **Full screen in a mockup:** the whole screen in a real device (`Wrenn.mockup`), big, drifting slowly in one direction.
-- **Tight crop zoom:** crop into one detail (a card, a number, a button). Put the image in its own box with `overflow: hidden` (in the brand shape) and push it slowly inside the box.
-- **3D tilt:** the screen tilted in 3D (`perspective` on the parent, `rotateX`/`rotateY` on the frame), rotating a little while it's on screen. It can straighten on the cut out.
+- **Tight crop zoom:** crop into one detail (a card, a number, a button). Put the image in its own box with `overflow: hidden` (the brand's corner radius, a hairline border) and push it slowly inside the box.
+- **3D tilt:** the screen tilted in 3D (`perspective` on the parent, `rotateX`/`rotateY` on the frame), rotating a little while it's on screen (8 degrees at most). It can straighten on the cut out.
 - **Split screen:** two screens side by side (stacked on `reels`), moving in opposite directions at different speeds.
 - **Grid of 4 that collapses into one:** four screens in a 2x2 grid snap in with a quick stagger, then on the next beat three fly off and the fourth grows into the next shot's frame (animate its position and scale so it lands exactly where the next shot starts).
 - **Phone across a laptop:** a laptop mockup holds still-ish while a phone mockup slides across in front of it with a sharp ease, landing on its corner.
@@ -104,12 +130,10 @@ Never the same framing twice in a row. In a 15 second video use at least 6 of th
 ### Cuts between shots
 
 - **Hard cuts are welcome here,** as long as they land on the grid. A hard cut is `tl.set(oldShot, { visibility: "hidden" }, t)` and `tl.set(newShot, { visibility: "visible" }, t)` at the same `t`. The new shot must already be moving on its first frame (mid-drift, mid-slam), never a still picture that starts moving later.
-- Mix in a few of these too, each 0.25 to 0.4 seconds with sharp eases (`expo.inOut`, `power4.inOut`), peaking on the beat:
-  - **Circle wipe:** a brand-color circle grows from a point until it covers the frame, then gives way to the next shot.
+- Mix in one or two of these too, each 0.25 to 0.4 seconds with sharp eases (`expo.inOut`, `power4.inOut`), peaking on the beat:
   - **Panel push:** the next shot slides up as a big panel over the current one, the current one moves up faster behind it.
-  - **Bar wipe:** a thick accent-color bar sweeps across and leaves the next shot behind it.
   - **Zoom through:** zoom into part of a screenshot until a color fills the frame and becomes the next background.
-- Change the background color on many cuts (deep brand tone, full brand color, light tint), so the cut itself feels like a hit. Keep 1 or 2 brand shapes that come back through the video so it feels like one piece.
+- Keep one base color for most of the video. The cut itself is the hit: a new framing, a new direction, a new scale. On 2 or 3 big cuts (a few more for `bold`), a shot may land on a full accent-color or ink frame. No brand shapes floating around.
 
 ### Few screens? Reuse them, never repeat them
 
@@ -133,22 +157,20 @@ This works best with 5 or more screens, but must still look great with only 2. W
 
 **Device frames: use real ones, not drawn boxes.** Whenever a screenshot appears inside a phone, laptop or tablet, use `Wrenn.mockup(img, { model, width })` (realistic frames from Devices.css, already in `scene/vendor/`): `"iphone-14-pro"`, `"iphone-14"`, `"google-pixel-6-pro"` or `"galaxy-s8"` for phones, `"macbook-pro"` or `"macbook-pro-2018"` for laptops, `"ipad-pro"` for a tablet, `"imac"` for a desktop. Phone screenshots go in a phone, wide desktop screenshots in a laptop or iMac. A home-made rounded box with a fake notch looks cheap. `Wrenn.device(...)` is only for a plain browser window. Crop boxes, panels and shapes you build yourself in HTML and CSS. Each mockup can only be in one place, so make a new one for every shot that needs a device.
 
-### Energy: make it feel alive
+### Motion language
 
-Test videos felt a bit slow. Keep this pace:
-
-- **Moves are quick:** entrances 0.3 to 0.5 seconds, exits 0.2 to 0.3 seconds, transitions 0.25 to 0.4 seconds. Nothing but a slow camera push takes longer than 0.7 seconds.
-- **Sharp eases:** `expo.out`, `back.out(1.6)`, `power4.inOut`. Never `sine` or a slow `power1`.
-- **Something lands on every beat** (every 0.5 seconds). If a beat has nothing, add a small hit: a shape pops, a word bumps, the camera punches in 3%.
-- **Nothing is ever still:** under every hold, a push-in, drift or bob keeps running. Once something has landed and can be read, move on within 1 second.
+- **Moves are crisp:** entrances 0.4 to 0.7 seconds, exits 0.25 to 0.4 seconds, transitions 0.3 to 0.5 seconds. Only slow camera pushes take longer.
+- **One motion language:** the vibe's eases (`v.enter`, `v.exit`, `v.move`) for everything, the same duration for the same kind of move. Never linear, never a slow floaty fade.
+- **Hits land on the beat,** but not every beat needs one. A clear moment that holds for 2 to 4 beats beats filler.
+- **Never frozen:** under every hold, a slow push or drift of a few percent keeps running. Once something has been read, move on.
 
 ## Step 4: Motion rules (anti-slop)
 
 - **Corners stay empty.** Nothing may sit within 6% of any corner (a box 6% of the width by 6% of the height at each corner). Only the background fill may reach the corners. All text stays inside `C.safe`. Screens are never full-bleed: they always sit in a device, a crop box or a panel inside the frame. During a whip pan or slide, keep moving things in the middle band so they cross the edges, not the corners.
-- **Big, readable on mute.** Words at least `C.u * 18`, the ending line at least `C.u * 11`. High contrast. Never more than one word on screen at once, except the ending.
-- **Easing and overshoot on everything.** No linear motion. Entrances overshoot a little (the vibe eases do this). Exits are quicker than entrances.
-- **Secondary motion.** While a shot holds, something else moves (a slow drift, a shape turning, the background shape sliding). No frozen frames.
-- **Continuity.** Hard cuts are fine, but something should carry across most of them: a brand shape, a color, a match cut, the direction of motion. The video should feel like one piece, not a pile of clips.
+- **Big, readable on mute.** Words at least `C.u * 18`, the ending text at least `C.u * 7.5` inside its button (`C.u * 11` if it's plain type). High contrast. Never more than one word on screen at once, except the ending.
+- **Real easing, one motion language.** No linear motion. Use the vibe's eases for everything, and the same duration for the same kind of move all through the video. Exits are quicker than entrances. Text never bounces; a small overshoot is only for things landing.
+- **Secondary motion, kept quiet.** While something holds, a slow push or drift keeps going. That's enough: no breathing shapes, no bobbing, no wiggles.
+- **Continuity.** Hard cuts are fine, but something should carry across most of them: a match cut, the direction of motion, the same grid and base color. The video should feel like one piece, not a pile of clips.
 - **No generic transitions.** No crossfades, no plain slow slide-in, no spinning cube, no glitch, no zoom blur, no blur filters at all. Use hard cuts and the cuts from Step 3.
 - **Hidden until its moment.** `tl.fromTo()` shows its start values right away, from the very first frame. So anything that appears later (the logo, words, shapes, shots) must start invisible: include `autoAlpha: 0` in the "from" values (or `gsap.set` it hidden and use `tl.to`). Check frame 0: only the start of the brand hit may be visible.
 - **One shot at a time.** Keep each shot in its own container and hide it (`visibility: hidden`) the moment the next one takes over, so old shots never peek through.
@@ -156,9 +178,17 @@ Test videos felt a bit slow. Keep this pace:
 - **Never cut through words.** Whatever you zoom, crop or frame, every word and number the viewer can see must be whole. A frame edge may cut through empty space or a picture, never through text ("come back, Lian" or "51,400" with the start missing is a fail). This matters most in tight crops: plan each crop with real numbers (the screenshot's size, the scale, the box size and position) and check that no line of text runs past the box's edges, from the first frame of the shot to the last (the slow push moves the crop).
 - **Phone screens show their full width.** A screenshot inside a phone frame always fits the phone's width exactly (no zooming in sideways). To show more, scroll it up and down. For a closer look at a phone screen, zoom the whole phone, or use a tight crop box.
 - **Screenshots stay sharp.** Never show a screenshot bigger than 2.2 times its fitted size (the `zoom` in `focus`, or the scale of the image inside a crop box). Keep the important part inside the frame.
-- **No AI-slop look.** These make a video look auto-generated, so avoid them: soft blurry glows or radial gradients behind things, everything fading and scaling up from the center the same way, the same ease and the same duration on every move, slow floaty motion, things drifting in at half opacity, gradient text, glassy blurred cards. Instead: solid brand colors, crisp edges, sharp eases, moves with different speeds and directions, and hard, confident cuts.
-- **No stock emoji**, no clip art, no fake UI you invent, no lorem ipsum. Only the user's real screenshots, logo, words and colors.
 - **On the beat:** every cut, slam, focus stop and word lands on the 0.5 second grid (half beats only inside bursts). Transitions peak right on the beat.
+
+### Don't (these make a video look auto-generated)
+
+- No decorative blobs, circles, squiggles, sparkles, confetti or color shapes behind things.
+- No extra colors: no rainbow, no new color for every scene, no gradients (linear or radial), no glows, no blur, no glassy boxes, no text shadows, no heavy drop shadows.
+- No spinning, no shaking, no elastic wobble, no squash and stretch on text.
+- Not everything popping or scaling up from the center the same way, and never more than one thing popping in at the same moment.
+- No hype words: "revolutionize", "seamless", "unlock", "supercharge", "effortless", "next level", "game changer", no exclamation marks. Plain words a person would say.
+- No empty frames between scenes: on the frame of a cut, the next scene's main thing is already on screen (mid-move is fine). An empty base-color frame only at the very start, if at all.
+- No stock emoji, no clip art, no fake UI you invent, no lorem ipsum. Only the user's real material.
 
 ## Step 5: Technical contract (must follow exactly)
 

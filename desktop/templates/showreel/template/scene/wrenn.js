@@ -55,10 +55,10 @@
 
   // speed > 1 means faster. Use v.d(seconds) to scale any duration by the vibe.
   const VIBES = {
-    playful: { enter: "back.out(2.2)", exit: "back.in(1.6)", move: "power3.inOut", pop: "elastic.out(1, 0.55)", speed: 1.15, stagger: 0.06 },
-    clean: { enter: "expo.out", exit: "power3.in", move: "expo.inOut", pop: "back.out(1.5)", speed: 1, stagger: 0.05 },
-    bold: { enter: "back.out(1.7)", exit: "power4.in", move: "power4.inOut", pop: "back.out(2.6)", speed: 1.3, stagger: 0.035 },
-    calm: { enter: "back.out(1.15)", exit: "sine.in", move: "sine.inOut", pop: "back.out(1.3)", speed: 0.75, stagger: 0.09 },
+    playful: { enter: "back.out(1.4)", exit: "power3.in", move: "power3.inOut", pop: "back.out(1.8)", speed: 1.1, stagger: 0.06 },
+    clean: { enter: "expo.out", exit: "power3.in", move: "expo.inOut", pop: "back.out(1.2)", speed: 1, stagger: 0.05 },
+    bold: { enter: "expo.out", exit: "power4.in", move: "power4.inOut", pop: "back.out(1.6)", speed: 1.25, stagger: 0.04 },
+    calm: { enter: "power3.out", exit: "power2.in", move: "power2.inOut", pop: "back.out(1.1)", speed: 0.8, stagger: 0.08 },
   };
 
   function vibe(name) {
@@ -332,10 +332,10 @@
     .wrenn-screen { position: relative; overflow: hidden; background: #fff; }
     .wrenn-pan { position: absolute; left: 0; top: 0; width: 100%; height: 100%; transform-origin: 0 0; will-change: transform; }
     .wrenn-pan > img, .wrenn-pan > video, .wrenn-pan > .wrenn-fill { display: block; width: 100%; height: 100%; object-fit: cover; }
-    .wrenn-browser { background: var(--device-body, #f4f4f2); box-shadow: 0 calc(var(--u) * 2.4) calc(var(--u) * 6) rgba(0,0,0,.28), 0 0 0 1px rgba(0,0,0,.08); }
+    .wrenn-browser { background: var(--device-body, #f4f4f2); box-shadow: 0 calc(var(--u) * 1.2) calc(var(--u) * 4) rgba(0,0,0,.10), 0 0 0 1px rgba(0,0,0,.07); }
     .wrenn-browser .wrenn-bar { display: flex; align-items: center; gap: calc(var(--bar) * 0.28); padding: 0 calc(var(--bar) * 0.45); height: var(--bar); }
     .wrenn-browser .wrenn-bar i { width: calc(var(--bar) * 0.26); height: calc(var(--bar) * 0.26); border-radius: 50%; background: var(--device-dots, rgba(0,0,0,.18)); }
-    .wrenn-phone { background: var(--device-body, #121214); box-shadow: 0 calc(var(--u) * 3) calc(var(--u) * 7) rgba(0,0,0,.35), inset 0 0 0 2px rgba(255,255,255,.08); }
+    .wrenn-phone { background: var(--device-body, #121214); box-shadow: 0 calc(var(--u) * 1.4) calc(var(--u) * 4.5) rgba(0,0,0,.16), inset 0 0 0 2px rgba(255,255,255,.08); }
     .wrenn-phone .wrenn-notch { position: absolute; left: 50%; top: calc(var(--bez) * 1.6); width: 26%; height: calc(var(--bez) * 2.2); transform: translateX(-50%); border-radius: 999px; background: var(--device-body, #121214); z-index: 2; }
   `;
   let deviceCssAdded = false;
@@ -565,7 +565,7 @@
   // Text reveal
   //   Wrenn.reveal(tl, el, { by: "words" | "lines", at: 0.4, vibe: v })  -> end time
   //   Wrenn.hide(tl, el, { at: 3.2, vibe: v })
-  // Each word sits in a mask and rises in with the vibe's overshoot.
+  // Each word sits in a mask and rises in with the vibe's enter ease (pass tilt: 4 for a small lean).
   // Hidden words sit 160% away (not 115%), so no thin slice of them peeks out of the mask padding.
   // ---------------------------------------------------------------------------
   const textCss = `
@@ -624,7 +624,7 @@
     inners.forEach((w, i) => {
       tl.fromTo(
         w,
-        { yPercent: 160, rotation: o.tilt == null ? 5 : o.tilt },
+        { yPercent: 160, rotation: o.tilt == null ? 0 : o.tilt },
         { yPercent: 0, rotation: 0, duration: dur, ease: o.ease || v.enter },
         o.at + order[i] * stagger
       );
