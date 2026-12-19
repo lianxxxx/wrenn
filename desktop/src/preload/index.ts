@@ -1,9 +1,9 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 
-import type { AiId } from '../shared/models'
+import type { AiId, FreeModel, FreeProvider } from '../shared/models'
 
 // Which AI makes the videos ("claude" or "codex"). Defined with the model lists in shared/models.ts.
-export type { AiId } from '../shared/models'
+export type { AiId, FreeModel, FreeProvider } from '../shared/models'
 
 // ---------------------------------------------------------------------------
 // Shared types: the screens and the main process both use these.
@@ -34,8 +34,14 @@ export type Settings = {
   voiceoverKey: string
   // Which AI makes the videos. "codex" is shown as "ChatGPT" on screens.
   ai: AiId
-  // The model id for that AI, always one from MODELS[ai] in shared/models.ts
+  // The model id for that AI, always one from MODELS[ai] in shared/models.ts.
+  // For the free AI: '' (pick for me) or an OpenRouter free model id.
   model: string
+  // The free AI: which service, and the user's own free key for each one. Stored encrypted like
+  // the ElevenLabs key. Only ever sent to that service.
+  freeProvider: FreeProvider
+  openrouterKey: string
+  geminiKey: string
   // Look check: before rendering, the AI looks at stills of its video and fixes what looks bad.
   // On by default. Off is faster and uses less of the user's plan.
   lookCheck: boolean
@@ -205,6 +211,12 @@ const api = {
   openAiSignIn: (ai: AiId): Promise<void> => ipcRenderer.invoke('open-ai-sign-in', ai),
   // Installs the AI in the background with its maker's own installer (takes about a minute)
   installAi: (ai: AiId): Promise<InstallResult> => ipcRenderer.invoke('install-ai', ai),
+  // The free AI: does this key work? Sends it only to that service. Resolves to '' if it works,
+  // or plain words for why not.
+  checkFreeKey: (provider: FreeProvider, key: string): Promise<string> =>
+    ipcRenderer.invoke('check-free-key', provider, key),
+  // The free models the user can pick (Gemini uses the saved key). [] if the list can't be fetched.
+  freeModels: (provider: FreeProvider): Promise<FreeModel[]> => ipcRenderer.invoke('free-models', provider),
 
   // The real path of a file the user dropped or picked (needed to copy it into a job)
   getPathForFile: (file: File): string => webUtils.getPathForFile(file),

@@ -6,9 +6,29 @@
 
 // claude -> the user's own Claude Code
 // codex  -> the user's own Codex CLI (shown as "ChatGPT" on screens)
-export type AiId = 'claude' | 'codex'
+// free   -> a free model from OpenRouter or Google Gemini, with the user's own free key
+//           (main/ai/free.ts). Nothing to install.
+export type AiId = 'claude' | 'codex' | 'free'
 
-export const AI_IDS: AiId[] = ['claude', 'codex']
+export const AI_IDS: AiId[] = ['claude', 'codex', 'free']
+
+// Where the free AI comes from
+export type FreeProvider = 'openrouter' | 'gemini'
+export const FREE_PROVIDERS: FreeProvider[] = ['openrouter', 'gemini']
+
+export function isFreeProvider(value: unknown): value is FreeProvider {
+  return typeof value === 'string' && (FREE_PROVIDERS as string[]).includes(value)
+}
+
+// A free model the user can pick (fetched from the provider, see main/ai/free/providers.ts).
+// images: it can see pictures (the screenshots, and the look check's stills).
+export type FreeModel = { id: string; label: string; best?: boolean; images: boolean }
+
+// OpenRouter free model ids: plain letters, numbers, - . _ / and ending in ":free", so a paid
+// model can never be picked
+export function isFreeModelId(id: unknown): id is string {
+  return typeof id === 'string' && id.length <= 120 && /^[a-z0-9][\w.-]*\/[\w.:-]+:free$/i.test(id)
+}
 
 // best: gets the "Best videos" label in Settings
 export type ModelOption = { id: string; label: string; best?: boolean }
@@ -28,14 +48,18 @@ export const MODELS: Record<AiId, ModelOption[]> = {
   codex: [
     { id: 'gpt-5.6-luna', label: 'GPT-5.6-Luna' },
     { id: 'gpt-6-astra', label: 'GPT-6-Astra', best: true }
-  ]
+  ],
+  // The free models come from the provider's own list (they change often), not from here
+  free: []
 }
 
 // What new users start on. Claude: the middle model (Sonnet makes good videos and lasts longer
 // on the plan). ChatGPT: the strong one, since the lighter one makes weak videos.
 export const DEFAULT_MODEL: Record<AiId, string> = {
   claude: 'sonnet',
-  codex: 'gpt-6-astra'
+  codex: 'gpt-6-astra',
+  // '' means "pick for me": the best free model the provider has right now
+  free: ''
 }
 
 export function isAiId(value: unknown): value is AiId {
@@ -43,6 +67,8 @@ export function isAiId(value: unknown): value is AiId {
 }
 
 // Is this model one of ours, for this AI? (so "opus" never goes to ChatGPT)
+// For the free AI: '' (pick for me) or an OpenRouter free model id.
 export function isModelFor(ai: AiId, model: unknown): boolean {
+  if (ai === 'free') return model === '' || isFreeModelId(model)
   return typeof model === 'string' && MODELS[ai].some((option) => option.id === model)
 }

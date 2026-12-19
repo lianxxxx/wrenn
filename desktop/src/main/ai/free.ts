@@ -1,0 +1,147 @@
+// The free AI helper: a free model from OpenRouter or Google Gemini, with the user's own free key.
+// Same jobs as claude.ts and codex.ts, but there is nothing to install or sign in to: "set up"
+// means a key is saved. A video job runs the small agent loop in free/loop.ts inside Wrenn.
+// The key is read from settings (encrypted on disk), only sent to the provider, never logged.
+
+import { shell } from 'electron'
+
+import type { AiStatus, FreeModel, FreeProvider, InstallResult } from '../../preload'
+import { getSettings } from '../settings'
+import { FREE_ERRORS, FreeAiError } from './free/errors'
+import { runFreeAgent } from './free/loop'
+import { baseUrlFor, checkFreeKey, fetchFreeModels } from './free/providers'
+import type { AiHelper, AiRun, AiRunEnd, AiRunOptions } from './types'
+
+// Model calls per run: one video fits in the free daily limit a few times over (see the spec).
+// The look check gets fewer: it only fixes a few things.
+const MAX_CALLS = 12
+const REVIEW_MAX_CALLS = 6
+
+// Where people get a free key ("Get a free key" opens this)
+export const KEY_PAGES: Record<FreeProvider, string> = {
+  openrouter: 'https://openrouter.ai/settings/keys',
+  gemini: 'https://aistudio.google.com/apikey'
+}
+
+// The model lists change rarely: keep each one for 10 minutes instead of asking on every video
+const LIST_KEEP_MS = 10 * 60 * 1000
+const lists = new Map<FreeProvider, { at: number; key: string; models: FreeModel[] }>()
+
+export async function freeModels(provider: FreeProvider, key: string): Promise<FreeModel[]> {
+  const kept = lists.get(provider)
+  if (kept && kept.key === key && Date.now() - kept.at < LIST_KEEP_MS) return kept.models
+  const models = await fetchFreeModels(provider, key)
+  if (models.length) lists.set(provider, { at: Date.now(), key, models })
+  return models
+}
+
+async function savedKey(): Promise<{ provider: FreeProvider; key: string }> {
+  const settings = await getSettings()
+  const provider = settings.freeProvider
+  return { provider, key: provider === 'gemini' ? settings.geminiKey : settings.openrouterKey }
+}
+
+// The model to use. wanted: from Settings, '' means "pick for me" (the best one). A model
+// OpenRouter no longer has falls back to the best one too.
+async function pickModel(provider: FreeProvider, key: string, wanted: string): Promise<FreeModel> {
+  let models: FreeModel[]
+  try {
+    models = await freeModels(provider, key)
+  } catch (error) {
+    // Can't get the list: a model the user picked can still be tried (pictures off, to be safe)
+    if (provider === 'openrouter' && wanted) return { id: wanted, label: wanted, images: false }
+    throw error
+  }
+  const found = provider === 'openrouter' && wanted ? models.find((model) => model.id === wanted) : undefined
+  const model = found ?? models[0]
+  if (!model) throw new FreeAiError(FREE_ERRORS.noModel)
+  return model
+}
+
+// Does this key work? '' if it does, or words for the screen. The key is only sent to the provider.
+export async function checkKey(provider: FreeProvider, key: string): Promise<string> {
+  try {
+    await checkFreeKey(provider, key)
+    return ''
+  } catch (error) {
+    return error instanceof FreeAiError ? error.message : FREE_ERRORS.failed
+  }
+}
+
+async function findFree(): Promise<string | null> {
+  const { provider, key } = await savedKey()
+  return key ? provider : null
+}
+
+// Nothing to install: "installed" is always yes, "signed in" means a key is saved
+async function checkFree(): Promise<AiStatus> {
+  const { key } = await savedKey()
+  return { installed: true, signedIn: Boolean(key) }
+}
+
+async function installFree(): Promise<InstallResult> {
+  return { ok: true }
+}
+
+// "Sign in" for the free AI: open the page where people make a free key
+async function openKeyPage(): Promise<void> {
+  const { provider } = await savedKey()
+  await shell.openExternal(KEY_PAGES[provider])
+}
+
+function start(_exe: string, options: AiRunOptions): AiRun {
+  const abort = new AbortController()
+  let running = true
+  const ended = (async (): Promise<AiRunEnd> => {
+    try {
+      const { provider, key } = await savedKey()
+      if (!key) return { code: 1, log: 'no key', message: FREE_ERRORS.badKey }
+      const model = await pickModel(provider, key, options.model)
+      const result = await runFreeAgent({
+        baseUrl: baseUrlFor(provider),
+        key,
+        model: model.id,
+        images: model.images,
+        dir: options.dir,
+        review: options.review,
+        maxCalls: options.review ? REVIEW_MAX_CALLS : MAX_CALLS,
+        onActivity: options.onActivity,
+        signal: abort.signal
+      })
+      if (result.ok) return { code: 0, log: '' }
+      // The words come from errors.ts, never from the provider, so they're safe to log
+      return { code: 1, log: `${provider} ${model.id}: ${result.message}`, message: result.message }
+    } catch (error) {
+      const message = error instanceof FreeAiError ? error.message : FREE_ERRORS.failed
+      return { code: 1, log: message, message }
+    } finally {
+      running = false
+    }
+  })()
+  return { ended, isRunning: () => running, stop: () => abort.abort() }
+}
+
+// The look check needs a model that can see the stills
+async function lookCheckWorks(model: string): Promise<boolean> {
+  try {
+    const { provider, key } = await savedKey()
+    return (await pickModel(provider, key, model)).images
+  } catch {
+    return false
+  }
+}
+
+export const free: AiHelper = {
+  id: 'free',
+  name: 'Free AI',
+  toolName: 'Free AI',
+  find: findFree,
+  check: checkFree,
+  install: installFree,
+  openSignIn: openKeyPage,
+  // The free AI doesn't print lines: free/loop.ts tells the screen what it's doing directly
+  activity: () => undefined,
+  start,
+  lookCheckWorks,
+  stoppedMessage: 'The free AI stopped before your video was ready. Try again, or pick another free model in Settings.'
+}

@@ -52,6 +52,8 @@ export function seedSettings(dirs: TestDirs, settings: Record<string, unknown>):
 // options.allowLocalSites: "Grab from my site" may open 127.0.0.1, so a test can serve its own page.
 // options.workingClaude: like fakeClaude, but this fake "makes" a video (see WORKING_CLAUDE_SCRIPT).
 // 'review-ok' fixes the scene on the look check run, 'review-fails' breaks it and stops.
+// options.freeBaseUrl: the free AI (OpenRouter and Gemini) talks to this fake server on
+// 127.0.0.1 instead of the real services (test-only setting WRENN_TEST_FREE_BASE_URL).
 export async function launchApp(
   dirs: TestDirs,
   options: {
@@ -60,6 +62,7 @@ export async function launchApp(
     workingClaude?: 'review-ok' | 'review-fails'
     hideCodex?: boolean
     allowLocalSites?: boolean
+    freeBaseUrl?: string
   } = {}
 ): Promise<{ app: ElectronApplication; page: Page }> {
   if (!existsSync(APP_ENTRY)) throw new Error(`Built app not found at ${APP_ENTRY}. Run "npm test" (it builds first).`)
@@ -73,6 +76,8 @@ export async function launchApp(
   // "Grab from my site" may open pages on this computer (the test serves one on 127.0.0.1)
   if (options.allowLocalSites) env.WRENN_TEST_ALLOW_LOCAL_SITES = '1'
   else delete env.WRENN_TEST_ALLOW_LOCAL_SITES
+  // Never the real free AI services in tests: a fake server, or an address that goes nowhere
+  env.WRENN_TEST_FREE_BASE_URL = options.freeBaseUrl ?? 'http://127.0.0.1:9/v1'
 
   const anyFake = options.fakeClaude || options.workingClaude
   if (options.hideClaude || anyFake) {

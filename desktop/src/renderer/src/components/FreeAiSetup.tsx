@@ -1,0 +1,169 @@
+import { useState } from 'react'
+import type { FreeProvider, Settings } from '../../../preload'
+import { FREE_PROVIDER_COPY, FREE_WARNING } from '../aiCopy'
+import { Button } from './Button'
+import { ChoiceGroup } from './ChoiceGroup'
+import { CheckIcon, Spinner } from './Spinner'
+import { TextField } from './TextField'
+
+type Props = {
+  provider: FreeProvider
+  // The saved keys. A key is only saved after "Check key" says it works.
+  openrouterKey: string
+  geminiKey: string
+  // Saves right away
+  onSave: (changes: Partial<Settings>) => Promise<void>
+}
+
+//   idle     -> nothing checked yet in this visit
+//   checking -> asking the service if the key works
+//   works    -> it works, and it's saved
+//   error    -> message says why not
+type KeyState = 'idle' | 'checking' | 'works' | 'error'
+
+// Setting up the free AI, the same on the Setup and Settings screens: pick OpenRouter or Gemini,
+// get a free key, paste it, "Check key". One column, top to bottom.
+export function FreeAiSetup({ provider, openrouterKey, geminiKey, onSave }: Props) {
+  const savedKey = provider === 'gemini' ? geminiKey : openrouterKey
+  const copy = FREE_PROVIDER_COPY[provider]
+  // What's in the box. Starts with the saved key, and swaps when the service changes.
+  const [draft, setDraft] = useState(savedKey)
+  const [state, setState] = useState<KeyState>('idle')
+  const [message, setMessage] = useState('')
+
+  async function pickProvider(next: FreeProvider) {
+    if (next === provider) return
+    setState('idle')
+    setMessage('')
+    setDraft(next === 'gemini' ? geminiKey : openrouterKey)
+    try {
+      await onSave({ freeProvider: next })
+    } catch {
+      setState('error')
+      setMessage("Couldn't save. Try again.")
+    }
+  }
+
+  // The key goes to the main process, which sends it only to the service, then saves it
+  async function checkKey() {
+    const key = draft.trim()
+    if (!key) {
+      setState('error')
+      setMessage('Paste your key first.')
+      return
+    }
+    setState('checking')
+    setMessage('')
+    let problem: string
+    try {
+      problem = await window.api.checkFreeKey(provider, key)
+    } catch {
+      problem = "Wrenn couldn't check your key. Try again."
+    }
+    if (problem) {
+      setState('error')
+      setMessage(problem)
+      return
+    }
+    try {
+      await onSave(provider === 'gemini' ? { geminiKey: key } : { openrouterKey: key })
+      setState('works')
+    } catch {
+      setState('error')
+      setMessage("Your key works, but Wrenn couldn't save it. Try again.")
+    }
+  }
+
+  async function removeKey() {
+    try {
+      await onSave(provider === 'gemini' ? { geminiKey: '' } : { openrouterKey: '' })
+      setDraft('')
+      setState('idle')
+      setMessage('')
+    } catch {
+      setState('error')
+      setMessage("Couldn't save. Try again.")
+    }
+  }
+
+  const status =
+    state === 'checking'
+      ? 'Checking your key...'
+      : state === 'works'
+        ? "Your key works. You're all set."
+        : state === 'error'
+          ? message
+          : savedKey
+            ? 'Key saved.'
+            : ''
+
+  return (
+    <div className="flex flex-col gap-lg">
+      <p className="rounded-sm border-2 border-orange bg-card px-md py-sm text-[0.9375rem] font-medium text-navy">
+        {FREE_WARNING}
+      </p>
+
+      <ChoiceGroup<FreeProvider>
+        legend="Free AI from"
+        name="free-provider"
+        columns="grid-cols-2"
+        value={provider}
+        onChange={(next) => void pickProvider(next)}
+        options={[
+          { id: 'openrouter', name: FREE_PROVIDER_COPY.openrouter.name, hint: FREE_PROVIDER_COPY.openrouter.hint },
+          { id: 'gemini', name: FREE_PROVIDER_COPY.gemini.name, hint: FREE_PROVIDER_COPY.gemini.hint }
+        ]}
+      />
+
+      <div>
+        <TextField
+          label={`Your ${copy.name} key`}
+          hint="It stays on this computer and only goes to this service."
+          type="password"
+          autoComplete="off"
+          spellCheck={false}
+          placeholder="Paste your key here"
+          value={draft}
+          onChange={(e) => {
+            setDraft(e.target.value)
+            if (state !== 'checking') setState('idle')
+          }}
+        />
+        <a
+          href={copy.keyPage}
+          target="_blank"
+          rel="noreferrer"
+          className="mt-xs inline-block text-[0.9375rem] font-semibold text-navy underline"
+        >
+          {copy.keyLink}
+        </a>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-md">
+        <Button onClick={checkKey} disabled={state === 'checking'}>
+          Check key
+        </Button>
+        {savedKey && (
+          <Button variant="ghost" onClick={removeKey} disabled={state === 'checking'}>
+            Remove key
+          </Button>
+        )}
+      </div>
+
+      <div className="flex min-h-[1.5rem] items-center gap-sm" aria-live="polite">
+        {state === 'checking' && <Spinner className="size-5" />}
+        {(state === 'works' || (state === 'idle' && savedKey)) && (
+          <span className="flex size-6 items-center justify-center rounded-full bg-lime text-ink" aria-hidden>
+            <CheckIcon className="size-4" />
+          </span>
+        )}
+        <p
+          className={`text-[0.9375rem] font-semibold ${state === 'error' ? 'text-error' : 'text-navy'}`}
+          role={state === 'error' ? 'alert' : undefined}
+        >
+          {status}
+        </p>
+      </div>
+    </div>
+  )
+}

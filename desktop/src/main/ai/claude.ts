@@ -10,7 +10,8 @@ import { join } from 'path'
 import type { AiStatus, InstallResult } from '../../preload'
 import { findOnMac, isMac, isWindows, openInMacTerminal, parseJsonLine, run, runHiddenInstaller, unquote } from './shell'
 import { REVIEW_PROMPT } from './review'
-import type { AiHelper } from './types'
+import { startCommand } from './process'
+import type { CommandHelper } from './types'
 
 // Where is Claude Code? First the PATH, then the native installer's usual spot
 // (on a Mac also Homebrew's and npm's folders).
@@ -161,7 +162,7 @@ function activity(line: string): string | undefined {
   return found
 }
 
-export const claude: AiHelper = {
+export const claude: CommandHelper = {
   id: 'claude',
   name: 'Claude',
   toolName: 'Claude Code',
@@ -171,5 +172,8 @@ export const claude: AiHelper = {
   openSignIn: openClaudeSignIn,
   runCommand,
   reviewCommand,
-  activity
+  activity,
+  start: (exe, options) => startCommand(claude, exe, options),
+  lookCheckWorks: async () => true,
+  stoppedMessage: "Claude stopped before your video was ready. Check you're still signed in, then try again."
 }

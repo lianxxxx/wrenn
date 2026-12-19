@@ -10,9 +10,8 @@
 //    add it to the library and tell the screen.
 
 import { app, type WebContents } from 'electron'
-import { spawn, spawnSync, type ChildProcess } from 'child_process'
+import { spawn } from 'child_process'
 import { randomBytes } from 'crypto'
-import { once } from 'events'
 import { existsSync } from 'fs'
 import { appendFile, copyFile, cp, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'fs/promises'
 import { basename, dirname, extname, isAbsolute, join } from 'path'
@@ -20,7 +19,7 @@ import { basename, dirname, extname, isAbsolute, join } from 'path'
 import type { CustomTemplate, JobEvent, JobRequest, MusicChoice, SiteBrand, SizeId } from '../preload'
 import { parseAiJson } from './aiJson'
 import { addSound } from './audio'
-import { helperFor, type AiHelper } from './ai'
+import { helperFor, type AiHelper, type AiRun } from './ai'
 import { findClaude } from './ai/claude'
 import { openInMacTerminal, shellQuote } from './ai/shell'
 import { getCustomTemplate } from './customTemplates'
@@ -93,8 +92,8 @@ type RunningJob = {
   // The AI that makes this video (Claude Code or Codex), and the model picked in Settings
   helper: AiHelper
   model: string
-  // The background AI process, while it's working
-  ai?: ChildProcess
+  // The AI's run (a background program, or the free AI inside Wrenn), while it's working
+  ai?: AiRun
   // Look check on for this job (from Settings when it started), and whether it has run yet
   lookCheck: boolean
   lookChecked?: boolean
@@ -444,37 +443,27 @@ async function openClaudeConsole(jobDir: string): Promise<void> {
   }
 }
 
-// Runs the user's own AI (Claude Code or Codex) in the background in the job folder.
-// It prints JSON lines, which we only use to show what it's doing (the helper reads them).
+// Runs the user's AI (Claude Code, Codex or the free AI) in the job folder.
+// What it's doing comes back as plain words for the progress screen.
 async function runAi(job: RunningJob): Promise<void> {
   const { helper } = job
   const exe = await helper.find()
   if (!exe) throw new Error(`Finish setting up ${helper.name} in Settings.`)
 
-  // Windows needs a shell because npm installs the tools as "claude.cmd" / "codex.cmd".
-  // The helper builds the line from fixed text and our own model list (no user input).
-  const line = helper.runCommand(exe, job.model)
-  const child = spawn(line, { cwd: job.dir, shell: true, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
-  job.ai = child
-
-  let buffer = ''
   let lastActivity = ''
-  child.stdout?.on('data', (chunk) => {
-    buffer += String(chunk)
-    const lines = buffer.split('\n')
-    buffer = lines.pop() ?? ''
-    for (const text of lines) {
-      const activity = helper.activity(text)
+  const run = helper.start(exe, {
+    dir: job.dir,
+    model: job.model,
+    review: false,
+    onActivity: (activity) => {
       // Once rendering started, the AI's last steps must not move the screen back
-      if (activity && activity !== lastActivity && !job.busy) {
+      if (activity !== lastActivity && !job.busy && jobs.has(job.id)) {
         lastActivity = activity
         send(job, { stage: 'waiting-for-claude', message: activity })
       }
     }
   })
-
-  let errors = ''
-  child.stderr?.on('data', (chunk) => (errors = (errors + String(chunk)).slice(-2000)))
+  job.ai = run
 
   // Time limit: if the AI is still going after 20 minutes, it's stuck. Stop it and say so.
   const tooLong = setTimeout(() => {
@@ -487,37 +476,23 @@ async function runAi(job: RunningJob): Promise<void> {
     finish(job)
   }, AI_TIME_LIMIT_MS)
 
-  child.on('close', (code) => {
+  void run.ended.then((end) => {
     clearTimeout(tooLong)
     // Only if it's still this run: the look check may have started a second one by now
-    if (job.ai === child) job.ai = undefined
+    if (job.ai === run) job.ai = undefined
     // Give done.json a moment, then if it's still missing, the AI stopped without finishing
     setTimeout(() => {
       if (!jobs.has(job.id) || job.busy || existsSync(join(job.dir, 'done.json'))) return
-      console.error(`${helper.toolName} stopped (code ${code}) for job ${job.id}:`, errors)
-      send(job, { stage: 'failed', message: stoppedMessage(helper) })
+      console.error(`${helper.toolName} stopped (code ${end.code}) for job ${job.id}:`, end.log)
+      send(job, { stage: 'failed', message: end.message ?? helper.stoppedMessage })
       finish(job)
     }, POLL_MS + 500)
   })
 }
 
-// When the AI stops without a video. We don't always know why, so name the likely fixes.
-// Codex has no minimum version check (see the spec), so an old Codex is one of them.
-function stoppedMessage(helper: AiHelper): string {
-  if (helper.id === 'codex') {
-    return `${helper.name} stopped before your video was ready. Check you're still signed in and that Codex is up to date, then try again.`
-  }
-  return `${helper.name} stopped before your video was ready. Check you're still signed in, then try again.`
-}
-
-// Stops the background AI. On Windows it runs inside a shell, so stop the whole tree.
-// Waits for taskkill to finish (it takes a moment), so quitting right after a cancel
-// can't leave the AI running in the background.
+// Stops the background AI (see AiRun in ai/types.ts)
 function stopAi(job: RunningJob): void {
-  const child = job.ai
-  if (!child?.pid) return
-  if (isWindows) spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true, timeout: 5000 })
-  else child.kill()
+  job.ai?.stop()
   job.ai = undefined
 }
 
@@ -645,10 +620,10 @@ async function readDone(job: RunningJob): Promise<{ ok?: unknown; reason?: unkno
 // The AI may still be wrapping up after writing done.json. Give it a moment to stop on its own,
 // then stop it, so two AI runs never work in the same folder at once.
 async function waitForAiToStop(job: RunningJob): Promise<void> {
-  const child = job.ai
-  if (!child || child.exitCode !== null) return
-  await Promise.race([once(child, 'close'), sleep(AI_EXIT_WAIT_MS)])
-  if (job.ai === child) stopAi(job)
+  const run = job.ai
+  if (!run || !run.isRunning()) return
+  await Promise.race([run.ended, sleep(AI_EXIT_WAIT_MS)])
+  if (job.ai === run) stopAi(job)
 }
 
 // Runs the AI a second time with the review prompt (ai/review.ts). It looks at the stills in
@@ -659,23 +634,14 @@ async function runReview(job: RunningJob): Promise<boolean> {
   const exe = await helper.find()
   if (!exe) return false
 
-  // Same as runAi: fixed text and our own model list only, so the shell line is safe
-  const child = spawn(helper.reviewCommand(exe, job.model), {
-    cwd: job.dir,
-    shell: true,
-    windowsHide: true,
-    stdio: ['ignore', 'pipe', 'pipe']
-  })
-  job.ai = child
+  // Nobody shows its steps: the screen already says "Checking how it looks"
+  const run = helper.start(exe, { dir: job.dir, model: job.model, review: true, onActivity: () => undefined })
+  job.ai = run
   let exitedAt: number | undefined
-  child.on('close', () => {
+  void run.ended.then(() => {
     exitedAt = Date.now()
-    if (job.ai === child) job.ai = undefined
+    if (job.ai === run) job.ai = undefined
   })
-  child.on('error', () => (exitedAt = exitedAt ?? Date.now()))
-  // Nobody reads the output, but a full pipe would pause the AI
-  child.stdout?.resume()
-  child.stderr?.resume()
 
   const startedAt = Date.now()
   for (;;) {
@@ -893,6 +859,9 @@ export async function startJob(sender: WebContents, input: unknown): Promise<{ j
     const status = await helper.check()
     if (!status.installed || !status.signedIn || status.sandboxMissing) throw new Error(notReady)
   }
+  // The look check (Settings) needs a model that can see pictures. A free model that can't
+  // skips it, so it doesn't spend the user's free requests on stills it can't look at.
+  const lookCheck = settings.lookCheck && (await helper.lookCheckWorks(settings.model))
 
   const id = newJobId()
   const dir = join(jobsDir(), id)
@@ -919,14 +888,14 @@ export async function startJob(sender: WebContents, input: unknown): Promise<{ j
     abort: new AbortController(),
     busy: false,
     length: request.length,
-    times: await expectedTimes(request.length, soundKind(request.music), helper.id, settings.lookCheck),
+    times: await expectedTimes(request.length, soundKind(request.music), helper.id, lookCheck),
     startedAt: Date.now(),
     part: 'claude',
     partStartedAt: Date.now(),
     partTimes: {},
     helper,
     model: settings.model,
-    lookCheck: settings.lookCheck,
+    lookCheck,
     watermark: settings.watermark
   }
   jobs.set(id, job)
