@@ -19,6 +19,9 @@ export type AiHelper = {
   // The full background command line for a video job. exe comes from find(), model from our
   // own list (shared/models.ts): nothing the user typed goes on it.
   runCommand(exe: string, model: string): string
+  // The look check run: the same command with the review prompt (review.ts), so the AI looks at
+  // still pictures of its video and fixes what looks bad
+  reviewCommand(exe: string, model: string): string
   // One line the AI printed -> "Looking at your files" / "Building your scenes", or undefined
   activity(line: string): string | undefined
 }

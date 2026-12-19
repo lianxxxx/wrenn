@@ -27,6 +27,7 @@ import { join } from 'path'
 
 import type { AiStatus, InstallResult } from '../../preload'
 import { isWindows, parseJsonLine, run, runHiddenInstaller } from './shell'
+import { REVIEW_PROMPT } from './review'
 import type { AiHelper } from './types'
 
 // Codex's Windows sandbox that works without admin rights. Fixed text, used on every command
@@ -177,8 +178,19 @@ const PROMPT = 'make my video'
 //   --json                      one event per line, for the progress screen
 //   -c windows.sandbox=...      the sandbox that needs no admin (the user's own setting is ignored)
 // Never --dangerously-*, never --add-dir. model comes from our own list (shared/models.ts).
+// prompt is one of our own fixed lines (PROMPT or REVIEW_PROMPT), never user text.
+function command(codex: string, model: string, prompt: string): string {
+  return `${codex} exec --cd . --sandbox workspace-write --skip-git-repo-check --ignore-user-config --ignore-rules --ephemeral --json ${SANDBOX} -m ${model} "${prompt}"`
+}
+
 function runCommand(codex: string, model: string): string {
-  return `${codex} exec --cd . --sandbox workspace-write --skip-git-repo-check --ignore-user-config --ignore-rules --ephemeral --json ${SANDBOX} -m ${model} "${PROMPT}"`
+  return command(codex, model, PROMPT)
+}
+
+// The look check run (see review.ts): same sandbox. The stills are in the job folder,
+// which the sandbox already lets Codex read.
+function reviewCommand(codex: string, model: string): string {
+  return command(codex, model, REVIEW_PROMPT)
 }
 
 // A shell command that writes a file. On Windows, Codex often writes its scenes with
@@ -210,5 +222,6 @@ export const codex: AiHelper = {
   install: installCodex,
   openSignIn: openCodexSignIn,
   runCommand,
+  reviewCommand,
   activity
 }
