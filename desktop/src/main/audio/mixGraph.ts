@@ -27,7 +27,7 @@ export type MixArgsOptions = {
   musicTempo?: number
   /** The voiceover (the user's own, or Wrenn's AI voice track), played from 0 s */
   voiceFile?: string
-  /** How long the voice file is, if known. Longer than the video: faded at the cut. */
+  /** How long the voice file is, if known. Longer than the video (or unknown): faded at the cut. */
   voiceLength?: number
   hits: Hit[]
   sfx: Map<SfxType, SfxFile[]>
@@ -113,7 +113,8 @@ export function buildMixArgs(o: MixArgsOptions): string[] | null {
   let voiceLabel: string | undefined
   if (o.voiceFile) {
     inputs.push('-i', o.voiceFile)
-    const cut = o.voiceLength !== undefined && o.voiceLength > duration
+    // Unknown length: fade anyway, a hard cut mid-word sounds broken
+    const cut = o.voiceLength === undefined || o.voiceLength > duration
     const fade = cut ? `,afade=t=out:st=${sec(Math.max(0, duration - VOICE_CUT_FADE))}:d=${VOICE_CUT_FADE}` : ''
     filters.push(`[${next}:a]${VOICE_LEVEL},${FORMAT},atrim=0:${sec(duration)},asetpts=PTS-STARTPTS${fade}[voice]`)
     voiceLabel = '[voice]'

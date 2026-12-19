@@ -605,8 +605,9 @@ function saveTimings(job: RunningJob): void {
     sound,
     // Only when the look check ran
     ...(look !== undefined ? { look } : {}),
-    // Only when ElevenLabs read an AI voiceover
-    ...(voice !== undefined ? { voice } : {}),
+    // Only when ElevenLabs read an AI voiceover. A voice step that failed right away
+    // (no script, wrong key) took almost no time and would make the next guess too short.
+    ...(voice !== undefined && voice >= 3 ? { voice } : {}),
     kind: soundKind(job.music),
     ai: job.helper.id
   })
