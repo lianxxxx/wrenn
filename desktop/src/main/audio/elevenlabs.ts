@@ -27,7 +27,7 @@ export function musicPrompt(vibe: string): string {
 }
 
 // Plain reason for the log (never includes the key)
-function reasonFor(status: number): string {
+export function reasonFor(status: number): string {
   if (status === 401 || status === 403) return 'the key was not accepted'
   if (status === 402) return 'ElevenLabs asked for payment (no credits, or the plan has no Music)'
   if (status === 429) return 'too many requests'
@@ -36,7 +36,7 @@ function reasonFor(status: number): string {
 }
 
 // ElevenLabs' own error message, so we know the real cause. Short, and never the key.
-async function detailFrom(response: Response): Promise<string> {
+export async function detailFrom(response: Response): Promise<string> {
   try {
     const text = await response.text()
     try {
