@@ -1,4 +1,4 @@
-# Packaging (Windows installer)
+# Packaging (Windows installer and Mac app)
 
 Wrenn is packaged with electron-builder. The settings live in `electron-builder.yml`.
 
@@ -94,6 +94,49 @@ The app isn't code signed, so `electron-builder.yml` sets `win.verifyUpdateCodeS
 electron-updater only checks an update's signature when `app-update.yml` (written by the build)
 has a `publisherName`, and that only gets filled in when the app is signed. So unsigned updates
 install fine now. Once Wrenn is signed, remove that line so updates must be signed by the same publisher.
+
+## Mac version
+
+The Mac app uses the same code. It can only be built on a Mac, so GitHub Actions builds it
+(`.github/workflows/mac-build.yml`). Not tried on a real Mac yet.
+
+### Build it
+
+- By hand: on GitHub, open **Actions**, pick **Mac build**, click **Run workflow**.
+- Or push a version tag (for example `v0.3.0`): the workflow runs by itself.
+
+It makes two builds, because each kind of Mac needs its own ffmpeg:
+
+- `Wrenn-Mac-arm64.dmg` and `.zip`: Macs with Apple chips (M1 and newer).
+- `Wrenn-Mac-x64.dmg` and `.zip`: Intel Macs.
+
+When the run is done, open it and download the files under **Artifacts** (one download per kind of Mac,
+each a `.zip` with the `.dmg` and `.zip` inside). On a Mac you can also run `npm run dist:mac`.
+
+### Add it to a release (by hand)
+
+1. Make the Windows release as usual (see "Making a release" above).
+2. Run the Mac build for the same version, and download both artifacts.
+3. Unzip them, then edit the GitHub Release and upload `Wrenn-Mac-arm64.dmg` and `Wrenn-Mac-x64.dmg`.
+   The names never change, so a link to `releases/latest/download/Wrenn-Mac-arm64.dmg` always works.
+   The `.zip` files are only needed if Mac auto updates are turned on later.
+
+### What's different on a Mac
+
+- **Not signed with Apple.** It has a free "ad-hoc" signature (`identity: "-"` in `electron-builder.yml`),
+  because Macs with Apple chips won't open an app with no signature at all. Apple still doesn't know it,
+  so the first open is blocked. The README explains Open Anyway. Signing with Apple costs $99 a year.
+- **No auto updates.** Mac updates only install on an app signed with Apple, so `updates.ts` skips the check
+  on a Mac. Users download the new `.dmg` themselves.
+- **ffmpeg** is `ffmpeg` (no `.exe`), also unpacked from `app.asar`. Its license and build notes ship as
+  `ffmpeg.LICENSE` and `ffmpeg.README` in `licenses/`.
+- **Finding Claude Code and Codex.** An app opened from Finder doesn't get the Terminal's PATH, so Wrenn adds
+  `~/.local/bin`, `/opt/homebrew/bin`, `/usr/local/bin` and `~/.npm-global/bin` when it starts (`ai/shell.ts`).
+  Tools installed with nvm or other version managers may still not be found.
+- **Sign in** opens a Terminal window (through `osascript`) with `claude auth login` or `codex login` in it.
+  The first time, the Mac asks if Wrenn may control Terminal. The user clicks OK.
+- **Install** runs the official Mac installers in the background (`curl ... | bash` for Claude Code, `| sh` for Codex).
+- Settings and job folders: `~/Library/Application Support/wrenn`. Finished videos: `~/Movies/Wrenn`.
 
 ## Icon
 

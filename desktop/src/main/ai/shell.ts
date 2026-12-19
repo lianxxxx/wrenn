@@ -2,9 +2,76 @@
 
 import { exec, execFile, spawn, spawnSync, type ChildProcess, type SpawnOptions } from 'child_process'
 import { existsSync } from 'fs'
-import { join } from 'path'
+import { homedir } from 'os'
+import { join, posix } from 'path'
 
 export const isWindows = process.platform === 'win32'
+export const isMac = process.platform === 'darwin'
+
+// ---------------------------------------------------------------------------
+// Mac
+// ---------------------------------------------------------------------------
+
+// Where Mac tools usually live: the official installers (Claude Code and Codex both use
+// ~/.local/bin), Homebrew on Apple chips, Homebrew on Intel and the official Node installer,
+// and a common folder for npm's global installs.
+function macToolDirs(home: string): string[] {
+  return [posix.join(home, '.local', 'bin'), '/opt/homebrew/bin', '/usr/local/bin', posix.join(home, '.npm-global', 'bin')]
+}
+
+// The full paths to check for a tool on a Mac, in order
+export function macToolCandidates(name: string, home: string): string[] {
+  return macToolDirs(home).map((dir) => posix.join(dir, name))
+}
+
+// An app opened from Finder gets a short PATH (/usr/bin:/bin:...), not the one from the
+// user's terminal. This adds the usual tool folders to the end, so "which claude" finds it,
+// and so Claude Code or Codex from npm can find "node".
+export function withMacToolDirs(pathValue: string, home: string): string {
+  const parts = pathValue.split(':').filter(Boolean)
+  for (const dir of macToolDirs(home)) if (!parts.includes(dir)) parts.push(dir)
+  return parts.join(':')
+}
+
+// Call once when the app starts. Does nothing outside a Mac.
+export function fixMacPath(): void {
+  if (isMac) process.env.PATH = withMacToolDirs(process.env.PATH ?? '', homedir())
+}
+
+// The first Mac install spot that has the tool, as a quoted full path, or null.
+// Same shape as the Windows lookups ("claude" or a quoted full path).
+export function findOnMac(name: string): string | null {
+  const found = macToolCandidates(name, homedir()).find((file) => existsSync(file))
+  return found ? `"${found}"` : null
+}
+
+// "/full/path" in quotes -> /full/path. The lookups quote full paths for command lines,
+// but running a program directly (no shell) needs the bare path.
+export function unquote(command: string): string {
+  return command.replace(/^"(.*)"$/, '$1')
+}
+
+// Wraps text in single quotes for the Mac shell, so spaces and quotes in it stay plain text
+export function shellQuote(text: string): string {
+  return `'${text.replace(/'/g, "'\\''")}'`
+}
+
+// Text as an AppleScript string, with its quotes and backslashes escaped
+export function appleScriptString(text: string): string {
+  return `"${text.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`
+}
+
+// The osascript arguments that open a new Terminal window and run command in it
+export function macTerminalArgs(command: string): string[] {
+  return ['-e', 'tell application "Terminal"', '-e', 'activate', '-e', `do script ${appleScriptString(command)}`, '-e', 'end tell']
+}
+
+// Opens Terminal with command running in it. Sign in needs a real terminal: the tool may ask
+// the user to paste a code there if the browser can't hand the login back.
+// command is built from fixed text and paths we found ourselves, never from what the user typed.
+export function openInMacTerminal(command: string): void {
+  spawn('osascript', macTerminalArgs(command), { detached: true, stdio: 'ignore' }).unref()
+}
 
 // Runs a command and resolves with what it printed. Never throws: a failure resolves
 // with ok: false. Windows needs a shell because npm installs the tools as "claude.cmd" / "codex.cmd".
@@ -23,7 +90,7 @@ export function run(
     if (isWindows) {
       exec([command, ...args].join(' '), { timeout, cwd: options.cwd, windowsHide: true }, done)
     } else {
-      execFile(command, args, { timeout, cwd: options.cwd, windowsHide: true }, done)
+      execFile(unquote(command), args, { timeout, cwd: options.cwd, windowsHide: true }, done)
     }
   })
 }

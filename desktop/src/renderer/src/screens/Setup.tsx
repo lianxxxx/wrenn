@@ -40,8 +40,14 @@ export const RECHECK_MS = 4000
 
 // Sign-in opens Claude Code in a black command window (it needs one to run), then the browser.
 // We say so up front, so the black window doesn't look like something broke.
-export const SIGN_IN_NOTE = "A black window opens, then your browser. That's normal. Sign in on the browser page, then close the black window."
-export const WAITING_NOTE = "Finish signing in on the page that opened in your browser, then close the black window. Wrenn will notice on its own."
+// On a Mac it's a Terminal window instead (main/ai/shell.ts openInMacTerminal).
+const onMac = navigator.userAgent.includes('Mac')
+export const SIGN_IN_NOTE = onMac
+  ? "A Terminal window opens, then your browser. That's normal. Sign in on the browser page, then close Terminal."
+  : "A black window opens, then your browser. That's normal. Sign in on the browser page, then close the black window."
+export const WAITING_NOTE = onMac
+  ? 'Finish signing in on the page that opened in your browser, then close Terminal. Wrenn will notice on its own.'
+  : "Finish signing in on the page that opened in your browser, then close the black window. Wrenn will notice on its own."
 
 export function Setup({ ai, onPickAi, voiceoverKey, onKeyChange, onContinue }: Props) {
   // Setup starts with "Claude or ChatGPT?". The steps below only run once one is picked.
