@@ -10,10 +10,11 @@ import {
   draftFiles,
   draftMusic,
   emptyEditDraft,
+  editRequest,
   emptyTemplateDraft,
-  fakeEditVideo,
   folderOf,
   type EditDraft,
+  type EditEvent,
   type JobEvent,
   type JobRequest,
   type Settings as SettingsData,
@@ -107,7 +108,7 @@ function App() {
   const updateTemplate = (changes: Partial<TemplateDraft>) => setTemplateDraft((d) => ({ ...d, ...changes }))
   // "Grab from my site" finished. Uses the newest draft, since the grab takes a while.
   const applySiteGrab = (grab: SiteGrab) => setTemplateDraft((d) => applyGrab(d, grab))
-  const updateEdit =(changes: Partial<EditDraft>) => setEditDraft((d) => ({ ...d, ...changes }))
+  const updateEdit = (changes: Partial<EditDraft>) => setEditDraft((d) => ({ ...d, ...changes }))
 
   // Read the settings file once, then pick the first screen
   useEffect(() => {
@@ -255,11 +256,71 @@ function App() {
     setStopped(true)
   }
 
-  // FAKE: the edit path isn't built yet. Stable function, so the fake timer doesn't restart.
-  const finishFakeEdit = useCallback(() => {
-    setOpenVideo({ video: fakeEditVideo(editDraft.size), isNew: true })
-    setScreen('done')
-  }, [editDraft.size])
+  // The edit being made right now ("Edit my video", see main/edit/run.ts)
+  const [editEvent, setEditEvent] = useState<EditEvent | null>(null)
+  const [editSteps, setEditSteps] = useState<NonNullable<EditEvent['step']>[]>([])
+  const [editStarting, setEditStarting] = useState(false)
+  const [editError, setEditError] = useState('')
+  const editIdRef = useRef<string | null>(null)
+  // The newest event of an edit that started before startEdit answered with its id
+  const earlyEdit = useRef(new Map<string, EditEvent>())
+
+  const applyEditEvent = useCallback(
+    (event: EditEvent) => {
+      if (event.stage === 'done' && event.video) {
+        editIdRef.current = null
+        setOpenVideo({ video: event.video, isNew: true, note: event.message })
+        setScreen('done')
+        refreshVideos()
+      } else if (event.stage === 'cancelled') {
+        editIdRef.current = null
+      } else {
+        setEditEvent(event)
+      }
+    },
+    [refreshVideos]
+  )
+
+  useEffect(() => {
+    return window.api.onEditEvent((event) => {
+      if (event.jobId === editIdRef.current) applyEditEvent(event)
+      else if (editIdRef.current === null) earlyEdit.current.set(event.jobId, event)
+    })
+  }, [applyEditEvent])
+
+  // "Make my video" on the edit path. Runs from the click, so it can't start twice.
+  async function startEditJob() {
+    setEditError('')
+    setEditStarting(true)
+    earlyEdit.current.clear()
+    try {
+      const { jobId } = await window.api.startEdit(editRequest(editDraft))
+      editIdRef.current = jobId
+      setEditSteps([
+        'reading',
+        ...(editDraft.cutPauses && editDraft.probe?.hasAudio !== false ? (['cutting'] as const) : []),
+        ...(editDraft.music !== 'none' ? (['music'] as const) : []),
+        'saving'
+      ])
+      setEditEvent({ jobId, stage: 'working', step: 'reading', progress: 0 })
+      setScreen('edit-generating')
+      const early = earlyEdit.current.get(jobId)
+      if (early) applyEditEvent(early)
+    } catch (error) {
+      setEditError(cleanError(error))
+    } finally {
+      setEditStarting(false)
+      earlyEdit.current.clear()
+    }
+  }
+
+  function cancelEditJob() {
+    const id = editIdRef.current
+    if (id) window.api.cancelEdit(id).catch(() => {})
+    editIdRef.current = null
+    setStopped(true)
+    setScreen('edit-upload')
+  }
 
   async function saveSettings(changes: Partial<SettingsData>) {
     setSettings(await window.api.saveSettings(changes))
@@ -279,6 +340,7 @@ function App() {
     setTemplateDraft(emptyTemplateDraft)
     setEditDraft(emptyEditDraft)
     setStartError('')
+    setEditError('')
     setScreen('home')
   }
 
@@ -306,7 +368,7 @@ function App() {
       {!busy && <TopBar small={sidebarSmall} onToggle={toggleSidebar} />}
       <div className="flex flex-1">
       {/* Locked for the moment a video is starting, so a click can't race it */}
-      {!busy && <Sidebar active={navFor(screen)} onGo={goTo} disabled={starting} small={sidebarSmall} />}
+      {!busy && <Sidebar active={navFor(screen)} onGo={goTo} disabled={starting || editStarting} small={sidebarSmall} />}
       <div className="flex min-w-0 flex-1 flex-col">
         {busy && <Header />}
         {/* Hidden while a video is being made, so a restart can't cut a job short.
@@ -426,8 +488,12 @@ function App() {
             <EditUpload
               draft={editDraft}
               onChange={updateEdit}
-              onBack={() => setScreen('home')}
-              onMake={() => setScreen('edit-generating')}
+              onBack={() => {
+                if (!editStarting) setScreen('home')
+              }}
+              onMake={startEditJob}
+              starting={editStarting}
+              error={editError}
               stopped={stopped}
             />
           )}
@@ -440,13 +506,12 @@ function App() {
             />
           )}
   
-          {screen === 'edit-generating' && (
+          {screen === 'edit-generating' && editEvent && (
             <EditGenerating
-              onDone={finishFakeEdit}
-              onCancel={() => {
-                setStopped(true)
-                setScreen('edit-upload')
-              }}
+              event={editEvent}
+              steps={editSteps}
+              onCancel={cancelEditJob}
+              onTryAgain={() => setScreen('edit-upload')}
             />
           )}
   

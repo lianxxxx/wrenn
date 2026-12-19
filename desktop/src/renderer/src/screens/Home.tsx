@@ -38,13 +38,11 @@ export function Home({ videos, onOpenVideo, onTemplate, onEdit, onSeeAllVideos }
     },
     {
       title: 'Edit my video',
-      text: 'Upload a video you filmed. Wrenn adds subtitles, cuts and zooms.',
+      text: 'Upload a video you filmed. Wrenn cuts the pauses, cleans up the sound and adds music.',
       color: 'bg-lemon',
       accent: 'home-edit',
       tilt: 'rotate-1',
-      onClick: onEdit,
-      // The edit screens exist, but the real editing (subtitles, cuts, color) comes later
-      soon: true
+      onClick: onEdit
     }
   ]
 

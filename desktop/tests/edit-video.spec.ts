@@ -185,3 +185,32 @@ test('bad requests get a plain message and make nothing', async () => {
   }
   expect(readdirSync(dirs.output)).toEqual([])
 })
+
+test('the screens: pick a video, see the looks on it, make it, and it opens on Done', async () => {
+  test.slow()
+  const video = makeTalkingVideo(join(dirs.root, 'my clip.mp4'))
+
+  await page.getByRole('button', { name: /Edit my video/ }).click()
+  await expect(page.getByRole('heading', { name: 'Upload your video' })).toBeVisible()
+  const make = page.getByRole('button', { name: 'Make my video' })
+  await expect(make).toBeDisabled()
+
+  await page.locator('input[type="file"][accept=".mp4,.mov,.webm,.m4v"]').setInputFiles(video)
+  // Wrenn read the video: its length and size show under the box
+  await expect(page.getByText('6 s, 640 x 360')).toBeVisible()
+  await expect(make).toBeEnabled()
+
+  // Customize: every look shows on a still from this video, and Square can be picked
+  await page.getByRole('button', { name: /Customize/ }).click()
+  await expect(page.locator('#customize-panel img')).toHaveCount(7)
+  await page.getByRole('radio', { name: /Punchy/ }).check({ force: true })
+  await page.getByRole('radio', { name: /Square/ }).check({ force: true })
+  await page.getByRole('radio', { name: /No music/ }).check({ force: true })
+
+  await make.click()
+  await expect(page.getByRole('heading', { name: 'Your video is ready' })).toBeVisible({ timeout: 60_000 })
+  await expect(page.getByText(/my clip edit .*\.mp4/)).toBeVisible()
+  const files = readdirSync(dirs.output).filter((f) => f.endsWith('.mp4'))
+  expect(files).toHaveLength(1)
+  expect(info(join(dirs.output, files[0]))).toMatch(/1080x1080/)
+})
