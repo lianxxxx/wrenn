@@ -9,6 +9,8 @@ import { outputDir, listVideos } from './library'
 import { registerMediaHandler, registerMediaScheme } from './media'
 import { getSettings, saveSettings } from './settings'
 import { cleanOldGrabs, grabSite } from './siteGrab'
+import { probeWithLooks } from './edit/probe'
+import { cancelEdit, checkFile, startEdit, stopAllEdits, VIDEO_EXTS } from './edit/run'
 import { startUpdateChecks } from './updates'
 
 // Test-only: Playwright tests point settings at a temp folder, so they never touch real settings
@@ -61,6 +63,11 @@ ipcMain.handle('grab-site', (_event, url: unknown) => grabSite(url))
 ipcMain.handle('start-job', (event, request: unknown) => startJob(event.sender, request))
 ipcMain.handle('open-claude-in-job', (_event, jobId: unknown) => openClaudeInJob(jobId))
 ipcMain.handle('cancel-job', (_event, jobId: unknown) => cancelJob(jobId))
+
+// "Edit my video" (see edit/). The video path comes from the page, so edit/run.ts checks it.
+ipcMain.handle('edit-probe', async (_event, video: unknown) => probeWithLooks(checkFile(video, VIDEO_EXTS, 'video')))
+ipcMain.handle('start-edit', (event, request: unknown) => startEdit(event.sender, request))
+ipcMain.handle('cancel-edit', (_event, jobId: unknown) => cancelEdit(jobId))
 
 function createWindow(): void {
   const mainWindow = new BrowserWindow({
@@ -139,7 +146,10 @@ app.whenReady().then(() => {
 })
 
 // Stop any waiting or rendering jobs. Their folders stay on disk.
-app.on('before-quit', () => stopAllJobs())
+app.on('before-quit', () => {
+  stopAllJobs()
+  stopAllEdits()
+})
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') {

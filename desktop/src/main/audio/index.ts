@@ -31,7 +31,7 @@ export type AddSoundOptions = {
 // One of Wrenn's own songs for this vibe. The job id picks which, so the same job
 // always gets the same song. Songs that fit the 120 BPM grid come first (beats.ts), so the
 // cuts land on the music; a vibe with none that fit still gets a song.
-async function wrennSong(vibe: string, jobId: string, signal?: AbortSignal): Promise<string | undefined> {
+export async function wrennSong(vibe: string, jobId: string, signal?: AbortSignal): Promise<string | undefined> {
   const songs = await listSongs(vibe)
   if (songs.length === 0) {
     console.warn(`No Wrenn songs found for the "${vibe}" vibe, using sound effects only.`)
@@ -79,7 +79,7 @@ async function pickMusic(o: AddSoundOptions, duration: number): Promise<Picked> 
 }
 
 // A file with almost no sound (or none) could make the looping mix run for minutes, so skip it
-async function isUsableSong(file: string): Promise<boolean> {
+export async function isUsableSong(file: string): Promise<boolean> {
   if (!existsSync(file)) return false
   const length = await videoDuration(file)
   return length !== undefined && length >= 0.5
