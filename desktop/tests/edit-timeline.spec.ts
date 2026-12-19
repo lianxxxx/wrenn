@@ -262,7 +262,7 @@ test('the editor: split at the playhead, delete a piece, save, and it opens on D
 
   await expect(page.getByRole('heading', { name: 'Edit your video' })).toBeVisible()
   await expect(page.getByRole('button', { name: /Video piece 1 of 1/ })).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Subtitles' })).toBeVisible()
+  await expect(page.getByRole('tab', { name: 'Subtitles' })).toBeVisible()
 
   // Space plays and pauses
   await page.keyboard.press('Space')
@@ -285,6 +285,7 @@ test('the editor: split at the playhead, delete a piece, save, and it opens on D
   await expect(page.getByText('Your video: 0:03.0')).toBeVisible()
 
   // Subtitles: off to start with, the choices show once they're on
+  await page.getByRole('tab', { name: 'Subtitles' }).click()
   const subtitles = page.getByRole('switch', { name: 'Add subtitles' })
   await expect(subtitles).toHaveAttribute('aria-checked', 'false')
   await expect(page.getByRole('radio', { name: /Box/ })).toHaveCount(0)
@@ -299,8 +300,8 @@ test('the editor: split at the playhead, delete a piece, save, and it opens on D
   await subtitles.click()
   await expect(subtitles).toHaveAttribute('aria-checked', 'false')
 
-  // Square (under More), then save (click its card: the side panel scrolled while the subtitles were open)
-  await page.getByText('More', { exact: true }).click()
+  // Square (in the More tab), then save
+  await page.getByRole('tab', { name: 'More' }).click()
   await page.locator('label').filter({ hasText: 'Square' }).click()
   await expect(page.getByRole('radio', { name: /Square/ })).toBeChecked()
   await page.getByRole('button', { name: 'Save my video' }).click()
@@ -333,11 +334,11 @@ test('the editor fits a 1280x720 window, zooms in, and keeps S and Delete out of
     expect(box.y + box.height).toBeLessThanOrEqual(height)
   }
   expect((await page.getByLabel('Preview of your video').boundingBox())!.height).toBeGreaterThan(140)
-  // Voice, Music and Subtitles show, the rest waits under More
-  await expect(page.getByRole('heading', { name: 'Voice' })).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Subtitles' })).toBeVisible()
+  // The Voice tab is open, the rest waits in its own tab
+  await expect(page.getByRole('tab', { name: 'Voice' })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('button', { name: 'Upload a voiceover' })).toBeVisible()
   await expect(page.getByRole('slider', { name: 'Video sound' })).toBeHidden()
-  await page.getByText('More', { exact: true }).click()
+  await page.getByRole('tab', { name: 'More' }).click()
   await expect(page.getByRole('slider', { name: 'Video sound' })).toBeVisible()
 
   // Split in the middle from the page, then pick the second piece
@@ -349,6 +350,7 @@ test('the editor fits a 1280x720 window, zooms in, and keeps S and Delete out of
   await page.getByRole('button', { name: /Video piece 2 of 2/ }).click()
 
   // In the side panel, S and Delete do nothing to the video
+  await page.getByRole('tab', { name: 'Voice' }).click()
   await page.getByRole('button', { name: 'Upload a voiceover' }).focus()
   await page.keyboard.press('Delete')
   await page.keyboard.press('s')

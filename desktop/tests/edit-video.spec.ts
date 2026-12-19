@@ -205,8 +205,8 @@ test('the screens: pick a video, see the looks on it in the editor, save it, and
 
   // Every look shows on a still from this video
   const panel = page.getByRole('complementary', { name: 'Editor options' })
-  // Color sits under More, folded away until it's opened
-  await panel.getByText('More', { exact: true }).click()
+  // Color sits in the More tab
+  await panel.getByRole('tab', { name: 'More' }).click()
   await expect(panel.locator('fieldset img')).toHaveCount(7)
   await page.getByRole('radio', { name: /Punchy/ }).check({ force: true })
 

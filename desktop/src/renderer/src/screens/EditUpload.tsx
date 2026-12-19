@@ -84,8 +84,18 @@ export function EditUpload({ draft, onChange, onBack, onNext, stopped = false }:
           {readError}
         </p>
       ) : (
-        <p aria-live="polite" className="mt-sm min-h-6 text-[0.9375rem] text-navy-body">
-          {reading ? 'Reading your video...' : draft.probe ? describe(draft.probe) : ''}
+        <p aria-live="polite" className="mt-sm min-h-9">
+          {reading ? (
+            <span className="text-[0.9375rem] text-navy-body">Reading your video...</span>
+          ) : draft.probe ? (
+            <span className="inline-flex items-center gap-xs rounded-pill border-2 border-navy/20 bg-sky-soft px-md py-xs text-base font-semibold text-navy tabular-nums dark:bg-teal/25">
+              <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <rect x="3" y="5" width="13" height="14" rx="2" />
+                <path d="M16 10l5-3v10l-5-3" />
+              </svg>
+              {describe(draft.probe)}
+            </span>
+          ) : null}
         </p>
       )}
 

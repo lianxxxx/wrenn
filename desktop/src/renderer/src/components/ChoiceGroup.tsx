@@ -36,7 +36,7 @@ export function ChoiceGroup<T extends string>({
       <legend className="mb-sm text-[0.9375rem] font-semibold text-navy">{legend}</legend>
       <div className={`grid gap-md ${columns}`}>
         {options.map((option) => (
-          <label key={option.id} className={option.disabled ? 'cursor-not-allowed' : 'cursor-pointer'}>
+          <label key={option.id} className={`relative ${option.disabled ? 'cursor-not-allowed' : 'cursor-pointer'}`}>
             <input
               type="radio"
               name={name}

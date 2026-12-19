@@ -56,41 +56,63 @@ const TOOL_FILLED = `${TOOL_SHAPE} border-navy bg-navy text-cream`
 // Red: Stop while recording
 const TOOL_RECORDING = `${TOOL_SHAPE} border-red bg-red text-white`
 
-// A heading and its controls in the side panel
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="flex flex-col gap-sm border-t-2 border-line pt-md first:border-t-0 first:pt-0">
-      <h2 className="font-display text-xl leading-tight text-navy">{title}</h2>
-      {children}
-    </section>
-  )
-}
-
-// A smaller heading inside "More"
+// A heading and its controls inside a side panel tab
 function SubSection({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="flex flex-col gap-sm">
+    <section className="flex flex-col gap-sm border-t-2 border-line pt-md first:border-t-0 first:pt-0">
       <h3 className="text-[0.9375rem] font-semibold text-navy">{title}</h3>
       {children}
     </section>
   )
 }
 
-// The tools you need less often, folded away until you open them
-function More({ children }: { children: ReactNode }) {
-  return (
-    <details className="group border-t-2 border-line pt-md">
-      <summary className="flex cursor-pointer list-none items-center justify-between rounded-sm font-display text-xl leading-tight text-navy [&::-webkit-details-marker]:hidden">
-        More
-        <svg viewBox="0 0 24 24" className="size-5 transition-transform duration-150 group-open:rotate-180" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-          <path d="M6 9l6 6 6-6" />
-        </svg>
-      </summary>
-      <p className="mt-xs text-[0.8125rem] font-medium text-navy-body">Volume, clean sound, color and size.</p>
-      <div className="mt-md flex flex-col gap-lg">{children}</div>
-    </details>
-  )
-}
+// The side panel's tabs, like a video app's tool tabs: one thing at a time
+type PanelTab = 'voice' | 'music' | 'subtitles' | 'more'
+const ICON = 'size-6'
+const PANEL_TABS: { id: PanelTab; name: string; icon: ReactNode }[] = [
+  {
+    id: 'voice',
+    name: 'Voice',
+    icon: (
+      <svg viewBox="0 0 24 24" className={ICON} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        <rect x="9" y="3" width="6" height="11" rx="3" />
+        <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+      </svg>
+    )
+  },
+  {
+    id: 'music',
+    name: 'Music',
+    icon: (
+      <svg viewBox="0 0 24 24" className={ICON} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        <path d="M9 18V5l11-2v13" />
+        <circle cx="6" cy="18" r="3" />
+        <circle cx="17" cy="16" r="3" />
+      </svg>
+    )
+  },
+  {
+    id: 'subtitles',
+    name: 'Subtitles',
+    icon: (
+      <svg viewBox="0 0 24 24" className={ICON} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        <rect x="3" y="5" width="18" height="14" rx="3" />
+        <path d="M7 15h4M14 15h3M7 11h10" />
+      </svg>
+    )
+  },
+  {
+    id: 'more',
+    name: 'More',
+    icon: (
+      <svg viewBox="0 0 24 24" className={ICON} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        <path d="M4 7h10M18 7h2M4 17h4M12 17h8" />
+        <circle cx="16" cy="7" r="2" />
+        <circle cx="10" cy="17" r="2" />
+      </svg>
+    )
+  }
+]
 
 // A volume slider, 0 to 100%
 function Volume({ label, value, onChange }: { label: string; value: number; onChange: (v: number) => void }) {
@@ -152,6 +174,7 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
   const [time, setTime] = useState(0)
   const [playing, setPlaying] = useState(false)
   const [selected, setSelected] = useState<Selection | null>(null)
+  const [tab, setTab] = useState<PanelTab>('voice')
   // What just happened, read out by screen readers too ("Split at 0:03.2")
   const [status, setStatus] = useState('')
   const [problem, setProblem] = useState('')
@@ -602,21 +625,40 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
           )}
         </div>
 
-        {/* Side panel: one column, scrolls on its own next to the preview */}
-        <aside className="relative w-[320px] shrink-0" aria-label="Editor options">
-          <div className="absolute inset-0 flex flex-col gap-lg overflow-y-auto rounded-lg border-2 border-line bg-card p-md">
-            <Section title="Voice">
-              <p className="text-[0.8125rem] font-medium text-navy-body">Starts at the playhead. Drag it on the timeline to move it.</p>
+        {/* Side panel: tabs on top, one column under them, scrolls on its own */}
+        <aside className="flex w-[360px] shrink-0 flex-col overflow-hidden rounded-lg border-2 border-line bg-card" aria-label="Editor options">
+          <div role="tablist" aria-label="Editor tools" className="grid shrink-0 grid-cols-4 gap-xs border-b-2 border-line p-sm">
+            {PANEL_TABS.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                id={`tab-${t.id}`}
+                aria-selected={tab === t.id}
+                aria-controls={`panel-${t.id}`}
+                onClick={() => setTab(t.id)}
+                className={`press flex cursor-pointer flex-col items-center gap-1 rounded-md border-2 px-xs py-sm text-[0.8125rem] font-semibold transition-colors duration-150 ${tab === t.id ? 'border-navy bg-sky-soft text-navy dark:bg-teal/25' : 'border-transparent text-navy-body hover:border-line hover:text-navy'}`}
+              >
+                {t.icon}
+                {t.name}
+              </button>
+            ))}
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto p-md">
+              {tab === 'voice' && (
+                <div role="tabpanel" id="panel-voice" aria-labelledby="tab-voice" className="flex flex-col gap-md">
+                  <p className="text-[0.8125rem] font-medium text-navy-body">Starts at the playhead. Drag it on the timeline to move it.</p>
               <div className="flex flex-wrap gap-sm">
                 <FileButton label="Upload a voiceover" accept={songTypes} onFile={(f) => addOwnFile('voice', f)} disabled={busy} />
                 <button type="button" className={recording ? TOOL_RECORDING : TOOL} onClick={toggleRecording} disabled={starting}>
                   {recording ? `Stop ${clock(recordSeconds)}` : 'Record'}
                 </button>
               </div>
-            </Section>
-
-            <Section title="Music and sound">
-              <label className="flex flex-col gap-xs">
+                </div>
+              )}
+              {tab === 'music' && (
+                <div role="tabpanel" id="panel-music" aria-labelledby="tab-music" className="flex flex-col gap-md">
+                  <label className="flex flex-col gap-xs">
                 <span className="text-[0.9375rem] font-semibold text-navy">Wrenn's music</span>
                 <select className={selectClass} value={song} onChange={(e) => setSong(e.target.value)} disabled={!sounds?.songs.length}>
                   {vibes.map((v) => (
@@ -653,17 +695,17 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
                   Add at playhead
                 </button>
               </div>
-            </Section>
-
-            {/* Subtitles: written down and burned in when the video is saved (main/subtitles/) */}
-            <Section title="Subtitles">
-              <div data-slot="subtitles">
-                <SubtitleOptions value={draft.subtitles} onChange={(subtitles) => onChange({ subtitles })} />
-              </div>
-            </Section>
-
-            <More>
-              <SubSection title="Volume">
+                </div>
+              )}
+              {/* Subtitles: written down and burned in when the video is saved (main/subtitles/) */}
+              {tab === 'subtitles' && (
+                <div role="tabpanel" id="panel-subtitles" aria-labelledby="tab-subtitles" data-slot="subtitles">
+                  <SubtitleOptions value={draft.subtitles} onChange={(subtitles) => onChange({ subtitles })} still={stills.get('none')} />
+                </div>
+              )}
+              {tab === 'more' && (
+                <div role="tabpanel" id="panel-more" aria-labelledby="tab-more" className="flex flex-col gap-lg">
+                  <SubSection title="Volume">
                 <Volume label="Video sound" value={timeline.volume.video} onChange={(video) => vol({ video })} />
                 <Volume label="Voice" value={timeline.volume.voice} onChange={(voice) => vol({ voice })} />
                 <Volume label="Music and sound" value={timeline.volume.sound} onChange={(sound) => vol({ sound })} />
@@ -696,9 +738,9 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
                     return {
                       ...look,
                       visual: still ? (
-                        <img src={still} alt="" className="h-12 w-auto max-w-full rounded-sm border-2 border-line object-contain" />
+                        <img src={still} alt="" className="aspect-video w-full rounded-sm object-cover" />
                       ) : (
-                        <span aria-hidden className="block h-12 w-full rounded-sm border-2 border-line" />
+                        <span aria-hidden className="block aspect-video w-full rounded-sm bg-line" />
                       )
                     }
                   })}
@@ -708,7 +750,8 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
               <SubSection title="Size">
                 <ChoiceGroup legend="Video size" name="edit-size" columns="grid-cols-1" value={draft.size} onChange={(size) => onChange({ size })} options={sizeOptions} />
               </SubSection>
-            </More>
+                </div>
+              )}
           </div>
         </aside>
       </div>

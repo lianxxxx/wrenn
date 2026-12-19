@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import { SUBTITLE_COLORS, type SubtitleSettings } from '../../../shared/subtitles'
-import { ChoiceGroup } from './ChoiceGroup'
 import { Toggle } from './Toggle'
 
 type Props = {
@@ -10,25 +9,66 @@ type Props = {
   brandColor?: string
   // Hide the on/off switch (the "Talk + subtitles" template always has subtitles)
   alwaysOn?: boolean
+  // A still from the user's video, behind the preview (a plain dark frame without it)
+  still?: string
 }
 
-// A small sample of the look: the words on a dark strip, plain or on a box
-function Sample({ style, color }: { style: SubtitleSettings['style']; color: string }) {
-  const light = isLight(color)
-  const edge = light ? '#000000' : '#ffffff'
+// The look, live: the words on a frame of the video, placed where they'll sit
+function Preview({ value, still }: { value: SubtitleSettings; still?: string }) {
+  const light = isLight(value.color)
+  const words =
+    value.style === 'box'
+      ? { color: value.color, background: light ? '#111111' : '#ffffff' }
+      : { color: value.color, WebkitTextStroke: `0.6px ${light ? '#000000' : '#ffffff'}`, paintOrder: 'stroke' }
   return (
-    <span aria-hidden className="flex h-10 w-full items-center justify-center rounded-sm bg-[#5b6b73]">
+    <div aria-hidden className="relative aspect-video w-full overflow-hidden rounded-md border-2 border-line bg-[linear-gradient(160deg,#4a6570,#1c2a31)]">
+      {still && <img src={still} alt="" className="absolute inset-0 size-full object-cover" />}
       <span
-        className="rounded-[3px] px-1.5 text-[0.9375rem] font-bold leading-snug"
-        style={
-          style === 'box'
-            ? { color, background: light ? '#111111' : '#ffffff' }
-            : { color, WebkitTextStroke: `0.6px ${edge}`, paintOrder: 'stroke' }
-        }
+        className={`absolute inset-x-0 flex justify-center px-md ${value.position === 'middle' ? 'top-[56%]' : 'bottom-[12%]'}`}
       >
-        Hi there
+        <span className="rounded-[3px] px-1.5 text-[0.9375rem] font-bold leading-snug" style={words}>
+          Hi there, welcome back
+        </span>
       </span>
-    </span>
+    </div>
+  )
+}
+
+// Two or three options in one pill, like a switch with words. Real radio buttons underneath.
+function Segmented<T extends string>({
+  legend,
+  name,
+  value,
+  options,
+  onChange
+}: {
+  legend: string
+  name: string
+  value: T
+  options: { id: T; name: string }[]
+  onChange: (value: T) => void
+}) {
+  return (
+    <fieldset>
+      <legend className="mb-sm text-[0.9375rem] font-semibold text-navy">{legend}</legend>
+      <div className="grid auto-cols-fr grid-flow-col gap-xs rounded-pill border-2 border-line bg-card p-1">
+        {options.map((o) => (
+          <label key={o.id} className="relative cursor-pointer">
+            <input
+              type="radio"
+              name={name}
+              value={o.id}
+              checked={value === o.id}
+              onChange={() => onChange(o.id)}
+              className="peer sr-only"
+            />
+            <span className="flex items-center justify-center rounded-pill px-md py-xs text-[0.9375rem] font-semibold text-navy-body transition-colors duration-150 peer-checked:bg-navy peer-checked:text-cream peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-teal hover:text-navy peer-checked:hover:text-cream">
+              {o.name}
+            </span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
   )
 }
 
@@ -39,7 +79,7 @@ function isLight(hex: string): boolean {
 
 // Subtitles: on or off, Plain or Box, the color (brand color first) and where they sit.
 // One small piece, so it fits the editor's side panel and the template form alike.
-export function SubtitleOptions({ value, onChange, brandColor, alwaysOn = false }: Props) {
+export function SubtitleOptions({ value, onChange, brandColor, alwaysOn = false, still }: Props) {
   const [model, setModel] = useState<{ ready: boolean; mb: number } | null>(null)
   useEffect(() => {
     let live = true
@@ -75,23 +115,24 @@ export function SubtitleOptions({ value, onChange, brandColor, alwaysOn = false 
 
       {(alwaysOn || value.on) && (
         <>
-          <ChoiceGroup
+          <Preview value={value} still={still} />
+
+          <Segmented
             legend="Style"
             name="subtitle-style"
-            columns="grid-cols-2"
             value={value.style}
             onChange={(style) => set({ style })}
             options={[
-              { id: 'plain', name: 'Plain', visual: <Sample style="plain" color={value.color} /> },
-              { id: 'box', name: 'Box', visual: <Sample style="box" color={value.color} /> }
+              { id: 'plain', name: 'Plain' },
+              { id: 'box', name: 'Box' }
             ]}
           />
 
           <fieldset>
             <legend className="mb-sm text-[0.9375rem] font-semibold text-navy">Color</legend>
-            <div className="flex flex-wrap items-center gap-sm">
+            <div className="flex flex-wrap items-start gap-md">
               {colors.map((c) => (
-                <label key={c.color} className="cursor-pointer" title={c.name}>
+                <label key={c.color} className="relative flex cursor-pointer flex-col items-center gap-1" title={c.name}>
                   <input
                     type="radio"
                     name="subtitle-color"
@@ -106,9 +147,12 @@ export function SubtitleOptions({ value, onChange, brandColor, alwaysOn = false 
                     className="block size-9 rounded-full border-2 border-line outline-offset-2 peer-checked:border-navy peer-checked:outline-2 peer-checked:outline-navy peer-focus-visible:outline-3 peer-focus-visible:outline-teal"
                     style={{ background: c.color }}
                   />
+                  <span aria-hidden className="text-[0.8125rem] font-medium text-navy-body">
+                    {c.name}
+                  </span>
                 </label>
               ))}
-              <label className="flex cursor-pointer items-center gap-xs text-[0.9375rem] font-semibold text-navy">
+              <label className="flex cursor-pointer flex-col items-center gap-1 text-[0.8125rem] font-medium text-navy-body">
                 <input
                   type="color"
                   value={value.color}
@@ -120,15 +164,14 @@ export function SubtitleOptions({ value, onChange, brandColor, alwaysOn = false 
             </div>
           </fieldset>
 
-          <ChoiceGroup
+          <Segmented
             legend="Where"
             name="subtitle-position"
-            columns="grid-cols-2"
             value={value.position}
             onChange={(position) => set({ position })}
             options={[
-              { id: 'low', name: 'Low', hint: 'Near the bottom' },
-              { id: 'middle', name: 'Middle', hint: 'Just under the middle' }
+              { id: 'low', name: 'Low' },
+              { id: 'middle', name: 'Middle' }
             ]}
           />
         </>
