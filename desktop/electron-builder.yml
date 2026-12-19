@@ -52,7 +52,7 @@ electronLanguages:
 
 win:
   target: nsis
-  # Placeholder icon from Lian (1024 px PNG, electron-builder turns it into an .ico)
+  # App icon: 1024 px PNG from brand/mascot/app-icon.svg (electron-builder turns it into an .ico)
   icon: resources/icon.png
   # Not code signed yet, so Windows SmartScreen will warn
   # ("Windows protected your PC") until the app is signed.

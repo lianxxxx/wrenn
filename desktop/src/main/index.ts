@@ -73,7 +73,7 @@ function createWindow(): void {
     // Cream, so there's no white flash before the page loads
     backgroundColor: '#fcfcfa',
     autoHideMenuBar: true,
-    // Placeholder: Lian's draft app icon. Swap for the traced SVG export (.ico) later.
+    // App icon, exported from brand/mascot/app-icon.svg
     icon: join(__dirname, '../../resources/icon.png'),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
