@@ -35,18 +35,43 @@ There is no voiceover. **The captions tell the story**, so they matter as much a
 
 ## Step 2: Decide the look
 
-- **Colors:** pick 2 or 3 colors from the logo: one main brand color, one accent, plus a background (a very dark or very light tone of the brand color often works best). Write them as CSS variables at the top of `scene/index.html`. If there is no logo, pick colors from the screenshots, or a tasteful palette that fits the vibe: playful (warm, saturated, 2 bright colors on a deep background), clean (one strong color on near-white), bold (high contrast, one loud color on near-black), calm (soft muted tones, low contrast background, one gentle accent). Check text contrast with `Wrenn.contrast(a, b)` (aim for 4.5 or more) or pick text color with `Wrenn.readableOn(bg)`.
-- **Fonts:** if `assets/` has brand fonts, add them with `@font-face` (path `../assets/<file>`) and use them. Otherwise use Figtree, already in `scene/fonts/`: weight 800 to 900 for captions and big lines, 600 to 700 for small labels.
-- **Shapes: copy the brand's own shape language from the screenshots, never default to perfect pills.** Before you draw any caption box, step marker, chip, label, highlight or badge, look at how the brand draws them: highlighted words, tags, cards, buttons and icons' backgrounds. Write down in a comment what you see (for example "hand-painted blobs with rough edges behind words, pill only for the main button", or "sharp 4px corners, thin outlines", or "soft fully round pills").
-  - Use that same shape for every caption box, step marker, chip, label and highlight you add. Use the brand's button shape only for buttons (like the ending button).
-  - Hand-drawn or organic shapes (rough blobs, brush or marker marks): build them so they still look hand-made, for example an uneven `border-radius` (like `45% 38% 42% 40% / 50% 46% 54% 50%`) plus a small tilt, and roughen the edge with an SVG filter (`feTurbulence` + `feDisplacementMap`, fixed `seed` so every frame is the same). Give neighbouring shapes different radii and tilts so they don't look stamped out.
-  - If the brand has no clear shape style, pick one that fits the vibe and keep it the same everywhere in the video.
-- **Vibe** changes the motion. Use `const v = Wrenn.vibe(brief.vibe)`, which gives eases (`v.enter`, `v.exit`, `v.move`, `v.pop`), a stagger (`v.stagger`) and `v.d(seconds)` to scale durations by speed.
-  - playful: bouncy overshoot, faster, little rotations, things pop and squash.
-  - clean: smooth expo eases, precise, minimal rotation, generous space.
-  - bold: fast and punchy, big type, hard cuts on the beat, strong scale hits.
-  - calm: slower, soft eases, gentle drift, small overshoot only.
-- **Film grain (optional):** a very light grain can make flat colors feel printed. If you add it, use an SVG `feTurbulence` layer at 3 to 6% opacity over the whole frame. To make it shimmer, change its `seed` from the timeline (for example in an `onUpdate` on `tl`, set the seed to `Math.floor(time * 12)`), never from a clock or `Math.random()`. Skip it for `clean`.
+The look to aim for: a calm, clear explainer, like a well-designed help page that moves. Lots of space, one idea per moment, quiet type, one brand color used to point at what matters.
+
+### Color: a neutral base and one brand accent
+
+- **Base:** the video sits on one neutral background: an off-white (around `#F6F5F2`) or a near-black (around `#111213`), tinted very slightly toward the brand with `Wrenn.mix(base, brand, 0.04)`. Light base for `clean`, `calm` and `playful`, near-black for `bold` (or when the brand itself is clearly dark). If the logo is dark and would disappear on a near-black base, use the light base (even for `bold`).
+- **Ink:** text is near-black on a light base, off-white on a dark base. Quieter text is the ink mixed about 40% toward the background (`Wrenn.mix`), not transparent.
+- **Accent:** ONE color, the brand's main color, taken from the logo or the buttons in the screenshots (or from `site.colors` if `brief.json` has them). It's the only strong color in the video. Use it small and on purpose: one word, the ending button, a thin rule or ring. As a guide, the accent covers less than 15% of any frame, except for a few deliberate moments where it fills the frame.
+- **A second brand color is optional,** only if the brand clearly uses two. Use it even less than the accent.
+- **Multicolor logos** (a rainbow, a gradient, many colored parts): pick ONE of its colors as the accent. The logo itself is the only place all its colors appear.
+- Never add a color that isn't in the user's logo, screenshots or `site.colors`. No rainbow, no gradients.
+- Write the colors as CSS variables at the top of `scene/index.html` (`--bg`, `--ink`, `--muted`, `--accent`, plus `--accent-2` only if you use it), each with a short comment saying where it came from. Check text contrast with `Wrenn.contrast(a, b)` (4.5 or more).
+- No logo and no colors to read? Use the neutral base and ink with one calm, grown-up accent (a deep blue, a green, a warm red), never a set of bright colors.
+
+### Type: one family, a strict scale
+
+- **Font:** the brand's font from `assets/` if there is one (add it with `@font-face`, path `../assets/<file>`). Otherwise Figtree, already in `scene/fonts/`.
+- **Few sizes:** pick your display size and your label size from the sizes in Step 4 and keep them for the whole video. Never more than 2 text sizes on screen at once.
+- **Weight comes from the vibe:** calm 500, clean 600, playful 600 to 700, bold 800. Never 900.
+- Letter spacing about `-0.02em`, line height about 1.05. Sentence case, no ALL CAPS lines.
+- **Balanced lines:** give every text block a max width and `text-wrap: balance`, so lines break evenly. Never leave one short word alone on the last line.
+- Choose one alignment for the whole video (left on the safe margin, or centered) and keep it.
+
+### Space and shapes
+
+- **Generous margins:** keep text and pictures well inside `C.safe`, with extra breathing room. Content fills about 60 to 70% of the frame; the rest is calm, empty base color. Empty space is part of the design, not a gap to fill.
+- **One idea at a time:** one main thing on screen, plus at most one small supporting thing.
+- **Shapes:** no decorative blobs, circles, squiggles or color panels. When you need a shape (a crop box, the ending button, a highlight ring), copy the brand's own shape from the screenshots or the logo: its corner radius and border weight. Write what you see in a comment (for example "buttons: 10px radius, solid; cards: 16px radius, hairline border"). A thin 1px border in the ink at about 10% is often all a box needs.
+- **The ending button** looks like a real button, just bigger: its text on one line at about `C.u * 7.5` to `C.u * 8.5` (a label, not a headline), padding about 0.5em by 1.2em, in the brand's button shape. Never a giant banner. If the ending line needs more weight, put the logo or the brand name in display size above it.
+
+### Vibe: pace and weight, never more color
+
+Use `const v = Wrenn.vibe(brief.vibe)`, which gives eases (`v.enter`, `v.exit`, `v.move`, `v.pop`), a stagger (`v.stagger`) and `v.d(seconds)` to scale durations by speed. The vibe changes timing and type weight. It never adds colors.
+
+- **clean:** light base, weight 600, steady pace, smooth expo eases, no rotation, no bounce.
+- **calm:** light base, weight 500, slower, longer holds on each caption, soft eases.
+- **bold:** near-black base, weight 800, quicker steps, hard cuts between parts.
+- **playful:** light base, weight 600 to 700, a small overshoot when step numbers and the logo land, tilts of 3 degrees at most.
 
 ## Step 3: Plan the story
 
@@ -54,29 +79,29 @@ This is the most important step. Before writing any code, write the plan as a co
 
 ### The story, in five parts
 
-1. **The problem.** Open on a small, relatable pain the app fixes, in one or two captions (for example "Too many tabs open" or "Invoices pile up"). Show it with simple shapes and icons you draw yourself in the brand colors: a stack of cards that keeps growing, a clock spinning, a tangle of lines, a sad empty box. Keep it flat and graphic. **No fake UI here**, no invented screens, no clip art, no emoji. The drawing must come from the real problem in `about` (or what the screenshots make obvious), not a generic "stress" picture.
-2. **Meet the product.** The problem shapes get swept away, folded up or turned into the logo. The logo lands with a springy overshoot, the `brandName` rises in beside or under it through a mask. One caption that says what it is in a few words ("Your invoices, sorted"). No logo file? Do the same with the brand name and a brand shape.
+1. **The problem.** Open on a small, relatable pain the app fixes, in one or two captions (for example "Too many tabs open" or "Invoices pile up"). Show it with one simple line drawing in the ink color (thin strokes, drawn on with `stroke-dashoffset`): a stack of cards that keeps growing, a tangle of lines, an empty box. One drawing, lots of space, one accent detail at most. **No fake UI here**, no invented screens, no clip art, no emoji. The drawing must come from the real problem in `about` (or what the screenshots make obvious), not a generic "stress" picture.
+2. **Meet the product.** The problem shapes get swept away, folded up or turned into the logo. The logo lands with the vibe's enter ease, the `brandName` rises in beside or under it through a mask. One caption that says what it is in a few words ("Your invoices, sorted"). No logo file? Do the same with the brand name and a brand shape.
 3. **How it works, in steps.** 3 or 4 numbered steps (see Pace for how many). Each step is one real screen:
-   - A big **step marker** pops in with overshoot: the number ("1", "2", "3") huge, inside the brand's shape. It stays visible for the whole step, next to or above the device, and becomes the next number when the next step starts (it flips, rolls or squashes into the new number, never just swaps).
+   - A **step marker**: the number ("1", "2", "3") in the accent color at caption size, as plain type or inside a thin outline in the brand's corner radius. It stays visible for the whole step, next to or above the device, and rolls to the next number when the next step starts (old number up and out of a mask, new one up and in).
    - The screenshot sits in a **real device mockup** (`Wrenn.mockup`, see "Device frames" below).
    - The **camera moves into the exact part that matters** for that step: the field you type in, the button you press, the result that appears. Use `m.focus(...)` for a zoom on the screen, or move and scale the whole device for phones. Then pull back or slide on to the next detail.
    - The step's caption says what you do, as an action: "Add your logo", "Pick a size", "Hit generate".
-   - Optional: a cursor that clicks the thing the caption names, an accent ring that snaps around it, or a drawn arrow that points at it.
+   - Optional, at most one: a cursor that clicks the thing the caption names, or a thin accent ring that draws around it.
 4. **The result.** The payoff of using the app. Use the screenshot that shows a done state (a finished file, a full dashboard, a success screen), or a real number you can read in the screenshots, counting up in huge type. Caption the benefit, not the feature: "Done in two minutes", "All your money, one place". Only claim what the material shows: no made-up stats.
 5. **Call to action.** Logo plus `endingText` made into a button in the brand's button shape. It pops in, a cursor taps it (the button dips and springs back), a last pulse on the final beat. **Hold the `endingText` fully on screen for at least 1.5 seconds**, still and readable, with only a gentle drift underneath.
 
 ### Diagrams you draw
 
-Simple drawn graphics help explain: an arrow from step 1 to step 2, a connector line that draws itself between two parts of a screen, a small flow of boxes (file goes in, video comes out), a progress line that fills as the steps go by. They are welcome, as long as they only show real information from `about` or the screenshots. Draw them with inline SVG (`stroke-dasharray` / `stroke-dashoffset` animated on `tl` to draw a line) or plain HTML shapes, in the brand colors, with crisp edges.
+Simple drawn graphics help explain: an arrow from step 1 to step 2, a connector line that draws itself between two parts of a screen, a small flow of boxes (file goes in, video comes out), a progress line that fills as the steps go by. They are welcome, as long as they only show real information from `about` or the screenshots. Draw them with inline SVG (`stroke-dasharray` / `stroke-dashoffset` animated on `tl` to draw a line) or plain HTML shapes, in the ink with one accent detail, thin strokes, crisp edges.
 
 ### Captions
 
 Captions carry the story, so treat them like the main character.
 
 - **Short:** 2 to 6 words. One idea each. Never a full sentence from `about`.
-- **Big:** at least `C.u * 7.5` for captions, `C.u * 11` for the problem line, the product line and the ending. High contrast.
-- **In the brand's shape language:** sit each caption on the brand's own shape (a rough marker blob, a sharp tag, an outlined box), or as plain bold type on a clean background if that's the brand's style. Not a default pill unless the brand uses pills.
-- **Rising into place with a mask:** each line sits in a box with `overflow: hidden` and slides up into view (`Wrenn.reveal(tl, el, { by: "lines", at, vibe: v })`). The shape behind it can pop or wipe in a beat earlier. Take it out with `Wrenn.hide(...)` or a quick upward wipe.
+- **Big:** at least `C.u * 7.5` for captions, `C.u * 11` for the problem line and the product line, and at least `C.u * 7.5` for the ending text inside its button. High contrast.
+- **Plain type on the clean base:** captions are ink-colored type on the base color. No boxes, blobs or pills behind them. One word may be in the accent color.
+- **Rising into place with a mask:** each line sits in a box with `overflow: hidden` and slides up into view (`Wrenn.reveal(tl, el, { by: "lines", at, vibe: v })`). Take it out with `Wrenn.hide(...)` or a quick upward wipe.
 - **One caption at a time.** The old one is fully gone before the next one starts rising.
 - **Readable on mute:** each caption stays fully on screen for about 1.5 to 2.5 seconds (longer for more words), counted from when it has finished rising to when it starts leaving.
 - **Placement:** on reels, feed and square, captions go above or below the device, never on top of the screenshot. On `youtube`, put the caption and the step marker beside the device. Keep the same caption position within a step so the eye doesn't hunt.
@@ -86,20 +111,19 @@ Captions carry the story, so treat them like the main character.
 **Every caption line gets a camera move or a transformation underneath it.** While a caption is on screen, something is moving: the camera pushing into the screen, sliding along it from one part to the next, the device tilting slowly, shapes reshaping, a diagram drawing itself, a number counting.
 
 - **Camera moves** use `power2.inOut` or `power3.inOut` (or `v.move` when it's one of those). They start and stop softly, like a real camera.
-- **Pops** (step markers, chips, the logo, the button) use a springy overshoot (`v.pop`, or `back.out(1.7)` to `back.out(2.4)`).
+- **Pops** (the logo, the button) use `v.pop`: a small overshoot, never a big bounce.
 - Once a camera move has landed, keep a slow drift going (a small scale or position change) until the next move. No frozen frames longer than half a second.
 
 ### Transitions between beats
 
-Fast and motivated: 0.3 to 0.5 seconds, sharp eases like `expo.inOut` or `power4.inOut`, landing on a beat. Use at least 3 kinds in a 30 second video. Good ones for an explainer:
+Fast and motivated: 0.3 to 0.5 seconds, sharp eases like `expo.inOut` or `power4.inOut`, landing on a beat. Pick 1 or 2 kinds and use them all through: a consistent move is part of the clarity. Good ones for an explainer:
 
-- **Morph:** a problem shape grows, flattens and becomes the background or the shape behind the logo.
+- **Morph:** the problem drawing's lines collapse into the logo, or redraw into the outline of the first device.
 - **Zoom through:** the camera pushes into part of the screen until a solid color in it fills the frame and becomes the next background.
 - **Step slide:** the device slides out one way while the next one comes in the same direction, the step marker rolling to the next number between them, like turning a page.
-- **Circle or shape wipe:** a brand-color shape grows from the last thing that moved (the click, the step marker) and gives way to the next beat.
-- **Bar wipe:** a thick accent bar sweeps across and leaves the next beat behind it.
+- **Base-color wipe:** a panel of the base color wipes across and reveals the next part.
 
-Change the background between parts (a deep brand tone for the problem, the full brand color for the product reveal, a light tint for the steps, for example). Keep 1 or 2 brand shapes traveling through the whole video so it feels like one piece.
+One base color for the whole video. At most one part may change it (for example the product reveal on the accent color). Continuity comes from the shared grid, the caption position and the step marker, not from shapes traveling around.
 
 ### Pace and timing
 
@@ -117,23 +141,21 @@ Use the screenshots in the order someone would really use the app. You don't hav
 
 **Device frames: use real ones, not drawn boxes.** Whenever a screenshot appears inside a phone, laptop or tablet, use `Wrenn.mockup(img, { model, width })` (realistic frames from Devices.css, already in `scene/vendor/`): `"iphone-14-pro"`, `"iphone-14"`, `"google-pixel-6-pro"` or `"galaxy-s8"` for phones, `"macbook-pro"` or `"macbook-pro-2018"` for laptops, `"ipad-pro"` for a tablet, `"imac"` for a desktop. Phone screenshots go in a phone, wide desktop screenshots in a laptop or iMac. A home-made rounded box with a fake notch looks cheap. `Wrenn.device(...)` is only for a plain browser window. You may still build your own panels, cards, shapes and diagrams in HTML and CSS.
 
-### Energy: make it feel alive
+### Motion language
 
-Test videos felt a bit slow. Keep this pace:
-
-- **Moves are quick:** entrances 0.3 to 0.5 seconds, exits 0.2 to 0.3 seconds, transitions 0.25 to 0.4 seconds. Nothing but a slow camera push takes longer than 0.7 seconds.
-- **Sharp eases:** `expo.out`, `back.out(1.6)`, `power4.inOut`. Never `sine` or a slow `power1`.
-- **Something lands on every beat** (every 0.5 seconds). If a beat has nothing, add a small hit: a shape pops, a word bumps, the camera punches in 3%.
-- **Nothing is ever still:** under every hold, a push-in, drift or bob keeps running. Once something has landed and can be read, move on within 1 second.
+- **Moves are crisp:** entrances 0.4 to 0.7 seconds, exits 0.25 to 0.4 seconds, transitions 0.3 to 0.5 seconds. Only slow camera pushes take longer.
+- **One motion language:** the vibe's eases (`v.enter`, `v.exit`, `v.move`) for everything, the same duration for the same kind of move. Never linear, never a slow floaty fade.
+- **Hits land on the beat,** but not every beat needs one. A clear moment that holds for 2 to 4 beats beats filler.
+- **Never frozen:** under every hold, a slow push or drift of a few percent keeps running. Once something has been read, move on.
 - **Captions are the exception:** each caption still stays up long enough to read (see Captions above), but the camera and the screen under it keep moving the whole time.
 
 ## Step 4: Motion rules (anti-slop)
 
 - **Corners stay empty.** Nothing may sit within 6% of any corner (a box 6% of the width by 6% of the height at each corner). Only the background fill may reach the corners. All text stays inside `C.safe`.
 - **Big, readable on mute.** See the caption sizes above. Short words, high contrast, never more than about 6 words on screen at once (the step number doesn't count).
-- **Easing and overshoot on everything.** No linear motion. Entrances overshoot a little (the vibe eases do this). Exits are quicker than entrances.
-- **Secondary motion.** While something holds, something else moves gently (a slow drift, a soft scale, a shape breathing). No frozen frames longer than half a second.
-- **Continuity between parts.** One or two shapes or colors live through the whole video and move from part to part (a problem shape that becomes the backdrop of the logo, a color that wipes into the next background). The viewer should never see a hard reset.
+- **Real easing, one motion language.** No linear motion. Use the vibe's eases for everything, and the same duration for the same kind of move all through the video. Exits are quicker than entrances. Text never bounces; a small overshoot is only for things landing.
+- **Secondary motion, kept quiet.** While something holds, a slow push or drift keeps going. That's enough: no breathing shapes, no bobbing, no wiggles.
+- **Continuity between parts.** One or two shapes or colors live through the whole video and move from part to part (the step marker, the caption position, the line drawing that turns into the next thing). The viewer should never see a hard reset.
 - **No generic transitions.** No crossfades, no plain slide-in from the side, no spinning cube, no glitch, no zoom blur. Use the transitions from Step 3. Each cut is motivated: something exits and the next thing enters from where the eye already is.
 - **Hidden until its moment.** `tl.fromTo()` shows its start values right away, from the very first frame. So anything that appears later (the logo, captions, step markers, shapes) must start invisible: include `autoAlpha: 0` in the "from" values (or `gsap.set` it hidden and use `tl.to`). Check frame 0: only the start of the problem scene may be visible.
 - **One scene at a time.** Keep each part in its own container and hide it (`visibility: hidden`) once the next one has fully covered it, so old scenes never peek through.
@@ -142,9 +164,17 @@ Test videos felt a bit slow. Keep this pace:
 - **Phone screens show their full width.** A screenshot inside a phone frame always fits the phone's width exactly (no zooming in sideways). To show more, scroll it up and down. For a closer look at a phone screen, zoom the whole phone, not the picture inside it.
 - **Screenshots stay clear.** Shapes, rings, cursors, arrows and highlights may sit on a screenshot, but never cover the key words or numbers. Don't zoom a full screenshot past 2.2 (it gets blurry). Keep the important part inside the frame (no key buttons or words cut off at the edge).
 - **The cursor never covers what it points at:** it stops just below and to the right of the target, and moves away after the click so the label is fully readable.
-- **No AI-slop look.** These make a video look auto-generated, so avoid them: soft blurry glows or radial gradients behind things, everything fading and scaling up from the center the same way, the same ease and the same duration on every move, slow floaty motion, things drifting in at half opacity, gradient text, glassy blurred cards. Instead: solid brand colors, crisp edges, sharp eases, moves with different speeds and directions, and hard, confident cuts.
-- **No stock emoji**, no clip art, no fake UI you invent, no lorem ipsum, no made-up numbers. Only the user's real screenshots, logo, words and colors, plus simple shapes and diagrams you draw from real information.
 - **On the beat:** land hits (pops, clicks, step markers, caption reveals) on the 0.5 second grid, and put part changes on a full bar (2, 4, 6 ...) when you can. Transitions should peak right on the beat.
+
+### Don't (these make a video look auto-generated)
+
+- No decorative blobs, circles, squiggles, sparkles, confetti or color shapes behind things.
+- No extra colors: no rainbow, no new color for every scene, no gradients (linear or radial), no glows, no blur, no glassy boxes, no text shadows, no heavy drop shadows.
+- No spinning, no shaking, no elastic wobble, no squash and stretch on text.
+- Not everything popping or scaling up from the center the same way, and never more than one thing popping in at the same moment.
+- No hype words: "revolutionize", "seamless", "unlock", "supercharge", "effortless", "next level", "game changer", no exclamation marks. Plain words a person would say.
+- No empty frames between scenes: on the frame of a cut, the next scene's main thing is already on screen (mid-move is fine). An empty base-color frame only at the very start, if at all.
+- No stock emoji, no clip art, no fake UI you invent, no lorem ipsum. Only the user's real material.
 
 ## Step 5: Technical contract (must follow exactly)
 
