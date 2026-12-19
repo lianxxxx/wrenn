@@ -1,10 +1,11 @@
 // Shared types and the fixed lists the screens use (sizes, templates, vibes).
 // Types the main process also uses come from the preload (the contract), so both sides agree.
-import type { EditLook, EditProbe, EditRequest, GrabbedFile, JobRequest, MusicChoice, SiteBrand, SiteGrab, SizeId, VideoInfo } from '../../preload'
+import type { EditLook, EditProbe, EditRequest, GrabbedFile, JobRequest, MusicChoice, SiteBrand, SiteGrab, SizeId, VideoInfo, VoiceChoice } from '../../preload'
 import { AUDIO_EXTS } from '../../shared/limits'
 import { rulesFor } from '../../shared/templates'
+import { AI_VOICES, DEFAULT_AI_VOICE, type AiVoiceId } from '../../shared/voices'
 
-export type { CustomTemplate, EditEvent, EditLook, EditProbe, EditRequest, JobEvent, JobRequest, MusicChoice, NewCustomTemplate, Settings, SiteBrand, SiteGrab, SizeId, VideoInfo } from '../../preload'
+export type { CustomTemplate, EditEvent, EditLook, EditProbe, EditRequest, JobEvent, JobRequest, MusicChoice, NewCustomTemplate, Settings, VoiceChoice, SiteBrand, SiteGrab, SizeId, VideoInfo } from '../../preload'
 
 export type Size = {
   id: SizeId
@@ -112,6 +113,21 @@ export const musicChoices: { id: MusicChoice; name: string; hint: string }[] = [
   { id: 'none', name: 'No music', hint: 'Just sound effects' }
 ]
 
+// The voiceover. No voice is the default.
+export const voiceChoices: { id: VoiceChoice; name: string; hint: string }[] = [
+  { id: 'none', name: 'No voice', hint: 'Music and sound only' },
+  { id: 'own', name: 'Your own voice', hint: 'A recording on your computer' },
+  // Non-techy users may not know ElevenLabs, so the name says what they get
+  { id: 'ai', name: 'AI voice', hint: 'Script and voice made for you' }
+]
+
+// The AI voices to pick from (ids and names live in shared/voices.ts)
+export const aiVoiceChoices: { id: AiVoiceId; name: string; hint: string }[] = AI_VOICES.map(({ id, name, hint }) => ({
+  id,
+  name,
+  hint
+}))
+
 // Song files Wrenn can mix in (used as a file input accept string: ".mp3,.wav,...")
 export const songTypes = AUDIO_EXTS.join(',')
 
@@ -134,6 +150,11 @@ export type TemplateDraft = {
   music: MusicChoice
   // Only used when music is "own": one song file
   musicFile: File[]
+  voice: VoiceChoice
+  // Only used when voice is "own": one recording
+  voiceFile: File[]
+  // Only used when voice is "ai"
+  aiVoice: AiVoiceId
   // The address typed in "Grab from my site", and the colors and fonts it found
   siteUrl: string
   site?: SiteBrand
@@ -154,6 +175,9 @@ export const emptyTemplateDraft: TemplateDraft = {
   extra: '',
   music: 'wrenn',
   musicFile: [],
+  voice: 'none',
+  voiceFile: [],
+  aiVoice: DEFAULT_AI_VOICE,
   siteUrl: ''
 }
 
@@ -283,6 +307,14 @@ export function draftMusic(draft: TemplateDraft): Pick<JobRequest, 'music' | 'mu
   const song = draft.musicFile[0]
   if (draft.music === 'own' && song) return { music: 'own', musicFile: window.api.getPathForFile(song) }
   return { music: draft.music }
+}
+
+// The voice choice for startJob. The recording's real path only goes along with "Your own voice".
+export function draftVoice(draft: TemplateDraft): Pick<JobRequest, 'voice' | 'voiceFile' | 'aiVoice'> {
+  const recording = draft.voiceFile[0]
+  if (draft.voice === 'own' && recording) return { voice: 'own', voiceFile: window.api.getPathForFile(recording) }
+  if (draft.voice === 'ai') return { voice: 'ai', aiVoice: draft.aiVoice }
+  return { voice: 'none' }
 }
 
 // The folder a file sits in (everything before the last slash)
