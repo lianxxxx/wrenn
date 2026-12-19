@@ -106,7 +106,7 @@ export function Settings({
             ]}
           />
           {aiError && (
-            <p role="alert" className="text-[0.8125rem] font-semibold text-navy-body">
+            <p role="alert" className="text-[0.8125rem] font-semibold text-error">
               Couldn't save. Try again.
             </p>
           )}
@@ -130,35 +130,30 @@ export function Settings({
           <ModelPicker ai={ai} model={model} onChange={onChangeModel} />
         )}
 
+        {/* The two switches as one group, like the ones on Edit my video */}
         <div>
-          <Toggle
-            label="Check the look before rendering"
-            hint="The AI looks at a few stills of your video and fixes what looks off. Turn it off for faster videos that use less of your plan."
-            checked={lookCheck}
-            onChange={(next) => {
-              setLookError(false)
-              void onChangeLookCheck(next).catch(() => setLookError(true))
-            }}
-          />
-          {lookError && (
-            <p role="alert" className="text-[0.8125rem] font-semibold text-navy-body">
-              Couldn't save. Try again.
-            </p>
-          )}
-        </div>
-
-        <div>
-          <Toggle
-            label="Show 'Made with Wrenn'"
-            hint="A small label on the last second of your videos. It helps other people find Wrenn. Turn it off anytime."
-            checked={watermark}
-            onChange={(next) => {
-              setMarkError(false)
-              void onChangeWatermark(next).catch(() => setMarkError(true))
-            }}
-          />
-          {markError && (
-            <p role="alert" className="text-[0.8125rem] font-semibold text-navy-body">
+          <div className="divide-y-2 divide-line">
+            <Toggle
+              label="Check the look before rendering"
+              hint="The AI looks at a few stills of your video and fixes what looks off. Turn it off for faster videos and fewer AI calls."
+              checked={lookCheck}
+              onChange={(next) => {
+                setLookError(false)
+                void onChangeLookCheck(next).catch(() => setLookError(true))
+              }}
+            />
+            <Toggle
+              label="Show 'Made with Wrenn'"
+              hint="A small label on the last second of your videos. It helps other people find Wrenn."
+              checked={watermark}
+              onChange={(next) => {
+                setMarkError(false)
+                void onChangeWatermark(next).catch(() => setMarkError(true))
+              }}
+            />
+          </div>
+          {(lookError || markError) && (
+            <p role="alert" className="text-[0.8125rem] font-semibold text-error">
               Couldn't save. Try again.
             </p>
           )}
@@ -259,7 +254,7 @@ function ModelPicker({ ai, model, onChange }: { ai: AiId; model: string; onChang
         Better models make better videos but use up your plan's limit faster.
       </p>
       {error && (
-        <p role="alert" className="mt-xs text-[0.8125rem] font-semibold text-navy-body">
+        <p role="alert" className="mt-xs text-[0.8125rem] font-semibold text-error">
           Couldn't save. Try again.
         </p>
       )}
@@ -269,6 +264,9 @@ function ModelPicker({ ai, model, onChange }: { ai: AiId; model: string; onChang
 
 // The free models. OpenRouter's come from its own list (they change often): "Pick for me" uses
 // the best one it has. Gemini has one: its newest free Flash model, picked by Wrenn.
+// How many free models show before "Show all" (Pick for me counts as one)
+const SHORT_LIST = 6
+
 function FreeModelPicker({
   provider,
   model,
@@ -281,6 +279,7 @@ function FreeModelPicker({
   // null while loading
   const [models, setModels] = useState<FreeModel[] | null>(null)
   const [error, setError] = useState(false)
+  const [showAll, setShowAll] = useState(false)
 
   useEffect(() => {
     let alive = true
@@ -306,10 +305,12 @@ function FreeModelPicker({
     )
   }
 
-  const options: { id: string; label: string; best?: boolean }[] = [
+  const all: { id: string; label: string; best?: boolean }[] = [
     { id: '', label: 'Pick for me' },
     ...(models ?? [])
   ]
+  // A long list of free models would fill the page: show the first few, plus the picked one
+  const options = showAll ? all : all.filter((option, i) => i < SHORT_LIST || option.id === model)
   return (
     <fieldset aria-describedby="free-model-hint">
       <legend className="mb-sm text-[0.9375rem] font-semibold text-navy">Model</legend>
@@ -341,15 +342,25 @@ function FreeModelPicker({
           </label>
         ))}
       </div>
+      {all.length > SHORT_LIST && (
+        <button
+          type="button"
+          aria-expanded={showAll}
+          onClick={() => setShowAll(!showAll)}
+          className="mt-sm cursor-pointer text-[0.9375rem] font-semibold text-navy underline underline-offset-4 hover:text-teal"
+        >
+          {showAll ? 'Show fewer' : `Show all ${all.length - 1} free models`}
+        </button>
+      )}
       <p id="free-model-hint" className="mt-xs text-[0.8125rem] font-medium text-navy-body" aria-live="polite">
         {models === null
           ? 'Loading the free models...'
           : models.length === 0
             ? "Couldn't load the free models right now. Wrenn picks one for you."
-            : 'Free models make simpler videos than Claude or ChatGPT. The look check only runs with models that can see pictures.'}
+            : 'The look check only runs with models that can see pictures.'}
       </p>
       {error && (
-        <p role="alert" className="mt-xs text-[0.8125rem] font-semibold text-navy-body">
+        <p role="alert" className="mt-xs text-[0.8125rem] font-semibold text-error">
           Couldn't save. Try again.
         </p>
       )}

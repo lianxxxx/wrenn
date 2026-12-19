@@ -13,6 +13,7 @@
 //    at half or double its real speed.
 
 import { spawn } from 'child_process'
+import { statSync } from 'fs'
 
 import { getFfmpegPath } from '../render/render'
 
@@ -142,6 +143,8 @@ export function tempoFor(bpm: number): number | null {
 
 /** Reads the start of a song as mono samples, for findBeat. Empty when ffmpeg can't read it. */
 export function readSamples(file: string, signal?: AbortSignal): Promise<Float32Array> {
+  // Already cancelled: an abort listener added now would never fire, so don't start ffmpeg
+  if (signal?.aborted) return Promise.resolve(new Float32Array(0))
   return new Promise((resolve) => {
     const args = ['-hide_banner', '-t', String(READ_SECONDS), '-i', file, '-ac', '1', '-ar', String(BEAT_RATE), '-f', 'f32le', 'pipe:1']
     const ffmpeg = spawn(getFfmpegPath(), args, { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true })
@@ -178,12 +181,26 @@ export type BeatPlan = {
  * and plays at its own speed. Never throws: sound must never stop a video.
  */
 export async function beatPlan(file: string, signal?: AbortSignal): Promise<BeatPlan> {
+  const fallback: BeatPlan = { start: 0, tempo: 1, onGrid: false }
   try {
-    const beat = findBeat(await readSamples(file, signal), BEAT_RATE)
-    if (!beat) return { start: 0, tempo: 1, onGrid: false }
-    const tempo = tempoFor(beat.bpm)
-    return { start: beat.offset, tempo: tempo ?? 1, onGrid: tempo !== null }
+    // Same file, same beat: Wrenn's songs are measured once per app run, not on every video
+    const info = statSync(file)
+    const key = `${file}|${info.size}|${info.mtimeMs}`
+    const known = plans.get(key)
+    if (known) return known
+
+    const samples = await readSamples(file, signal)
+    // A cancel cuts the read short: don't remember a beat from half a song
+    if (signal?.aborted) return fallback
+    const beat = findBeat(samples, BEAT_RATE)
+    const tempo = beat ? tempoFor(beat.bpm) : null
+    const plan: BeatPlan = beat ? { start: beat.offset, tempo: tempo ?? 1, onGrid: tempo !== null } : fallback
+    plans.set(key, plan)
+    return plan
   } catch {
-    return { start: 0, tempo: 1, onGrid: false }
+    return fallback
   }
 }
+
+// Beat plans already worked out, by file, size and last change
+const plans = new Map<string, BeatPlan>()

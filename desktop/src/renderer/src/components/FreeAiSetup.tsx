@@ -90,7 +90,7 @@ export function FreeAiSetup({ provider, openrouterKey, geminiKey, onSave }: Prop
     state === 'checking'
       ? 'Checking your key...'
       : state === 'works'
-        ? "Your key works. You're all set."
+        ? 'Your key works.'
         : state === 'error'
           ? message
           : savedKey
@@ -116,6 +116,15 @@ export function FreeAiSetup({ provider, openrouterKey, geminiKey, onSave }: Prop
       />
 
       <div>
+        {/* The link first: people need a key before they can paste one */}
+        <a
+          href={copy.keyPage}
+          target="_blank"
+          rel="noreferrer"
+          className="mb-sm inline-block text-[0.9375rem] font-semibold text-navy underline"
+        >
+          {copy.keyLink}
+        </a>
         <TextField
           label={`Your ${copy.name} key`}
           hint="It stays on this computer and only goes to this service."
@@ -129,14 +138,6 @@ export function FreeAiSetup({ provider, openrouterKey, geminiKey, onSave }: Prop
             if (state !== 'checking') setState('idle')
           }}
         />
-        <a
-          href={copy.keyPage}
-          target="_blank"
-          rel="noreferrer"
-          className="mt-xs inline-block text-[0.9375rem] font-semibold text-navy underline"
-        >
-          {copy.keyLink}
-        </a>
       </div>
 
       <div className="flex flex-wrap items-center gap-md">

@@ -334,7 +334,7 @@ test('a link that points out of the job folder is turned down', () => {
 test('writes only go to scene/ and done.json, and never to the parts Wrenn needs', () => {
   const dir = makeJobFolder()
   try {
-    for (const bad of ['brief.json', 'CLAUDE.md', 'assets/shot.png', 'scene/wrenn.js', 'scene/vendor/gsap.min.js', 'scene/fonts/x.woff2', 'other.txt']) {
+    for (const bad of ['brief.json', 'CLAUDE.md', 'assets/shot.png', 'scene/wrenn.js', 'scene/vendor/gsap.min.js', 'scene/fonts/x.woff2', 'other.txt', 'scene/Wrenn.js', 'scene/wrenn.js.', 'scene/VENDOR/gsap.min.js', 'scene/Fonts /x.woff2']) {
       expect(() => writeJobFile(dir, bad, 'x'), bad).toThrow()
     }
     writeJobFile(dir, 'scene/parts/extra.css', 'body {}')

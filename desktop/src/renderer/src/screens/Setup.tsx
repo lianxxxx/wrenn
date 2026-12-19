@@ -222,7 +222,7 @@ export function Setup({
         ) : isFree ? (
           <>
             <div className="mb-lg flex flex-wrap items-center justify-between gap-md">
-              <p className="font-display text-2xl leading-tight text-navy">Use a free AI</p>
+              <h2 className="font-display text-2xl leading-tight text-navy">Use a free AI</h2>
               <ChangeButton onClick={change} />
             </div>
             <FreeAiSetup
