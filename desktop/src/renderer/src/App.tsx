@@ -313,10 +313,17 @@ function App() {
     setEditStarting(true)
     earlyEdit.current.clear()
     try {
+      // Subtitles add their steps: the speech model only the first time
+      const model = editDraft.subtitles.on ? await window.api.speechModel().catch(() => ({ ready: true })) : null
       const { jobId } = await window.api.startEdit(editRequest(editDraft))
       editIdRef.current = jobId
-      // The editor already made the cuts and placed the sounds, so only these two steps
-      setEditSteps(['reading', 'saving'])
+      // The editor already made the cuts and placed the sounds, so only reading and saving
+      setEditSteps([
+        'reading',
+        ...(model && !model.ready ? (['speech-model'] as const) : []),
+        ...(model ? (['subtitles'] as const) : []),
+        'saving'
+      ])
       setEditEvent({ jobId, stage: 'working', step: 'reading', progress: 0 })
       setScreen('edit-generating')
       const early = earlyEdit.current.get(jobId)

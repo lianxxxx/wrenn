@@ -18,6 +18,8 @@ const LABELS: Record<Step, string> = {
   reading: 'Reading your video',
   cutting: 'Cutting the pauses',
   music: 'Getting the music ready',
+  'speech-model': 'Getting the speech model ready, one time only',
+  subtitles: 'Writing the subtitles',
   saving: 'Editing and saving'
 }
 

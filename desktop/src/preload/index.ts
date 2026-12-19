@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 
 import type { AiId, FreeModel, FreeProvider } from '../shared/models'
+import type { SubtitleSettings } from '../shared/subtitles'
 import type { Timeline } from '../shared/timeline'
 import type { AiVoiceId } from '../shared/voices'
 
@@ -202,6 +203,8 @@ export type EditRequest = {
   // The editor's timeline (see shared/timeline.ts). When it's there, Wrenn uses it instead of
   // cutPauses, music and voiceover: the user's own cuts, voice clips and sounds.
   timeline?: Timeline
+  // Subtitles burned into the editor's export (off when missing)
+  subtitles?: SubtitleSettings
 }
 
 // What the editor can add to the Music and sound track. file is the real path, url plays it.
@@ -213,7 +216,8 @@ export type EditSounds = {
 // Sent while a video is being edited. step: where it is (the screen shows these as a list).
 //   reading -> reading the video, music -> getting the song ready, cutting -> finding the pauses,
 //   saving -> the one big ffmpeg run (progress 0 to 1)
-export type EditStep = 'reading' | 'cutting' | 'music' | 'saving'
+//   speech-model -> downloading the speech model (first time only), subtitles -> writing down the talk
+export type EditStep = 'reading' | 'cutting' | 'music' | 'speech-model' | 'subtitles' | 'saving'
 export type EditEvent = {
   jobId: string
   stage: 'working' | 'done' | 'failed' | 'cancelled'
@@ -290,6 +294,8 @@ const api = {
   editSounds: (): Promise<EditSounds> => ipcRenderer.invoke('edit-sounds'),
   saveRecording: (data: Uint8Array): Promise<string> => ipcRenderer.invoke('save-recording', data),
   askMicrophone: (): Promise<boolean> => ipcRenderer.invoke('ask-microphone'),
+  // Subtitles: is the speech model on this computer yet, and how big the one-time download is (MB)
+  speechModel: (): Promise<{ ready: boolean; mb: number }> => ipcRenderer.invoke('speech-model'),
   onEditEvent: (callback: (event: EditEvent) => void): (() => void) => {
     const listener = (_: unknown, event: EditEvent): void => callback(event)
     ipcRenderer.on('edit-event', listener)

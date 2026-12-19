@@ -14,6 +14,7 @@ import { cleanOldGrabs, grabSite } from './siteGrab'
 import { probeWithLooks } from './edit/probe'
 import { cancelEdit, checkFile, cleanPartFiles, pausesFor, startEdit, stopAllEdits, VIDEO_EXTS } from './edit/run'
 import { listEditSounds, saveRecording } from './edit/sounds'
+import { MODEL_MB, modelReady } from './subtitles/model'
 import { startUpdateChecks } from './updates'
 
 // Test-only: Playwright tests point settings at a temp folder, so they never touch real settings
@@ -95,6 +96,7 @@ ipcMain.handle('cancel-edit', (_event, jobId: unknown) => cancelEdit(jobId))
 // The editor (see edit/sounds.ts): "Cut pauses", Wrenn's songs and effects, and voice recordings
 ipcMain.handle('edit-pauses', (_event, video: unknown) => pausesFor(video))
 ipcMain.handle('edit-sounds', () => listEditSounds())
+ipcMain.handle('speech-model', async () => ({ ready: await modelReady(), mb: MODEL_MB }))
 ipcMain.handle('save-recording', (_event, data: unknown) => saveRecording(data))
 // Mac asks the user once before an app can use the microphone. Windows asks in its own settings.
 ipcMain.handle('ask-microphone', async () => {

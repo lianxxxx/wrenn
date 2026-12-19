@@ -2,6 +2,7 @@
 // Types the main process also uses come from the preload (the contract), so both sides agree.
 import type { EditLook, EditProbe, EditRequest, GrabbedFile, JobRequest, MusicChoice, SiteBrand, SiteGrab, SizeId, VideoInfo, VoiceChoice } from '../../preload'
 import { AUDIO_EXTS } from '../../shared/limits'
+import { DEFAULT_SUBTITLES, type SubtitleSettings } from '../../shared/subtitles'
 import type { AudioClip, Timeline } from '../../shared/timeline'
 import { rulesFor } from '../../shared/templates'
 import { AI_VOICES, DEFAULT_AI_VOICE, type AiVoiceId } from '../../shared/voices'
@@ -199,6 +200,8 @@ export type EditDraft = {
   cleanAudio: boolean
   look: EditLook
   size: SizeId | 'keep'
+  // Burned in when the video is saved (off to start with)
+  subtitles: SubtitleSettings
 }
 
 export const emptyEditDraft: EditDraft = {
@@ -206,7 +209,8 @@ export const emptyEditDraft: EditDraft = {
   timeline: null,
   cleanAudio: true,
   look: 'none',
-  size: 'keep'
+  size: 'keep',
+  subtitles: DEFAULT_SUBTITLES
 }
 
 // The volume each track starts at. Music sits under the talking.
@@ -251,7 +255,8 @@ export function editRequest(draft: EditDraft): EditRequest {
     keepOriginalSound: true,
     look: draft.look,
     size: draft.size,
-    timeline: t ? { ...t, voice: t.voice.map(strip), sound: t.sound.map(strip) } : undefined
+    timeline: t ? { ...t, voice: t.voice.map(strip), sound: t.sound.map(strip) } : undefined,
+    subtitles: draft.subtitles
   }
 }
 
