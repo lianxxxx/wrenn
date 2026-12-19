@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { Fragment, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import {
   audioEnd,
   clipLength,
@@ -164,8 +164,38 @@ export function Timeline({ timeline, fileLength, time, selected, onSelect, onSee
     onChange({ ...timeline, [track]: timeline[track].map((o) => (o.id === clip.id ? next : o)) })
   }
 
-  const handleClass = (on: boolean): string =>
-    `absolute top-0 bottom-0 z-10 w-3 cursor-ew-resize touch-none rounded-sm ${on ? 'bg-navy' : 'bg-transparent hover:bg-navy/40'}`
+  // The two trim handles of a clip. Next to the clip (not inside it), so screen readers find
+  // them as sliders. Short clips that aren't picked have none, so they can still be dragged.
+  function handles(o: {
+    left: number
+    width: number
+    on: boolean
+    name: string
+    max: number
+    start: number
+    end: number
+    onDown: (e: PointerEvent<HTMLElement>, edge: 'start' | 'end') => void
+    onKey: (e: KeyboardEvent, edge: 'start' | 'end') => void
+  }) {
+    if (!o.on && o.width < 36) return null
+    return (['start', 'end'] as const).map((edge) => (
+      <span
+        key={edge}
+        role="slider"
+        tabIndex={o.on ? 0 : -1}
+        data-timeline-key
+        aria-label={`${edge === 'start' ? 'Start' : 'End'} of ${o.name}`}
+        aria-valuemin={0}
+        aria-valuemax={Math.round(o.max * 10) / 10}
+        aria-valuenow={Math.round((edge === 'start' ? o.start : o.end) * 10) / 10}
+        aria-valuetext={clock(edge === 'start' ? o.start : o.end)}
+        onPointerDown={(e) => o.onDown(e, edge)}
+        onKeyDown={(e) => o.onKey(e, edge)}
+        className={`absolute top-1 bottom-1 z-10 w-3 cursor-ew-resize touch-none rounded-sm outline-none focus-visible:bg-teal ${o.on ? 'bg-navy' : 'bg-transparent hover:bg-navy/40'}`}
+        style={{ left: edge === 'start' ? o.left : o.left + o.width - 12 }}
+      />
+    ))
+  }
 
   function audioTrack(track: 'voice' | 'sound', empty: string) {
     const clips = timeline[track]
@@ -179,40 +209,36 @@ export function Timeline({ timeline, fileLength, time, selected, onSelect, onSee
         {clips.map((clip) => {
           const on = selected?.track === track && selected.id === clip.id
           const len = clipLength(clip)
+          const left = clip.at * pps
+          const width = Math.max(6, len * pps)
           return (
-            <div
-              key={clip.id}
-              role="button"
-              tabIndex={0}
-              data-timeline-key
-              aria-pressed={on}
-              aria-label={`${clip.name}, starts at ${spoken(clip.at)}, ${spoken(len)} long. Arrow keys move it.`}
-              onPointerDown={(e) => audioDrag(e, track, clip)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') onSelect({ track, id: clip.id })
-                else nudgeAudio(e, track, clip)
-              }}
-              className={`absolute top-1 bottom-1 flex cursor-grab touch-none items-center overflow-hidden rounded-sm border-2 outline-none focus-visible:border-teal ${COLORS[clip.kind]} ${on ? 'border-navy' : 'border-transparent'}`}
-              style={{ left: clip.at * pps, width: Math.max(6, len * pps) }}
-            >
-              {(['start', 'end'] as const).map((edge) => (
-                <span
-                  key={edge}
-                  role="slider"
-                  tabIndex={on ? 0 : -1}
-                  data-timeline-key
-                  aria-label={`${edge === 'start' ? 'Start' : 'End'} of ${clip.name}`}
-                  aria-valuemin={0}
-                  aria-valuemax={Math.round(clip.length * 10) / 10}
-                  aria-valuenow={Math.round((edge === 'start' ? clip.start : clip.end) * 10) / 10}
-                  aria-valuetext={clock(edge === 'start' ? clip.start : clip.end)}
-                  onPointerDown={(e) => audioDrag(e, track, clip, edge)}
-                  onKeyDown={(e) => nudgeAudio(e, track, clip, edge)}
-                  className={`${handleClass(on)} ${edge === 'start' ? 'left-0' : 'right-0'}`}
-                />
-              ))}
-              <span className="pointer-events-none truncate px-md text-[0.8125rem] font-semibold text-ink">{clip.name}</span>
-            </div>
+            <Fragment key={clip.id}>
+              <div
+                role="button"
+                tabIndex={0}
+                data-timeline-key
+                aria-pressed={on}
+                aria-label={`${clip.name}, starts at ${spoken(clip.at)}, ${spoken(len)} long. Arrow keys move it.`}
+                onPointerDown={(e) => audioDrag(e, track, clip)}
+                onFocus={() => onSelect({ track, id: clip.id })}
+                onKeyDown={(e) => nudgeAudio(e, track, clip)}
+                className={`absolute top-1 bottom-1 flex cursor-grab touch-none items-center overflow-hidden rounded-sm border-2 outline-none focus-visible:border-teal ${COLORS[clip.kind]} ${on ? 'border-navy' : 'border-transparent'}`}
+                style={{ left, width }}
+              >
+                <span className="pointer-events-none truncate px-md text-[0.8125rem] font-semibold text-ink">{clip.name}</span>
+              </div>
+              {handles({
+                left,
+                width,
+                on,
+                name: clip.name,
+                max: clip.length,
+                start: clip.start,
+                end: clip.end,
+                onDown: (e, edge) => audioDrag(e, track, clip, edge),
+                onKey: (e, edge) => nudgeAudio(e, track, clip, edge)
+              })}
+            </Fragment>
           )
         })}
       </div>
@@ -249,51 +275,54 @@ export function Timeline({ timeline, fileLength, time, selected, onSelect, onSee
             {timeline.video.map((clip, i) => {
               const on = selected?.track === 'video' && selected.id === clip.id
               const len = clipLength(clip)
+              const left = starts[i] * pps
+              const width = Math.max(6, len * pps)
               return (
-                <div
-                  key={clip.id}
-                  role="button"
-                  tabIndex={0}
-                  data-timeline-key
-                  aria-pressed={on}
-                  aria-label={`Video piece ${i + 1} of ${timeline.video.length}, ${spoken(len)} long`}
-                  onPointerDown={(e) => {
-                    e.stopPropagation()
-                    onSelect({ track: 'video', id: clip.id })
-                    onSeek(timeAt(e.clientX))
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') onSelect({ track: 'video', id: clip.id })
-                  }}
-                  className={`absolute top-1 bottom-1 flex cursor-pointer items-center overflow-hidden rounded-sm border-2 outline-none focus-visible:border-teal ${COLORS.video} ${on ? 'border-navy' : 'border-card'}`}
-                  style={{ left: starts[i] * pps, width: Math.max(6, len * pps) }}
-                >
-                  {(['start', 'end'] as const).map((edge) => (
-                    <span
-                      key={edge}
-                      role="slider"
-                      tabIndex={on ? 0 : -1}
-                      data-timeline-key
-                      aria-label={`${edge === 'start' ? 'Start' : 'End'} of video piece ${i + 1}`}
-                      aria-valuemin={0}
-                      aria-valuemax={Math.round(fileLength * 10) / 10}
-                      aria-valuenow={Math.round((edge === 'start' ? clip.start : clip.end) * 10) / 10}
-                      aria-valuetext={clock(edge === 'start' ? clip.start : clip.end)}
-                      onPointerDown={(e) => trimVideoDrag(e, clip.id, edge)}
-                      onKeyDown={(e) => {
-                        const d = arrowStep(e)
-                        if (!d) return
-                        e.preventDefault()
-                        e.stopPropagation()
-                        onChange({ ...timeline, video: trimVideo(timeline.video, clip.id, edge, d, fileLength) })
-                      }}
-                      className={`${handleClass(on)} ${edge === 'start' ? 'left-0' : 'right-0'}`}
-                    />
-                  ))}
-                  <span className="pointer-events-none truncate px-md text-[0.8125rem] font-semibold text-ink tabular-nums">
-                    {clock(len)}
-                  </span>
-                </div>
+                <Fragment key={clip.id}>
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    data-timeline-key
+                    aria-pressed={on}
+                    aria-label={`Video piece ${i + 1} of ${timeline.video.length}, ${spoken(len)} long. Arrow keys move the playhead.`}
+                    onPointerDown={(e) => {
+                      e.stopPropagation()
+                      onSelect({ track: 'video', id: clip.id })
+                      onSeek(timeAt(e.clientX))
+                    }}
+                    onFocus={() => onSelect({ track: 'video', id: clip.id })}
+                    onKeyDown={(e) => {
+                      // Move the playhead from the keyboard, so S can split at an exact spot
+                      const d = arrowStep(e)
+                      if (!d) return
+                      e.preventDefault()
+                      onSeek(Math.min(total, Math.max(0, time + d)))
+                    }}
+                    className={`absolute top-1 bottom-1 flex cursor-pointer items-center overflow-hidden rounded-sm border-2 outline-none focus-visible:border-teal ${COLORS.video} ${on ? 'border-navy' : 'border-card'}`}
+                    style={{ left, width }}
+                  >
+                    <span className="pointer-events-none truncate px-md text-[0.8125rem] font-semibold text-ink tabular-nums">
+                      {clock(len)}
+                    </span>
+                  </div>
+                  {handles({
+                    left,
+                    width,
+                    on,
+                    name: `video piece ${i + 1}`,
+                    max: fileLength,
+                    start: clip.start,
+                    end: clip.end,
+                    onDown: (e, edge) => trimVideoDrag(e, clip.id, edge),
+                    onKey: (e, edge) => {
+                      const d = arrowStep(e)
+                      if (!d) return
+                      e.preventDefault()
+                      e.stopPropagation()
+                      onChange({ ...timeline, video: trimVideo(timeline.video, clip.id, edge, d, fileLength) })
+                    }
+                  })}
+                </Fragment>
               )
             })}
           </div>

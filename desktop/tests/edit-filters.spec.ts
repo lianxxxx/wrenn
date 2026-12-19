@@ -267,7 +267,7 @@ test.describe('the ffmpeg command from the editor timeline', () => {
     expect(graph).toContain('[1:a]atrim=start=0.250:end=2.250,asetpts=PTS-STARTPTS,')
     expect(graph).toContain('volume=0.800,adelay=1500:all=1[vo0]')
     // Mixed with the video's own sound
-    expect(graph).toContain('[orig][vo0]amix=inputs=2:duration=longest:normalize=0[voice]')
+    expect(graph).toContain('[orig][vo0]amix=inputs=2:duration=longest:normalize=0[all]')
   })
 
   test('music is placed, faded, and dips under the voice when ducking is on', () => {
@@ -279,12 +279,14 @@ test.describe('the ffmpeg command from the editor timeline', () => {
     expect(graph).toContain('[2:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,atrim=start=3.000:end=7.000')
     expect(graph).toContain('afade=t=out')
     expect(graph).toContain('sidechaincompress')
+    // Keyed by the voice clip only, not the video's own sound (same as the preview)
+    expect(graph).toContain('[vo0]asplit=2[vmix][vkey0]')
   })
 
   test('ducking off: music and voice are only mixed', () => {
     const graph = flag(buildTimelineArgs({ ...base, duck: false, voice: [voiceClip], sound: [song] }), '-filter_complex')
     expect(graph).not.toContain('sidechaincompress')
-    expect(graph).toContain('[voice][sx0]amix=inputs=2')
+    expect(graph).toContain('[orig][vo0][sx0]amix=inputs=3')
   })
 
   test('a sound effect gets no long fade', () => {

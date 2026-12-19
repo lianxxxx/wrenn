@@ -41,7 +41,7 @@ export type Timeline = {
 
 /** Pieces shorter than this can't be made (by split or trim) */
 export const MIN_CLIP = 0.1
-export const MAX_VIDEO_CLIPS = 500
+export const MAX_VIDEO_CLIPS = 2000
 export const MAX_AUDIO_CLIPS = 100
 export const MAX_VOLUME = 2
 
@@ -136,7 +136,9 @@ export function playbackStep(video: VideoClip[], index: number, source: number):
   // A frame early, so the cut part doesn't flash
   if (source < c.end - 0.03) return { index }
   const next = video[index + 1]
-  return next ? { index: index + 1, seek: next.start } : { ended: true }
+  if (!next) return { ended: true }
+  // Pieces that touch (right after a split) play on without a jump, so there's no hitch
+  return Math.abs(next.start - source) < 0.05 ? { index: index + 1 } : { index: index + 1, seek: next.start }
 }
 
 /** Where a sound clip ends on the timeline */
@@ -210,6 +212,7 @@ export function parseTimeline(input: unknown, fileLength: number): Timeline {
     const c = v as Record<string, unknown>
     const start = num(c.start, 0, fileLength)
     const end = Math.min(fileLength, num(c.end, start + MIN_CLIP / 2, fileLength + 0.05))
+    if (end - start < MIN_CLIP / 2) throw new Error(OFF)
     return { id: text(c.id, 100), start, end }
   })
   const voice = list(r.voice, MAX_AUDIO_CLIPS).map((v) => audio(v, ['voice']))

@@ -267,12 +267,13 @@ export function buildTimelineArgs(o: TimelineCommand): string[] {
   // all=1: the same wait on both stereo sides
   const delay = (at: number): string => `adelay=${Math.round(at * 1000)}:all=1`
 
-  // 3. Voices: the video's own sound and each voice clip, at its time
-  const voices: string[] = []
+  // 3. The video's own sound, then each voice clip at its time
+  const orig: string[] = []
   if (original) {
     graph.push(`${original}${clean}${FORMAT},volume=${o.volume.video.toFixed(3)}[orig]`)
-    voices.push('[orig]')
+    orig.push('[orig]')
   }
+  const voices: string[] = []
   placed(o.voice).forEach((c, i) => {
     inputs.push('-i', c.file)
     graph.push(
@@ -303,18 +304,14 @@ export function buildTimelineArgs(o: TimelineCommand): string[] {
   })
   const music = mixAll(graph, sounds, 'snd')
 
-  let sound = voice ?? music
-  if (voice && music) {
-    if (o.duck) sound = duckUnder(graph, voice, music)
-    else {
-      graph.push(`${voice}${music}amix=inputs=2:duration=longest:normalize=0[mixed]`)
-      sound = '[mixed]'
-    }
-  }
+  // The music dips only under the Voice track (like the preview), not under the video's own sound
+  const rest: string[] = []
+  if (voice && music && o.duck) rest.push(duckUnder(graph, voice, music))
+  else rest.push(...(voice ? [voice] : []), ...(music ? [music] : []))
+  const sound = mixAll(graph, [...orig, ...rest], 'all')
 
   return outputArgs(inputs, graph, sound, duration, o.output)
 }
-
 
 /** One small still per look, all from the same frame (one decode, one output per look). */
 export function stillArgs(input: string, at: number, outputs: { id: EditLook; file: string }[]): string[] {

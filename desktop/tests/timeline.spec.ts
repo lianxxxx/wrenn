@@ -95,6 +95,9 @@ test.describe('video track', () => {
     // The video played on into the cut part: jump
     expect(playbackStep(two, 0, 5)).toEqual({ index: 1, seek: 6 })
     expect(playbackStep(two, 1, 10)).toEqual({ ended: true })
+    // Pieces that touch (after a split): no jump, so no hitch
+    const touching = [{ id: 'a', start: 0, end: 2 }, { id: 'b', start: 2, end: 4 }]
+    expect(playbackStep(touching, 0, 1.99)).toEqual({ index: 1 })
     // Before the piece starts (it was trimmed): go to its start
     expect(playbackStep(two, 1, 4.5)).toEqual({ index: 1, seek: 6 })
   })
@@ -151,12 +154,14 @@ test.describe('checking a timeline from the screen', () => {
       { ...good, video: [{ id: 'a', start: 2, end: 1 }] },
       { ...good, video: [{ id: 'a', start: 0, end: 99 }] },
       { ...good, video: [{ id: 'a', start: Number.NaN, end: 1 }] },
+      // Clamped to the file's end, nothing is left
+      { ...good, video: [{ id: 'a', start: 10, end: 10.05 }] },
       { ...good, voice: [{ ...voice, at: -1 }] },
       { ...good, voice: [{ ...voice, end: 9 }] },
       { ...good, voice: [{ ...voice, file: 3 }] },
       { ...good, sound: [{ ...voice, kind: 'other' }] },
       { ...good, volume: { video: 5, voice: 1, sound: 1 } },
-      { ...good, video: Array.from({ length: 501 }, () => ({ id: 'x', start: 0, end: 1 })) }
+      { ...good, video: Array.from({ length: 2001 }, () => ({ id: 'x', start: 0, end: 1 })) }
     ]
     for (const b of bad) expect(() => parseTimeline(b, 10), JSON.stringify(b)?.slice(0, 80)).toThrow(/again/)
   })

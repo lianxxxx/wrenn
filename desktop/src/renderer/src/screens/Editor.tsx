@@ -4,6 +4,7 @@ import {
   clipsFromKeep,
   deleteClip,
   locate,
+  MAX_VIDEO_CLIPS,
   playbackStep,
   splitVideo,
   timelineLength,
@@ -203,7 +204,8 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
     const v = videoRef.current
     if (!v) return
     const end = timelineLength(latest.current.timeline.video)
-    if (latest.current.time >= end - 0.05) seek(0)
+    // From the start when at the end. Always seek first, so the preview is in the right piece.
+    seek(latest.current.time >= end - 0.05 ? 0 : latest.current.time)
     v.play().catch(() => {})
     setPlaying(true)
     latest.current.playing = true
@@ -220,7 +222,9 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
       const tl = latest.current.timeline
       if (v) {
         const step = playbackStep(tl.video, pieceRef.current, v.currentTime)
-        if ('ended' in step) {
+        // The file can say it's a bit longer than the picture really is: the player stops first
+        const lastPiece = pieceRef.current >= tl.video.length - 1
+        if ('ended' in step || (lastPiece && (v.ended || v.currentTime >= v.duration - 0.03))) {
           pause()
           setTime(timelineLength(tl.video))
           return
@@ -245,6 +249,15 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
     if (videoRef.current) videoRef.current.volume = Math.min(1, timeline.volume.video)
   }, [timeline.volume.video])
 
+  // The pieces changed (split, trim, delete, Cut pauses): find the playhead's piece again,
+  // so the preview never plays from an old piece
+  useEffect(() => {
+    const at = locate(timeline.video, Math.min(latest.current.time, timelineLength(timeline.video)))
+    if (!at) return
+    pieceRef.current = at.index
+    if (videoRef.current) videoRef.current.currentTime = at.source
+  }, [timeline.video])
+
   // A piece got shorter or was deleted: keep the playhead inside the video
   useEffect(() => {
     if (time > total) seek(total)
@@ -256,6 +269,10 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
   }
 
   function split() {
+    if (timeline.video.length >= MAX_VIDEO_CLIPS) {
+      say('That is as many pieces as Wrenn can save. Delete some first.')
+      return
+    }
     const next = splitVideo(timeline.video, time, newId)
     if (next === timeline.video) {
       say('Move the playhead inside a piece to split it.')
@@ -279,6 +296,9 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
       setTimeline({ ...timeline, video: next })
       say('Piece deleted.')
     } else {
+      const gone = timeline[selected.track].find((c) => c.id === selected.id)
+      // A file from this computer or a recording: free its preview address
+      if (gone?.url.startsWith('blob:')) URL.revokeObjectURL(gone.url)
       setTimeline({ ...timeline, [selected.track]: timeline[selected.track].filter((c) => c.id !== selected.id) })
       say('Sound deleted.')
     }
@@ -286,13 +306,15 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
   }
 
   // Keyboard: Space plays and pauses, S splits, Delete removes the picked piece
-  const keys = useRef({ togglePlay, split, removeSelected })
-  keys.current = { togglePlay, split, removeSelected }
+  const keys = useRef({ togglePlay, split, removeSelected, busy: false })
+  keys.current = { togglePlay, split, removeSelected, busy: starting || !!recording }
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       const el = e.target as HTMLElement
       if (el.closest('input, textarea, select, [contenteditable="true"]')) return
       if (e.ctrlKey || e.metaKey || e.altKey) return
+      // Not while saving starts or while recording
+      if (keys.current.busy) return
       if (e.key === ' ') {
         // A focused button keeps its own Space, unless it's part of the timeline
         if (el.closest('button, a, [role="switch"]') && !el.closest('[data-timeline-key]')) return
@@ -323,9 +345,11 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
         return
       }
       pause()
+      // Back to the start: the effect above moves the preview once the new pieces are in
+      latest.current.time = 0
+      setTime(0)
       setTimeline({ ...latest.current.timeline, video: clipsFromKeep(keep, newId) })
       setSelected(null)
-      seek(0)
       say(`Cut ${cuts} ${cuts === 1 ? 'pause' : 'pauses'}. Fix any cut by hand on the timeline.`)
     } catch (e) {
       setProblem(cleanError(e))
@@ -360,6 +384,7 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
       addClip(track, { kind, file, name, url, at, start: 0, end, length })
       say(`${name} added at ${clock(at)}.`)
     } catch (e) {
+      if (url.startsWith('blob:')) URL.revokeObjectURL(url)
       setProblem(cleanError(e))
       setStatus('')
     }
@@ -403,7 +428,8 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
     }
     try {
       const recorder = await startRecording()
-      setRecording({ recorder, at: time, started: performance.now() })
+      // At the end, play() starts over from 0, so the recording starts there too
+      setRecording({ recorder, at: time >= total - 0.05 ? 0 : time, started: performance.now() })
       setRecordSeconds(0)
       say('Recording. Press Stop when you are done.')
       if (videoRef.current) videoRef.current.muted = true
