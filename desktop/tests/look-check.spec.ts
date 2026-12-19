@@ -163,3 +163,21 @@ test('Cancel during the look check stops the job: no review run, no video', asyn
   expect(fakeClaudeCalls(dirs)).toEqual(['make'])
   expect(videos()).toHaveLength(0)
 })
+
+test('the progress screen shows "Checking how it looks" between building and putting it together', async () => {
+  test.setTimeout(90_000)
+  const page = await start('review-ok', {})
+  const picture = makePicture(join(dirs.root, 'screenshot.png'))
+  await page.getByRole('button', { name: /Make from a template/ }).click()
+  await page.getByRole('button', { name: /Feature walkthrough/ }).click()
+  await page.getByRole('button', { name: 'Next' }).click()
+  await page.getByLabel('Brand name').fill('Look Test')
+  await page.locator('input[type="file"][accept="image/*"]').first().setInputFiles(picture)
+  await page.getByRole('button', { name: 'Make my video' }).click()
+
+  await expect(page.getByRole('progressbar', { name: 'Making your video' })).toBeVisible()
+  // Its own step on the list, and screen readers hear it when it starts
+  await expect(page.getByText('Checking how it looks', { exact: true }).first()).toBeVisible()
+  await expect(page.getByRole('status')).toHaveText('Checking how it looks', { timeout: 30_000 })
+  await expect(page.getByRole('status')).toHaveText('Putting your video together', { timeout: 30_000 })
+})

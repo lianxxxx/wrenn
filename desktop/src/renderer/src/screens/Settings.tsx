@@ -4,6 +4,7 @@ import { ChoiceGroup } from '../components/ChoiceGroup'
 import { ScreenTitle } from '../components/ScreenTitle'
 import { CheckIcon, Spinner } from '../components/Spinner'
 import { TextField } from '../components/TextField'
+import { Toggle } from '../components/Toggle'
 import type { AiId } from '../../../preload'
 import { MODELS } from '../../../shared/models'
 import { AI_COPY, API_KEY_NOTE, FREE_NOTE, NO_SANDBOX_NOTE } from '../aiCopy'
@@ -16,6 +17,9 @@ type Props = {
   model: string
   onChangeAi: (ai: AiId) => Promise<void>
   onChangeModel: (model: string) => Promise<void>
+  // Look check: the AI looks at stills of its video and fixes what looks bad. Saves right away.
+  lookCheck: boolean
+  onChangeLookCheck: (lookCheck: boolean) => Promise<void>
   voiceoverKey: string
   // Saves the key to the settings file. Resolves when it's saved.
   onSaveKey: (key: string) => Promise<void>
@@ -35,7 +39,17 @@ function applyTheme(theme: Theme) {
   }
 }
 
-export function Settings({ ai, model, onChangeAi, onChangeModel, voiceoverKey, onSaveKey, outputFolder }: Props) {
+export function Settings({
+  ai,
+  model,
+  onChangeAi,
+  onChangeModel,
+  lookCheck,
+  onChangeLookCheck,
+  voiceoverKey,
+  onSaveKey,
+  outputFolder
+}: Props) {
   const [theme, setTheme] = useState<Theme>(
     document.documentElement.classList.contains('dark') ? 'dark' : 'light'
   )
@@ -44,6 +58,7 @@ export function Settings({ ai, model, onChangeAi, onChangeModel, voiceoverKey, o
   const [saveState, setSaveState] = useState<'idle' | 'saved' | 'error'>('idle')
   // Saving the AI pick failed: say so instead of snapping back without a word
   const [aiError, setAiError] = useState(false)
+  const [lookError, setLookError] = useState(false)
 
   async function saveKey() {
     if (key === voiceoverKey) return
@@ -86,6 +101,23 @@ export function Settings({ ai, model, onChangeAi, onChangeModel, voiceoverKey, o
         </div>
 
         <ModelPicker ai={ai} model={model} onChange={onChangeModel} />
+
+        <div>
+          <Toggle
+            label="Check the look before rendering"
+            hint="The AI looks at a few stills of your video and fixes what looks off. Turn it off for faster videos that use less of your plan."
+            checked={lookCheck}
+            onChange={(next) => {
+              setLookError(false)
+              void onChangeLookCheck(next).catch(() => setLookError(true))
+            }}
+          />
+          {lookError && (
+            <p role="alert" className="text-[0.8125rem] font-semibold text-navy-body">
+              Couldn't save. Try again.
+            </p>
+          )}
+        </div>
 
         <div>
           <TextField
