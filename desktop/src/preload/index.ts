@@ -36,6 +36,9 @@ export type Settings = {
   ai: AiId
   // The model id for that AI, always one from MODELS[ai] in shared/models.ts
   model: string
+  // Look check: before rendering, the AI looks at stills of its video and fixes what looks bad.
+  // On by default. Off is faster and uses less of the user's plan.
+  lookCheck: boolean
 }
 
 // Where the video's music comes from
@@ -121,6 +124,7 @@ export type JobRequest = {
 
 // Sent by the main process while a video is being made
 //   waiting-for-claude -> the job folder is ready, Claude Code works in the background, waiting for done.json
+//   checking-look      -> look check (Settings): Wrenn takes stills and the AI fixes what looks bad
 //   rendering          -> turning the scene into an MP4 (frame / total)
 //   adding-sound       -> mixing the music and sound effects into the MP4 (message may say e.g. "Making your song")
 //   done               -> finished, video is set
@@ -128,7 +132,7 @@ export type JobRequest = {
 //   cancelled          -> the user pressed Cancel
 export type JobEvent = {
   jobId: string
-  stage: 'waiting-for-claude' | 'rendering' | 'adding-sound' | 'done' | 'failed' | 'cancelled'
+  stage: 'waiting-for-claude' | 'checking-look' | 'rendering' | 'adding-sound' | 'done' | 'failed' | 'cancelled'
   frame?: number
   total?: number
   video?: VideoInfo
@@ -137,6 +141,8 @@ export type JobEvent = {
   // and about how many seconds are left (a guess from past videos, see main/eta.ts)
   progress?: number
   secondsLeft?: number
+  // True when this job has the look check (the screen then shows its step)
+  lookCheck?: boolean
 }
 
 // ---------------------------------------------------------------------------

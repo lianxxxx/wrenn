@@ -3,7 +3,7 @@
 
 import { _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
 import { spawnSync } from 'child_process'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { delimiter, join, resolve } from 'path'
 
@@ -50,9 +50,17 @@ export function seedSettings(dirs: TestDirs, settings: Record<string, unknown>):
 // options.hideCodex: the app can't find Codex (ChatGPT) at all. hideClaude and fakeClaude hide
 // Codex too, so a test can never start the real one either.
 // options.allowLocalSites: "Grab from my site" may open 127.0.0.1, so a test can serve its own page.
+// options.workingClaude: like fakeClaude, but this fake "makes" a video (see WORKING_CLAUDE_SCRIPT).
+// 'review-ok' fixes the scene on the look check run, 'review-fails' breaks it and stops.
 export async function launchApp(
   dirs: TestDirs,
-  options: { hideClaude?: boolean; fakeClaude?: boolean; hideCodex?: boolean; allowLocalSites?: boolean } = {}
+  options: {
+    hideClaude?: boolean
+    fakeClaude?: boolean
+    workingClaude?: 'review-ok' | 'review-fails'
+    hideCodex?: boolean
+    allowLocalSites?: boolean
+  } = {}
 ): Promise<{ app: ElectronApplication; page: Page }> {
   if (!existsSync(APP_ENTRY)) throw new Error(`Built app not found at ${APP_ENTRY}. Run "npm test" (it builds first).`)
 
@@ -66,7 +74,8 @@ export async function launchApp(
   if (options.allowLocalSites) env.WRENN_TEST_ALLOW_LOCAL_SITES = '1'
   else delete env.WRENN_TEST_ALLOW_LOCAL_SITES
 
-  if (options.hideClaude || options.fakeClaude) {
+  const anyFake = options.fakeClaude || options.workingClaude
+  if (options.hideClaude || anyFake) {
     // Drop every PATH folder that has Claude Code in it ("Path" on Windows, "PATH" elsewhere)
     const pathKey = Object.keys(env).find((k) => k.toUpperCase() === 'PATH') ?? 'PATH'
     env[pathKey] = (env[pathKey] ?? '')
@@ -78,7 +87,7 @@ export async function launchApp(
     env.HOME = dirs.root
   }
 
-  if (options.hideClaude || options.fakeClaude || options.hideCodex) {
+  if (options.hideClaude || anyFake || options.hideCodex) {
     // Same for Codex: drop every PATH folder that has it
     const pathKey = Object.keys(env).find((k) => k.toUpperCase() === 'PATH') ?? 'PATH'
     env[pathKey] = (env[pathKey] ?? '')
@@ -89,10 +98,11 @@ export async function launchApp(
     env.LOCALAPPDATA = dirs.root
   }
 
-  if (options.fakeClaude) {
+  if (anyFake) {
     // First on the PATH, so "claude" means the fake
     const pathKey = Object.keys(env).find((k) => k.toUpperCase() === 'PATH') ?? 'PATH'
-    env[pathKey] = [makeFakeClaude(dirs), env[pathKey] ?? ''].join(delimiter)
+    const script = options.workingClaude ? workingClaudeScript(options.workingClaude) : FAKE_CLAUDE_SCRIPT
+    env[pathKey] = [makeFakeClaude(dirs, script), env[pathKey] ?? ''].join(delimiter)
   }
 
   const app = await electron.launch({ args: [APP_ENTRY], cwd: DESKTOP, env })
@@ -122,11 +132,44 @@ const timer = setInterval(() => {
 }, 100)
 `
 
-function makeFakeClaude(dirs: TestDirs): string {
+// A stand-in for Claude Code that "makes" a video, for the look check tests. It runs in the job
+// folder and writes one line per run to calls.txt in its own folder ("make" or "review").
+// - First run: copies the small test scene (src/main/render/test-scene) into scene/ and writes done.json.
+// - Look check run (Wrenn made review/ first): checks the stills are there, then
+//   'review-ok' marks the scene as checked and writes done.json again,
+//   'review-fails' breaks the scene (deletes index.html) and stops without done.json.
+// It never waits, so there is nothing to stop.
+function workingClaudeScript(review: 'review-ok' | 'review-fails'): string {
+  const testScene = join(DESKTOP, 'src', 'main', 'render', 'test-scene')
+  return `const fs = require('fs')
+const path = require('path')
+const reviewing = fs.existsSync('review')
+const stills = reviewing ? fs.readdirSync('review').filter((n) => n.endsWith('.png')).length : 0
+fs.appendFileSync(path.join(__dirname, 'calls.txt'), (reviewing ? 'review ' + stills : 'make') + '\\n')
+if (!reviewing) {
+  fs.cpSync(${JSON.stringify(testScene)}, 'scene', { recursive: true })
+  fs.writeFileSync('done.json', '{ "ok": true }')
+} else if (${JSON.stringify(review)} === 'review-ok') {
+  fs.appendFileSync(path.join('scene', 'index.html'), '\\n<!-- checked -->\\n')
+  fs.writeFileSync('done.json', '{ "ok": true }')
+} else {
+  fs.rmSync(path.join('scene', 'index.html'))
+  process.exit(1)
+}
+`
+}
+
+// What the working fake wrote to calls.txt, one entry per run
+export function fakeClaudeCalls(dirs: TestDirs): string[] {
+  const file = join(fakeClaudeFolder(dirs), 'calls.txt')
+  return existsSync(file) ? readFileSync(file, 'utf8').trim().split('\n') : []
+}
+
+function makeFakeClaude(dirs: TestDirs, scriptText: string): string {
   const folder = fakeClaudeFolder(dirs)
   mkdirSync(folder, { recursive: true })
   const script = join(folder, 'fake-claude.js')
-  writeFileSync(script, FAKE_CLAUDE_SCRIPT, 'utf8')
+  writeFileSync(script, scriptText, 'utf8')
   // The full path to Node, so the fake works whatever the PATH says
   if (process.platform === 'win32') {
     writeFileSync(join(folder, 'claude.cmd'), `@"${process.execPath}" "${script}"\r\n`, 'utf8')

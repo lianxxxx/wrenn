@@ -1,7 +1,17 @@
 // The time-left math for the progress screen. Plain functions, no app window.
 
 import { expect, test } from '@playwright/test'
-import { addRun, averageTimes, DEFAULT_TIMES, estimate, KEEP_RUNS, partLeft, SONG_EXTRA_SECONDS } from '../src/main/eta'
+import {
+  addRun,
+  averageLook,
+  averageTimes,
+  DEFAULT_LOOK_TIMES,
+  DEFAULT_TIMES,
+  estimate,
+  KEEP_RUNS,
+  partLeft,
+  SONG_EXTRA_SECONDS
+} from '../src/main/eta'
 import { steadyProgress, timeLeftText, type ShownProgress } from '../src/renderer/src/timeLeft'
 
 const times = { claude: 300, render: 100, sound: 20 }
@@ -156,4 +166,37 @@ test('over a whole video, the bar never goes back and the time never goes up', (
     if (shown.secondsLeft !== undefined) expect(next.secondsLeft).toBeLessThanOrEqual(shown.secondsLeft)
     shown = next
   }
+})
+
+// With the look check on, there's a 4th part between the AI and rendering
+const withLook = { claude: 300, look: 60, render: 100, sound: 20 }
+
+test('look check: its part sits between the AI and rendering', () => {
+  const start = estimate({ stage: 'claude', times: withLook, elapsed: 0, stageElapsed: 0 })
+  expect(start.secondsLeft).toBeCloseTo(300 + 60 + 100 + 20 + 2)
+
+  const midLook = estimate({ stage: 'look', times: withLook, elapsed: 330, stageElapsed: 30 })
+  expect(midLook.secondsLeft).toBeCloseTo(30 + 100 + 20 + 2)
+  expect(midLook.progress).toBeGreaterThan(start.progress)
+
+  // A look check that runs long doesn't push the bar into the render part
+  const lateLook = estimate({ stage: 'look', times: withLook, elapsed: 3000, stageElapsed: 2700 })
+  expect(lateLook.progress).toBeLessThanOrEqual((300 + 60) / (300 + 60 + 100 + 20 + 2))
+
+  // Look check off (no "look" time): same numbers as before
+  expect(estimate({ stage: 'claude', times, elapsed: 0, stageElapsed: 0 }).secondsLeft).toBeCloseTo(422)
+})
+
+test('look check: timed from past runs of the same AI, or the first-time guess', () => {
+  expect(averageLook(undefined, DEFAULT_LOOK_TIMES['30'])).toBe(DEFAULT_LOOK_TIMES['30'])
+  const runs = [
+    // Older runs (or look check off) have no look time: skipped
+    { claude: 200, render: 80, sound: 10 },
+    { claude: 200, render: 80, sound: 10, look: 50 },
+    { claude: 200, render: 80, sound: 10, look: 70, ai: 'claude' as const },
+    { claude: 900, render: 80, sound: 10, look: 300, ai: 'codex' as const }
+  ]
+  expect(averageLook(runs, DEFAULT_LOOK_TIMES['30'], 'claude')).toBe(60)
+  expect(averageLook(runs, DEFAULT_LOOK_TIMES['30'], 'codex')).toBe(300)
+  expect(averageLook(runs.slice(0, 1), DEFAULT_LOOK_TIMES['30'], 'claude')).toBe(DEFAULT_LOOK_TIMES['30'])
 })

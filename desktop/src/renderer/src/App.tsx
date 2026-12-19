@@ -114,7 +114,7 @@ function App() {
     let alive = true
     window.api
       .getSettings()
-      .catch((): SettingsData => ({ setupDone: false, voiceoverKey: '', ai: 'claude', model: 'sonnet' }))
+      .catch((): SettingsData => ({ setupDone: false, voiceoverKey: '', ai: 'claude', model: 'sonnet', lookCheck: true }))
       .then((loaded) => {
         if (!alive) return
         setSettings(loaded)
