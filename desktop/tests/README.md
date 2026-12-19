@@ -23,22 +23,22 @@ If a test fails, Playwright tries it once more. A test that passes on the second
 ## Your real files are safe
 
 - Each test gets its own fresh temp folder for settings and videos, and deletes it when done. The app is pointed there with two test-only settings, `WRENN_TEST_USER_DATA` and `WRENN_TEST_OUTPUT_DIR` (see `src/main/index.ts` and `src/main/library.ts`).
-- The real Claude Code and Codex (ChatGPT) never run, so no tokens are used. The startJob tests hide Claude Code from the app, just in case. `hideCodex` hides Codex the same way, and `hideClaude` / `fakeClaude` hide Codex too.
+- The real Claude Code and Codex (ChatGPT) never run, so no tokens are used. The free AI never talks to OpenRouter or Google either: every test app points it at a fake server on 127.0.0.1 (`freeBaseUrl` in `helpers.ts`, test-only setting `WRENN_TEST_FREE_BASE_URL`), or at an address that goes nowhere. The startJob tests hide Claude Code from the app, just in case. `hideCodex` hides Codex the same way, and `hideClaude` / `fakeClaude` hide Codex too.
 - `job.spec.ts` does start video jobs, but with a fake Claude Code (`fakeClaude` in `helpers.ts`): a tiny script that only waits and never talks to anyone. The real one is hidden from the app at the same time. Each test cancels its job.
 
 ## What each test covers
 
 `app.spec.ts` (the screens)
 
-- **First launch shows the setup screen.** With no settings yet, the setup screen opens on "Claude or ChatGPT?" and Continue is greyed out. It never clicks Sign in.
-- **Claude or ChatGPT.** Three choices show, and Free is greyed out with "Coming in a future update" (clicking it does nothing). Picking ChatGPT (with Codex hidden) saves it right away and shows "Install Codex" and the chatgpt.com link. "Change" goes back to the choices.
+- **First launch shows the setup screen.** With no settings yet, the setup screen opens on "Claude, ChatGPT or Free?" and Continue is greyed out. It never clicks Sign in.
+- **Claude, ChatGPT or Free.** Three choices show, and all three can be picked. Picking ChatGPT (with Codex hidden) saves it right away and shows "Install Codex" and the chatgpt.com link. "Change" goes back to the choices.
 - **Sidebar.** Moves between Home, Templates, Your videos and Settings, and marks where you are.
 - **Small sidebar.** The button at the bottom makes the sidebar narrower (it says so to screen readers), and it stays small after a reload.
 - **Home.** Both cards show, "Edit my video" can't be clicked and says "Coming soon", and a video placed in the videos folder shows up under "Your videos".
 - **Template path.** Pick a template, then step 2: size, length and vibe can be picked, Wrenn's music is picked to start with. "Your own song" shows the song box and greys out Next until a song is added. "A new song" with no ElevenLabs key asks for the key and greys out Next. "No music" lets you go on. Step 3 shows, and "Make my video" stays greyed out with no files.
 - **My own prompt.** Save a template (name, prompt, credit): its card shows on the Pick screen with "Inspired by ...", it is saved in `custom-templates.json` and still there after reopening the app, picking it goes to the same steps, and Delete asks on the card first ("Keep it" or "Yes, delete"). After a delete, keyboard focus moves to My own prompt instead of the top of the page.
 - **Settings.** Type an ElevenLabs key, click away, close and reopen the app: the key is still there. On disk the key is encrypted, never plain text (when Windows can encrypt).
-- **Settings: switch AI.** With Codex hidden, pick ChatGPT: the status card says it's not installed, offers "Install Codex", ChatGPT's models show, and settings save `codex` with its default model. Back to Claude: Sonnet again. Free can't be picked.
+- **Settings: switch AI.** With Codex hidden, pick ChatGPT: the status card says it's not installed, offers "Install Codex", ChatGPT's models show, and settings save `codex` with its default model. Back to Claude: Sonnet again. Free can be picked.
 - **Settings: models.** Opus says "Best videos", the line about the plan's limit shows, and picking Opus saves it.
 - **Settings: look check.** "Check the look before rendering" is on at first, and turning it off is saved and still off after reopening the app.
 
@@ -97,6 +97,23 @@ If a test fails, Playwright tries it once more. A test that passes on the second
 `sound.spec.ts` (the sound engine, no window)
 
 - **Render CLI adds music.** Renders the small test scene (`src/main/render/test-scene`) to an MP4 with Wrenn's playful music, the same way `npm run render` does. Then checks with ffmpeg: the video has sound, the sound is as long as the picture, and it's still loud a second before the end (so the music doesn't run out early). This one is slow, about 15 to 30 seconds.
+
+`free-ai.spec.ts` (the free AI's agent loop, no window)
+
+- The "provider" is a fake server on 127.0.0.1 that plays a scripted conversation. No real key, nothing sent anywhere.
+- **A whole run.** The model lists files, reads wrenn.js, writes the scene and sound.json, and calls done: the files are written, done.json says ok, every call has the key and the model, the first call has the template rules, the brief and the screenshot as a picture. A model that can't see pictures only gets their names. done with ok false passes the reason on. A reply with no tool calls after the scene is written counts as done. The loop stops after 12 calls. The look check run sends the stills and the review prompt. Cancel stops it.
+- **Errors.** 429 says the daily limit is used up, 401, 403 and Google's 400 "API key not valid" say the key is wrong, 500 says try again, an error inside a 200 answer is read too, no server says no internet. The messages never hold the key.
+- **File tools.** Full paths, "..", drive letters and links (junctions) out of the folder are turned down. Writes only go to scene/ and done.json, never to brief.json, assets, wrenn.js, vendor or fonts. The model gets a plain error back and nothing is written. done is refused until scene/index.html exists.
+- **Models.** OpenRouter: only free models (":free") that can use tools, junk ids dropped, the best known one first with "Best videos". Gemini: the newest plain Flash, else another Flash that isn't for speech or pictures.
+
+`free-app.spec.ts` (the free AI in the app, with a fake OpenRouter on 127.0.0.1)
+
+- **Setup.** Free can be picked: the warning, OpenRouter picked first, the key link. A bad key gets "Wrenn couldn't use your free key..." and Continue stays greyed out. A good key says "Your key works", Continue goes Home, settings.json has the key encrypted (never plain text, when Windows can encrypt) and it's still there after a restart.
+- **Gemini.** Its own key box and link. Check key with no real network says Wrenn can't reach the free AI.
+- **Settings.** Free shows "Key saved." and Remove key, "Pick for me" and the free models (no paid ones, the best one marked), and a picked model is saved.
+- **A whole video.** The fake model writes the starter scene and calls done: the MP4 comes out. The look check is on in Settings but skipped, because the model can't see pictures.
+- **Daily limit.** A 429 stops the video with the daily limit message, and no video.
+- **No key.** A video request says "Finish setting up Free AI in Settings."
 
 `site-grab.spec.ts` ("Grab from my site", with a fake Claude Code)
 
