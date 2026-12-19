@@ -85,6 +85,23 @@ test('startJob turns down bad requests with plain messages', async () => {
   expect(jobFolders()).toEqual([])
 })
 
+test('startJob turns down bad voiceover requests with plain messages', async () => {
+  expect(await startJobError(request({ voice: 'robot' }))).toContain('Pick a voice option.')
+  expect(await startJobError(request({ voice: 'own' }))).toContain("Your voiceover couldn't be read. Try adding it again.")
+  expect(await startJobError(request({ voice: 'own', voiceFile: 'voice.mp3' }))).toContain("Your voiceover couldn't be read.")
+  expect(await startJobError(request({ voice: 'own', voiceFile: picture }))).toContain(
+    `"screenshot.png" isn't a sound file Wrenn can use.`
+  )
+  expect(await startJobError(request({ voice: 'own', voiceFile: join(dirs.root, 'gone.mp3') }))).toContain(
+    `Wrenn can't find "gone.mp3" anymore.`
+  )
+  // No ElevenLabs key saved in the test settings
+  expect(await startJobError(request({ voice: 'ai' }))).toContain(
+    'Add your ElevenLabs key in Settings first, or pick another voice option.'
+  )
+  expect(jobFolders()).toEqual([])
+})
+
 test('startJob takes WOFF2, WOFF, TTF and OTF fonts', async () => {
   const fonts = ['Brand.woff2', 'Brand.woff', 'Brand.ttf', 'BRAND-BOLD.OTF'].map((name) => ({
     path: makeFontFile(join(dirs.root, name)),

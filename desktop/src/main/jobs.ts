@@ -19,6 +19,9 @@ import { basename, dirname, extname, isAbsolute, join } from 'path'
 import type { CustomTemplate, JobEvent, JobRequest, MusicChoice, SiteBrand, SizeId } from '../preload'
 import { parseAiJson } from './aiJson'
 import { addSound } from './audio'
+import { makeAiVoice } from './audio/aiVoice'
+import { videoDuration } from './audio/mix'
+import { checkVoice, prepareVoice } from './audio/voiceJob'
 import { helperFor, type AiHelper, type AiRun } from './ai'
 import { findClaude } from './ai/claude'
 import { openInMacTerminal, shellQuote } from './ai/shell'
@@ -33,6 +36,7 @@ import { expectedTimes, recordRun } from './timings'
 // "What does it do?" can be a bit longer than the other text: one or two sentences
 import { AUDIO_EXTS, MAX_ABOUT, MAX_EXTRA, MAX_SITE_URL } from '../shared/limits'
 import { CUSTOM_BASE, isCustomTemplateId, rulesFor } from '../shared/templates'
+import { elevenLabsVoiceId } from '../shared/voices'
 
 const isWindows = process.platform === 'win32'
 
@@ -80,6 +84,10 @@ type RunningJob = {
   duration: number
   // Only for music "own": the song copied into the job folder
   ownSongFile?: string
+  // The voiceover: none, the user's own (copied into the job folder), or the AI voice
+  voice: CheckedRequest['voice']
+  ownVoiceFile?: string
+  aiVoice?: CheckedRequest['aiVoice']
   // The window that started the job: progress goes back to it
   sender: WebContents
   timer?: NodeJS.Timeout
@@ -119,6 +127,7 @@ const PARTS: Partial<Record<JobEvent['stage'], EtaStage>> = {
   'waiting-for-claude': 'claude',
   'checking-look': 'look',
   rendering: 'render',
+  'recording-voice': 'voice',
   'adding-sound': 'sound'
 }
 
@@ -255,6 +264,9 @@ async function checkRequest(input: unknown): Promise<CheckedRequest> {
     if (colors.length > 0 || fonts.length > 0) site = { url, colors, fonts }
   }
 
+  // Voiceover: none, the user's own recording, or the AI voice (see audio/voiceJob.ts)
+  const voice = await checkVoice(r)
+
   return {
     templateId: r.templateId,
     size: r.size as SizeId,
@@ -268,7 +280,8 @@ async function checkRequest(input: unknown): Promise<CheckedRequest> {
     music,
     musicFile,
     site,
-    custom
+    custom,
+    ...voice
   }
 }
 
@@ -370,9 +383,12 @@ ${asUserText(custom.prompt)}
 `
 }
 
-// Fills a new job folder: the template, the user's files in assets/, their song (if any)
-// and brief.json. Returns where the user's own song went, if they picked one.
-async function makeJobFolder(request: CheckedRequest, dir: string): Promise<string | undefined> {
+// Fills a new job folder: the template, the user's files in assets/, their song and voiceover
+// (if any) and brief.json. Returns where the user's own song and voiceover went, if they picked them.
+async function makeJobFolder(
+  request: CheckedRequest,
+  dir: string
+): Promise<{ ownSongFile?: string; ownVoiceFile?: string }> {
   // A "My own prompt" template starts from the base template, so the render rules come with it
   const base = request.custom ? CUSTOM_BASE : request.templateId
   await cp(join(templatesDir(), base, 'template'), dir, { recursive: true })
@@ -388,6 +404,9 @@ async function makeJobFolder(request: CheckedRequest, dir: string): Promise<stri
     await copyFile(request.musicFile, ownSongFile)
   }
 
+  // The user's own voiceover, or the AI voice's script section in CLAUDE.md
+  const voice = await prepareVoice(request, dir)
+
   const brief = {
     brandName: request.brandName,
     endingText: request.endingText,
@@ -397,7 +416,9 @@ async function makeJobFolder(request: CheckedRequest, dir: string): Promise<stri
     length: request.length,
     vibe: request.vibe,
     // From "Grab from my site": the colors and fonts the user's website really uses
-    ...(request.site ? { site: request.site } : {})
+    ...(request.site ? { site: request.site } : {}),
+    // The voiceover, so the AI can time the video to it ("voiceover": kind and seconds)
+    ...voice.brief
   }
   await writeFile(join(dir, 'brief.json'), JSON.stringify(brief, null, 2) + '\n', 'utf8')
   if (request.site) await appendFile(join(dir, 'CLAUDE.md'), siteSection(), 'utf8')
@@ -406,7 +427,7 @@ async function makeJobFolder(request: CheckedRequest, dir: string): Promise<stri
   // Codex (ChatGPT) only reads AGENTS.md, not CLAUDE.md. So it gets the same finished text,
   // copied last so every addition above is in both.
   await copyFile(join(dir, 'CLAUDE.md'), join(dir, 'AGENTS.md'))
-  return ownSongFile
+  return { ownSongFile, ownVoiceFile: voice.ownVoiceFile }
 }
 
 // ---------------------------------------------------------------------------
@@ -502,7 +523,8 @@ function stopAi(job: RunningJob): void {
 
 function send(job: RunningJob, event: Omit<JobEvent, 'jobId'>): void {
   // lookCheck tells the screen to show the "Checking how it looks" step
-  const full: JobEvent = { jobId: job.id, ...event, lookCheck: job.lookCheck }
+  // aiVoice tells it to show the "Recording the voice" step
+  const full: JobEvent = { jobId: job.id, ...event, lookCheck: job.lookCheck, aiVoice: job.voice === 'ai' }
 
   // Progress events also carry how far along the whole video is and the time left
   const part = PARTS[event.stage]
@@ -549,7 +571,7 @@ function soundKind(music: MusicChoice): SoundKind {
 
 // Saves how long each part of a finished video took, for the next time estimate
 function saveTimings(job: RunningJob): void {
-  const { claude, look, render } = job.partTimes
+  const { claude, look, render, voice } = job.partTimes
   if (job.part !== 'sound' || claude === undefined || render === undefined) return
   const sound = (Date.now() - job.partStartedAt) / 1000
   void recordRun(job.length, {
@@ -558,6 +580,9 @@ function saveTimings(job: RunningJob): void {
     sound,
     // Only when the look check ran
     ...(look !== undefined ? { look } : {}),
+    // Only when ElevenLabs read an AI voiceover. A voice step that failed right away
+    // (no script, wrong key) took almost no time and would make the next guess too short.
+    ...(voice !== undefined && voice >= 3 ? { voice } : {}),
     kind: soundKind(job.music),
     ai: job.helper.id
   })
@@ -724,7 +749,7 @@ async function renderJob(job: RunningJob, outFile: string): Promise<void> {
 // Music and sound effects. Sound is a bonus: if the mix fails we keep the silent video.
 // Returns a short note for the Done screen if the sound didn't go as picked.
 // Never throws: after a cancel it just returns, and the caller checks the cancel.
-async function addJobSound(job: RunningJob, videoFile: string): Promise<string | undefined> {
+async function addJobSound(job: RunningJob, videoFile: string, voiceFile?: string): Promise<string | undefined> {
   const message =
     job.music === 'elevenlabs' ? 'Making your song' : job.music === 'none' ? 'Adding sound effects' : 'Adding music'
   send(job, { stage: 'adding-sound', message })
@@ -737,6 +762,7 @@ async function addJobSound(job: RunningJob, videoFile: string): Promise<string |
       vibe: job.vibe,
       duration: job.duration,
       ownSongFile: job.ownSongFile,
+      voiceFile,
       signal: job.abort.signal
     })
     return sound.note
@@ -745,6 +771,22 @@ async function addJobSound(job: RunningJob, videoFile: string): Promise<string |
     console.error(`Adding sound failed for job ${job.id}, keeping the silent video:`, error)
     return "Wrenn couldn't add the sound this time, so your video is silent."
   }
+}
+
+// The voiceover for the mix: the user's own recording, or the AI's script read by ElevenLabs.
+// The AI voice never stops the video: if it fails, note says why. Throws only on cancel.
+async function jobVoice(job: RunningJob, videoFile: string): Promise<{ file?: string; note?: string }> {
+  if (job.voice === 'own') return { file: job.ownVoiceFile }
+  if (job.voice !== 'ai') return {}
+  send(job, { stage: 'recording-voice', message: 'Recording the voice' })
+  return makeAiVoice({
+    jobDir: job.dir,
+    apiKey: (await getSettings()).voiceoverKey,
+    voiceId: elevenLabsVoiceId(job.aiVoice),
+    // The scene can be a little longer or shorter than picked, so trust the file
+    duration: (await videoDuration(videoFile)) ?? job.duration,
+    signal: job.abort.signal
+  })
 }
 
 // Called every 2 seconds. Once done.json is there: render, add sound, save to the library.
@@ -809,7 +851,8 @@ async function checkForDone(job: RunningJob): Promise<void> {
       await restoreFirstVersion(job)
       await renderJob(job, tempFile)
     }
-    const soundNote = await addJobSound(job, tempFile)
+    const voice = await jobVoice(job, tempFile)
+    const soundNote = [voice.note, await addJobSound(job, tempFile, voice.file)].filter(Boolean).join(' ') || undefined
     // A cancel during the sound stops everything (addJobSound doesn't throw for it)
     if (job.abort.signal.aborted) throw new Error('Cancelled')
 
@@ -865,9 +908,9 @@ export async function startJob(sender: WebContents, input: unknown): Promise<{ j
 
   const id = newJobId()
   const dir = join(jobsDir(), id)
-  let ownSongFile: string | undefined
+  let copied: { ownSongFile?: string; ownVoiceFile?: string }
   try {
-    ownSongFile = await makeJobFolder(request, dir)
+    copied = await makeJobFolder(request, dir)
   } catch (error) {
     // Don't leave a half-made folder behind
     console.error('Could not make the job folder:', error)
@@ -883,12 +926,15 @@ export async function startJob(sender: WebContents, input: unknown): Promise<{ j
     music: request.music,
     vibe: request.vibe,
     duration: Number(request.length),
-    ownSongFile,
+    ownSongFile: copied.ownSongFile,
+    voice: request.voice ?? 'none',
+    ownVoiceFile: copied.ownVoiceFile,
+    aiVoice: request.aiVoice,
     sender,
     abort: new AbortController(),
     busy: false,
     length: request.length,
-    times: await expectedTimes(request.length, soundKind(request.music), helper.id, lookCheck),
+    times: await expectedTimes(request.length, soundKind(request.music), helper.id, lookCheck, request.voice === 'ai'),
     startedAt: Date.now(),
     part: 'claude',
     partStartedAt: Date.now(),

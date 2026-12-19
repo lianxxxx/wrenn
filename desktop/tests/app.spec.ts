@@ -2,7 +2,7 @@
 // None of these start a real video job, so Claude Code never runs and no tokens are used.
 
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
-import { readFileSync } from 'fs'
+import { readFileSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import { DEFAULT_MODEL } from '../src/shared/models'
 import { launchApp, makeTempDirs, makeVideo, removeTempDirs, seedSettings, type TestDirs } from './helpers'
@@ -148,6 +148,66 @@ test('Home shows both cards and the videos in the output folder', async () => {
   // No sidecar, so no brand name: the title is "Video, <date>"
   await expect(page.getByRole('button', { name: /Video, / })).toBeVisible()
   await expect(page.getByText('Videos you make will show up here.')).toHaveCount(0)
+})
+
+test('template path: voiceover choices', async () => {
+  const page = await openHome()
+  await page.getByRole('button', { name: /Make from a template/ }).click()
+  await page.getByRole('button', { name: /Feature walkthrough/ }).click()
+  await expect(page.getByRole('heading', { name: 'How should it look?' })).toBeVisible()
+
+  const voice = page.getByRole('group', { name: 'Voiceover' })
+  const next = page.getByRole('button', { name: 'Next' })
+
+  // No voice to start with
+  await expect(voice.getByRole('radio', { name: /No voice/ })).toBeChecked()
+  await expect(next).toBeEnabled()
+
+  // Your own voice: the box shows right below, and Next waits for a recording
+  await voice.getByText('Your own voice').click()
+  await expect(page.getByRole('button', { name: 'Browse for your voiceover' })).toBeVisible()
+  await expect(page.getByText('Add your voiceover, or pick another voice option.')).toBeVisible()
+  await expect(next).toBeDisabled()
+  const recording = join(dirs.root, 'voice.wav')
+  writeFileSync(recording, Buffer.alloc(64))
+  await page.locator('input[type="file"]').last().setInputFiles(recording)
+  await expect(page.getByText('voice.wav')).toBeVisible()
+  await expect(next).toBeEnabled()
+
+  // AI voice with no ElevenLabs key: asks for the key, Next waits, no voice list yet
+  await voice.getByText('AI voice').click()
+  await expect(page.getByText('For an AI voice, Wrenn needs your ElevenLabs key.')).toBeVisible()
+  await expect(page.getByText('Add your ElevenLabs key, or pick another voice option.')).toBeVisible()
+  await expect(page.getByRole('group', { name: 'Voice', exact: true })).toHaveCount(0)
+  await expect(next).toBeDisabled()
+
+  // Back to no voice: fine again
+  await voice.getByText('No voice').click()
+  await expect(next).toBeEnabled()
+})
+
+test('template path: AI voice with a key shows the voices', async () => {
+  seedSettings(dirs, { setupDone: true, voiceoverKey: 'test-key' })
+  const launched = await launchApp(dirs)
+  app = launched.app
+  const page = launched.page
+  await page.getByRole('button', { name: /Make from a template/ }).click()
+  await page.getByRole('button', { name: /Feature walkthrough/ }).click()
+
+  await page.getByRole('group', { name: 'Voiceover' }).getByText('AI voice').click()
+  const voices = page.getByRole('group', { name: 'Voice', exact: true })
+  await expect(voices).toBeVisible()
+  await expect(page.getByText('It uses your ElevenLabs credits.')).toBeVisible()
+  await expect(voices.getByRole('radio', { name: /Sarah/ })).toBeChecked()
+  await voices.getByText('George').click()
+  await expect(voices.getByRole('radio', { name: /George/ })).toBeChecked()
+  await expect(page.getByRole('button', { name: 'Next' })).toBeEnabled()
+
+  // Back and forward again keeps the pick
+  await page.getByRole('button', { name: 'Next' }).click()
+  await expect(page.getByRole('heading', { name: 'Add your stuff' })).toBeVisible()
+  await page.getByRole('button', { name: /Back/ }).first().click()
+  await expect(page.getByRole('group', { name: 'Voice', exact: true }).getByRole('radio', { name: /George/ })).toBeChecked()
 })
 
 test('template path: options, music choices and the upload step', async () => {

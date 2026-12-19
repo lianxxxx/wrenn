@@ -36,6 +36,7 @@ If a test fails, Playwright tries it once more. A test that passes on the second
 - **Small sidebar.** The button at the bottom makes the sidebar narrower (it says so to screen readers), and it stays small after a reload.
 - **Home.** Both cards show and can be clicked, and a video placed in the videos folder shows up under "Your videos".
 - **Template path.** Pick a template, then step 2: size, length and vibe can be picked, Wrenn's music is picked to start with. "Your own song" shows the song box and greys out Next until a song is added. "A new song" with no ElevenLabs key asks for the key and greys out Next. "No music" lets you go on. Step 3 shows, and "Make my video" stays greyed out with no files.
+- **Voiceover.** No voice is picked to start with. "Your own voice" shows the voiceover box right below and greys out Next until a recording is added. "AI voice" with no ElevenLabs key asks for the key and greys out Next. With a key, the four voices show (Sarah picked first), another can be picked, and it stays picked after Next and Back.
 - **My own prompt.** Save a template (name, prompt, credit): its card shows on the Pick screen with "Inspired by ...", it is saved in `custom-templates.json` and still there after reopening the app, picking it goes to the same steps, and Delete asks on the card first ("Keep it" or "Yes, delete"). After a delete, keyboard focus moves to My own prompt instead of the top of the page.
 - **Settings.** Type an ElevenLabs key, click away, close and reopen the app: the key is still there. On disk the key is encrypted, never plain text (when Windows can encrypt).
 - **Settings: switch AI.** With Codex hidden, pick ChatGPT: the status card says it's not installed, offers "Install Codex", ChatGPT's models show, and settings save `codex` with its default model. Back to Claude: Sonnet again. Free can be picked.
@@ -62,6 +63,7 @@ If a test fails, Playwright tries it once more. A test that passes on the second
 
 - **startJob turns down bad requests.** Sends broken requests (no brand name, "own" music with no song, unknown music, no files, a "What does it do?" or extra instructions over the limit, a picture sent as a font, a fake template, ElevenLabs with no key) and checks each gets a plain message, and that no job folder was made.
 - **A deleted own template.** A request for a "My own prompt" template that is not saved gets a plain message.
+- **Bad voiceover requests.** An unknown voice option, "own" with no file, a relative path, a picture or a missing file as the voiceover, and "ai" with no ElevenLabs key all get a plain message, and no job folder is made.
 - **startJob takes fonts.** WOFF2, WOFF, TTF and OTF files (upper case names too) pass the check.
 - **ChatGPT not set up.** With ChatGPT saved as the AI and Codex hidden, a video request gets "Finish setting up ChatGPT in Settings." and no job folder.
 - **Unknown AI names.** The AI calls (`checkAi`, `installAi`, `openAiSignIn`) ignore a name that isn't `claude` or `codex`: nothing runs or installs.
@@ -91,6 +93,20 @@ If a test fails, Playwright tries it once more. A test that passes on the second
 - **Cancel.** Cancel while the stills are made: no second run, no video.
 - **Progress screen.** "Checking how it looks" shows as its own step, and screen readers hear it when it starts.
 
+`voice.spec.ts` (voiceover pieces, no window)
+
+- **Reading scene/voice.json.** Good lines are kept, sorted and tidied. Lines before the start, in the last second or past the end, with a time as text, with no words or over 300 letters are skipped. Broken files give no lines. At most 30 lines and 2500 letters, so the user's credits are safe. The CLAUDE.md section asks for short spoken lines, not the screen text, nothing in the last second.
+- **Placing the clips.** Each clip starts on its time, a long one pushes the next one back (never talking over each other), and clips that would start in the last second or run past the end are left out.
+- **The ffmpeg commands.** The AI voice track delays each clip to its time. Music sits lower and dips under the voice, effects get quieter, a voice longer than the video fades out at the cut, and without a voice the mix is the same as before.
+- **Mixing for real.** Made-up voices (a tone plus pink noise): an 8 second voice on a 4 second video is cut to the video, and the AI voice track is loud where the lines are and quiet in between.
+- **ElevenLabs (fake server).** A tiny server on 127.0.0.1 stands in for ElevenLabs. The line goes with the key, the voice id and the model, and the MP3 is saved. Each line also sends the lines around it. A wrong key, no credits, an empty clip, no key and no connection give plain reasons. It stops at the first line that fails, and Cancel stops the call. The real ElevenLabs is never called.
+
+`voice-job.spec.ts` (voiceover end to end, with the working fake Claude Code)
+
+- **Own voiceover.** An 8 second recording on the 5 second test scene: copied to `voice/own.wav`, its length is in `brief.json`, CLAUDE.md and AGENTS.md get the voiceover section, and the video's sound is as long as the picture.
+- **AI voice from the screens.** Picks AI voice and George, makes the video: "Recording the voice" shows, the fake ElevenLabs (`elevenLabsUrl` in `helpers.ts`, the test-only `WRENN_TEST_ELEVENLABS_URL`, 127.0.0.1 only) gets the AI's two lines in order with the key and George's voice, and the video is done with no note.
+- **ElevenLabs says no.** The fake answers 401: the voice step still runs between rendering and the sound, it stops after the first line, the video still comes out, and the Done note is one short line without the key.
+
 `stills.spec.ts` (still pictures, no app window)
 
 - **Stills.** The render CLI's `--stills` saves one PNG per time, at the scene's size.
@@ -98,7 +114,7 @@ If a test fails, Playwright tries it once more. A test that passes on the second
 
 `eta.spec.ts` (the time left, no window)
 
-- **Progress math.** The guess per part comes from past videos (or a first-time guess), ElevenLabs songs are timed apart from other music, a part that runs long never says zero, rendering uses the real frame speed, the screen never steps back, and the time left reads as "About 3 min left" or "Almost done".
+- **Progress math.** The guess per part comes from past videos (or a first-time guess), ElevenLabs songs are timed apart from other music, the AI voice has its own part between rendering and the sound, a part that runs long never says zero, rendering uses the real frame speed, the screen never steps back, and the time left reads as "About 3 min left" or "Almost done".
 - **Never backward.** Over a whole video with wobbly guesses, the bar never goes back, the time left never goes up, and it never says 100% before it's done. Missing or broken numbers are ignored. "Almost done" starts at 45 seconds left, and only once the bar is at 90% or more.
 
 `notify.spec.ts` (the "video finished" notification, no window)

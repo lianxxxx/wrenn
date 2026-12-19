@@ -20,6 +20,7 @@ type Props = {
 //   checking-look      -> look check: the AI looks at stills of its video and fixes what looks bad
 //                         (only for jobs with the look check on: event.lookCheck)
 //   rendering          -> the MP4 is being made (frame / total)
+//   recording-voice    -> ElevenLabs reads the AI's voiceover script (only with the AI voice: event.aiVoice)
 //   adding-sound       -> music and sound effects are mixed in (message may say e.g. "Making your song")
 //   failed             -> a plain message and Try again
 export function Generating({ event, onCancel, onTryAgain }: Props) {
@@ -51,6 +52,7 @@ function Progress({ event, onCancel }: { event: JobEvent; onCancel: () => void }
   const building = event.stage === 'waiting-for-claude'
   const checking = event.stage === 'checking-look'
   const rendering = event.stage === 'rendering'
+  const recording = event.stage === 'recording-voice'
   const addingSound = event.stage === 'adding-sound'
   const renderPercent =
     rendering && event.total ? Math.min(100, Math.round(((event.frame ?? 0) / event.total) * 100)) : 0
@@ -63,7 +65,9 @@ function Progress({ event, onCancel }: { event: JobEvent; onCancel: () => void }
       ? 'Checking how it looks'
       : rendering
         ? 'Putting your video together'
-        : 'Adding music and sound'
+        : recording
+          ? 'Recording the voice'
+          : 'Adding music and sound'
 
   return (
     <div className="mx-auto w-full max-w-[640px]">
@@ -105,19 +109,30 @@ function Progress({ event, onCancel }: { event: JobEvent; onCancel: () => void }
             <div className="my-md border-t-2 border-line" />
             <Step
               active={checking}
-              done={rendering || addingSound}
+              done={rendering || recording || addingSound}
               title="Checking how it looks"
-              text={checking ? 'Looking at pictures of your video...' : rendering || addingSound ? 'Done' : 'Up next'}
+              text={checking ? 'Looking at pictures of your video...' : rendering || recording || addingSound ? 'Done' : 'Up next'}
             />
           </>
         )}
         <div className="my-md border-t-2 border-line" />
         <Step
           active={rendering}
-          done={addingSound}
+          done={recording || addingSound}
           title="Putting your video together"
-          text={rendering ? `${renderPercent}% of the frames done` : addingSound ? 'Done' : 'Up next'}
+          text={rendering ? `${renderPercent}% of the frames done` : recording || addingSound ? 'Done' : 'Up next'}
         />
+        {event.aiVoice && (
+          <>
+            <div className="my-md border-t-2 border-line" />
+            <Step
+              active={recording}
+              done={addingSound}
+              title="Recording the voice"
+              text={recording ? 'ElevenLabs is reading your script...' : addingSound ? 'Done' : 'Up next'}
+            />
+          </>
+        )}
         <div className="my-md border-t-2 border-line" />
         <Step
           active={addingSound}

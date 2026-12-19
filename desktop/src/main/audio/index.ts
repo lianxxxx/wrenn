@@ -1,4 +1,4 @@
-// Adds music and sound effects to a rendered video. jobs.ts calls addSound() once the
+// Adds music, a voiceover and sound effects to a rendered video. jobs.ts calls addSound() once the
 // silent MP4 is ready. Sound is a bonus: if something is missing, we do less (sfx only,
 // or no sound at all), and the video always still finishes.
 
@@ -25,6 +25,8 @@ export type AddSoundOptions = {
   duration: number
   /** Only for music "own": the song already copied into the job folder */
   ownSongFile?: string
+  /** The voiceover to mix in (the user's own, or the AI voice track), played from 0 s */
+  voiceFile?: string
   signal?: AbortSignal
 }
 
@@ -104,15 +106,32 @@ export async function addSound(o: AddSoundOptions): Promise<SoundResult> {
   // Any song (Wrenn's, the user's own, ElevenLabs) starts on its beat and is stretched to the grid when it fits
   const beat = music.file ? await beatPlan(music.file, o.signal) : undefined
 
+  // A voice file with no sound is skipped, the rest still gets mixed
+  let voiceFile: string | undefined
+  let voiceLength: number | undefined
+  let voiceNote: string | undefined
+  if (o.voiceFile) {
+    if (await isUsableSong(o.voiceFile)) {
+      voiceFile = o.voiceFile
+      voiceLength = await videoDuration(o.voiceFile)
+    } else {
+      console.warn('The voiceover is missing or has no sound, mixing without it.')
+      voiceNote = "Wrenn couldn't play your voiceover, so your video has no voice."
+    }
+  }
+
   const added = await mixSound({
     videoFile: o.videoFile,
     duration,
     musicFile: music.file,
     musicStart: beat?.start,
     musicTempo: beat?.tempo,
+    voiceFile,
+    voiceLength,
     hits,
     sfx,
     signal: o.signal
   })
-  return { added, note: music.note }
+  const note = [voiceNote, music.note].filter(Boolean).join(' ')
+  return { added, note: note || undefined }
 }

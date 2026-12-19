@@ -3,7 +3,7 @@ import { ChoiceGroup } from '../components/ChoiceGroup'
 import { FileDrop } from '../components/FileDrop'
 import { ScreenTitle } from '../components/ScreenTitle'
 import { SizePicker } from '../components/SizePicker'
-import { lengths, musicChoices, songTypes, vibes, type TemplateDraft } from '../data'
+import { aiVoiceChoices, lengths, musicChoices, songTypes, vibes, voiceChoices, type TemplateDraft } from '../data'
 import { rulesFor } from '../../../shared/templates'
 
 type Props = {
@@ -16,11 +16,23 @@ type Props = {
   onNext: () => void
 }
 
-// Step 2 of the template path: size, length, vibe and music.
+// Step 2 of the template path: size, length, vibe, music and voice.
 export function TemplateOptions({ draft, onChange, hasElevenLabsKey, onOpenSettings, onBack, onNext }: Props) {
   const needsSong = draft.music === 'own' && draft.musicFile.length === 0
   const needsKey = draft.music === 'elevenlabs' && !hasElevenLabsKey
-  const ready = !needsSong && !needsKey
+  const needsRecording = draft.voice === 'own' && draft.voiceFile.length === 0
+  const needsVoiceKey = draft.voice === 'ai' && !hasElevenLabsKey
+  const ready = !needsSong && !needsKey && !needsRecording && !needsVoiceKey
+  // Says why Next is greyed out
+  const why = needsSong
+    ? 'Add your song, or pick other music.'
+    : needsKey
+      ? 'Add your ElevenLabs key, or pick other music.'
+      : needsRecording
+        ? 'Add your voiceover, or pick another voice option.'
+        : needsVoiceKey
+          ? 'Add your ElevenLabs key, or pick another voice option.'
+          : ''
   // Each template offers its own lengths (a logo reveal is always short)
   const offered = rulesFor(draft.templateId).lengths
 
@@ -84,12 +96,66 @@ export function TemplateOptions({ draft, onChange, hasElevenLabsKey, onOpenSetti
             )}
           </div>
         </div>
+
+        <div className="flex flex-col gap-md">
+          <ChoiceGroup
+            legend="Voiceover"
+            name="voice"
+            value={draft.voice}
+            onChange={(voice) => onChange({ voice })}
+            options={voiceChoices}
+          />
+
+          {/* Right below the choice it belongs to, one column */}
+          {draft.voice === 'own' && (
+            <FileDrop
+              label="Your voiceover"
+              hint="One recording. It plays from the start and the music goes quieter under it. If it's longer than the video, it fades out at the end."
+              accept={songTypes}
+              typeHint="an MP3, WAV or M4A recording"
+              files={draft.voiceFile}
+              onFiles={(voiceFile) => onChange({ voiceFile })}
+            />
+          )}
+
+          {draft.voice === 'ai' && hasElevenLabsKey && (
+            <>
+              <p className="text-[0.9375rem] text-navy-body">
+                The AI writes a short script for your scenes, and ElevenLabs reads it. It uses your ElevenLabs credits.
+              </p>
+              <ChoiceGroup
+                legend="Voice"
+                name="ai-voice"
+                columns="grid-cols-4"
+                value={draft.aiVoice}
+                onChange={(aiVoice) => onChange({ aiVoice })}
+                options={aiVoiceChoices}
+              />
+            </>
+          )}
+
+          {/* Always on the page so screen readers hear the line when it appears */}
+          <div aria-live="polite">
+            {needsVoiceKey && (
+              <p className="text-[0.9375rem] text-navy-body">
+                For an AI voice, Wrenn needs your ElevenLabs key.{' '}
+                <button
+                  type="button"
+                  onClick={onOpenSettings}
+                  className="inline-flex min-h-6 cursor-pointer items-center rounded-sm font-semibold text-navy underline focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-teal"
+                >
+                  Add it in Settings
+                </button>
+              </p>
+            )}
+          </div>
+        </div>
       </div>
 
       <div className="mt-xl flex items-center justify-end gap-md">
         {/* Says why Next is greyed out. Always on the page so the change is announced. */}
         <p aria-live="polite" className="text-[0.9375rem] text-navy-body">
-          {needsSong ? 'Add your song, or pick other music.' : needsKey ? 'Add your ElevenLabs key, or pick other music.' : ''}
+          {why}
         </p>
         <Button onClick={onNext} disabled={!ready}>
           Next

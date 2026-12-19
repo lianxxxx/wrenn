@@ -11,10 +11,11 @@ import type { AiId } from '../shared/models'
 
 export type VideoLength = '15' | '30' | '60'
 
-// Seconds each part took (or should take). look is only there when the look check is on.
-export type StageTimes = { claude: number; look?: number; render: number; sound: number }
+// Seconds each part took (or should take). look is only there when the look check is on,
+// voice only when ElevenLabs reads an AI voiceover (between rendering and the sound).
+export type StageTimes = { claude: number; look?: number; render: number; voice?: number; sound: number }
 
-export type EtaStage = 'claude' | 'look' | 'render' | 'sound'
+export type EtaStage = 'claude' | 'look' | 'render' | 'voice' | 'sound'
 
 // First-time guesses, before Wrenn has finished any video of that length
 export const DEFAULT_TIMES: Record<VideoLength, StageTimes> = {
@@ -25,6 +26,9 @@ export const DEFAULT_TIMES: Record<VideoLength, StageTimes> = {
 
 // First-time guesses for the look check (stills, then a short second AI run)
 export const DEFAULT_LOOK_TIMES: Record<VideoLength, number> = { '15': 90, '30': 120, '60': 150 }
+
+// First-time guesses for ElevenLabs reading the AI voiceover (one call per line)
+export const DEFAULT_VOICE_TIMES: Record<VideoLength, number> = { '15': 15, '30': 25, '60': 40 }
 
 // The sound part is much slower when ElevenLabs makes a song, so we time it separately.
 // "other" is Wrenn's music, the user's own song, or sound effects only.
@@ -73,6 +77,13 @@ export function averageLook(runs: PastRun[] | undefined, fallback: number, ai: A
   return timed.reduce((sum, r) => sum + (r.look ?? 0), 0) / timed.length
 }
 
+// The AI voice's expected seconds: the average of past runs that had one, or the first-time guess
+export function averageVoice(runs: PastRun[] | undefined, fallback: number): number {
+  const timed = (runs ?? []).filter((r) => typeof r.voice === 'number')
+  if (timed.length === 0) return fallback
+  return timed.reduce((sum, r) => sum + (r.voice ?? 0), 0) / timed.length
+}
+
 // Adds a finished run and keeps only the newest few for each AI,
 // so many ChatGPT videos don't push out Claude's history (or the other way round)
 export function addRun(runs: PastRun[] | undefined, run: PastRun): PastRun[] {
@@ -113,14 +124,18 @@ export function estimate(input: EtaInput): { progress: number; secondsLeft: numb
   const { stage, times, stageElapsed } = input
   // No look time means the look check is off: that part takes no time
   const look = times.look ?? 0
+  // Same for the AI voice
+  const voice = times.voice ?? 0
   let left: number
 
   if (stage === 'claude') {
-    left = partLeft(times.claude, stageElapsed) + look + times.render + times.sound
+    left = partLeft(times.claude, stageElapsed) + look + times.render + voice + times.sound
   } else if (stage === 'look') {
-    left = partLeft(look, stageElapsed) + times.render + times.sound
+    left = partLeft(look, stageElapsed) + times.render + voice + times.sound
   } else if (stage === 'render') {
-    left = renderLeft(input) + times.sound
+    left = renderLeft(input) + voice + times.sound
+  } else if (stage === 'voice') {
+    left = partLeft(voice, stageElapsed) + times.sound
   } else {
     left = partLeft(times.sound, stageElapsed)
   }
@@ -132,7 +147,7 @@ export function estimate(input: EtaInput): { progress: number; secondsLeft: numb
   // Otherwise a slow AI run creeps the bar to 99% and says "Almost done" before
   // rendering has even started. The look check (a second AI run) gets the same stop.
   if (stage === 'claude' || stage === 'look') {
-    const whole = times.claude + look + times.render + times.sound + SAVE_SECONDS
+    const whole = times.claude + look + times.render + voice + times.sound + SAVE_SECONDS
     const share = stage === 'claude' ? times.claude : times.claude + look
     if (whole > 0) progress = Math.min(progress, share / whole)
   }

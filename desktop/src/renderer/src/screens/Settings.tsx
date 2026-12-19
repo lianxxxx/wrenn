@@ -167,7 +167,7 @@ export function Settings({
         <div>
           <TextField
             label="ElevenLabs key (optional)"
-            hint="Lets ElevenLabs make a new song for your videos. Voiceovers are coming soon. Your key stays on this computer and saves when you click away."
+            hint="Lets ElevenLabs make a new song or read an AI voiceover for your videos. Your key stays on this computer and saves when you click away."
             type="password"
             autoComplete="off"
             spellCheck={false}

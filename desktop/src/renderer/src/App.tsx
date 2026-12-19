@@ -9,6 +9,7 @@ import {
   type CustomTemplate,
   draftFiles,
   draftMusic,
+  draftVoice,
   emptyEditDraft,
   editRequest,
   emptyTemplateDraft,
@@ -236,12 +237,13 @@ function App() {
         extra: draft.extra.trim(),
         files: draftFiles(draft),
         ...draftMusic(draft),
+        ...draftVoice(draft),
         ...(draft.site ? { site: draft.site } : {})
       }
       const { jobId } = await window.api.startJob(request)
       jobIdRef.current = jobId
       // lookCheck: so the "Checking how it looks" step shows from the start (the main process sends it too)
-      setJobEvent({ jobId, stage: 'waiting-for-claude', lookCheck: settings?.lookCheck })
+      setJobEvent({ jobId, stage: 'waiting-for-claude', lookCheck: settings?.lookCheck, aiVoice: draft.voice === 'ai' })
       setScreen('generating')
       // Catch up on anything that came in while we waited for the id
       const early = earlyEvents.current.get(jobId)
