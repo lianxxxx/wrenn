@@ -127,7 +127,7 @@ export function SubtitleOptions({ value, onChange, brandColor, alwaysOn = false 
             value={value.position}
             onChange={(position) => set({ position })}
             options={[
-              { id: 'low', name: 'Low', hint: 'Above the app buttons' },
+              { id: 'low', name: 'Low', hint: 'Near the bottom' },
               { id: 'middle', name: 'Middle', hint: 'Just under the middle' }
             ]}
           />
