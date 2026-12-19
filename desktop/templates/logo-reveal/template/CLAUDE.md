@@ -43,15 +43,15 @@ How to get the pieces, best first:
 
 Then:
 
-- **Colors:** pick 2 or 3 colors from the logo: one main brand color, one accent, plus a background (a very dark or very light tone of the brand color often works best). Write them as CSS variables at the top of `scene/index.html`. If there is no logo, pick a tasteful palette that fits the vibe: playful (warm, saturated, 2 bright colors on a deep background), clean (one strong color on near-white), bold (high contrast, one loud color on near-black), calm (soft muted tones, low contrast background, one gentle accent). Check text contrast with `Wrenn.contrast(a, b)` (aim for 4.5 or more) or pick text color with `Wrenn.readableOn(bg)`. Make sure the logo itself stands out on the background you pick.
-- **Fonts:** if `assets/` has brand fonts, add them with `@font-face` (path `../assets/<file>`) and use them. Otherwise use Figtree, already in `scene/fonts/`: weight 800 to 900 for the brand name, 600 to 700 for the tagline.
-- **Shapes: copy the logo's own shape language, never default to perfect pills.** Any extra shape you add (a sweep, a bar, a burst ring) uses the logo's corners, stroke weight and curves. Write down in a comment what you see (for example "thick round strokes, no sharp corners" or "sharp 45 degree cuts").
-  - Hand-drawn or organic logos: build extra shapes so they still look hand-made, for example an uneven `border-radius` (like `45% 38% 42% 40% / 50% 46% 54% 50%`) plus a small tilt, and roughen the edge with an SVG filter (`feTurbulence` + `feDisplacementMap`, fixed `seed` so every frame is the same).
-- **Vibe** changes the motion. Use `const v = Wrenn.vibe(brief.vibe)`, which gives eases (`v.enter`, `v.exit`, `v.move`, `v.pop`), a stagger (`v.stagger`) and `v.d(seconds)` to scale durations by speed.
-  - playful: bouncy overshoot, faster, little rotations, pieces pop and squash as they land.
-  - clean: smooth expo eases, precise, minimal rotation, pieces glide in along straight lines.
-  - bold: fast and punchy, hard snaps on the beat, strong scale hits, a big impact.
-  - calm: slower, soft eases, gentle drift, small overshoot only.
+- **Colors:** the logo keeps its own colors, exactly. Around it, keep everything quiet: one neutral background (an off-white around `#F6F5F2` or a near-black around `#111213`, tinted very slightly toward the brand with `Wrenn.mix(base, brand, 0.04)`, whichever makes the logo stand out best), one ink for the name and tagline, and ONE accent (the logo's main color) for the few extra pieces you draw (a rule, a sweep, an outline echo). Multicolor logo? Its colors stay in the logo; the accent is one of them. Write the colors as CSS variables at the top of `scene/index.html` (`--bg`, `--ink`, `--accent`), each with a comment saying where it came from. Check text contrast with `Wrenn.contrast(a, b)` (4.5 or more). Never add a color that isn't in the logo or `site.colors`, no gradients.
+- **Fonts:** if `assets/` has brand fonts, add them with `@font-face` (path `../assets/<file>`) and use them. Otherwise use Figtree, already in `scene/fonts/`. Two sizes only: the brand name and the tagline. Give the tagline a max width and `text-wrap: balance` so it never leaves one word alone on a line. Weight from the vibe: calm 500, clean 600, playful 600 to 700, bold 800, never 900. Letter spacing about `-0.02em`. Sentence case.
+- **Space:** the lockup is small enough to breathe: lots of empty base color around it (the whole lockup about 50 to 60% of the safe width). Empty space makes a logo look expensive.
+- **Shapes:** any extra shape you add uses the logo's corners, stroke weight and curves. Write down in a comment what you see (for example "thick round strokes, no sharp corners" or "sharp 45 degree cuts"). Add as few as you can: the logo's own pieces are the cast.
+- **Vibe** changes the motion and the weight, never the colors. Use `const v = Wrenn.vibe(brief.vibe)`, which gives eases (`v.enter`, `v.exit`, `v.move`, `v.pop`), a stagger (`v.stagger`) and `v.d(seconds)` to scale durations by speed.
+  - clean: smooth expo eases, pieces glide in along straight lines, no rotation.
+  - calm: slower, soft eases, fewer pieces moving at once, long holds.
+  - bold: near-black base, faster, hard snaps on the beat, one strong impact.
+  - playful: a small overshoot as pieces land, tilts of 3 degrees at most, a little more play in Act 2.
 
 ## Step 3: Plan the reveal
 
@@ -63,30 +63,29 @@ The video is 15 seconds: 30 beats of 0.5 seconds. Three acts:
 
 - Start with something already moving on frame 1: a piece entering, a shape sweeping, never an empty still frame.
 - The pieces fly in one by one, each landing on a beat (0.5, 1.0, 1.5 ...). Give them different paths: one drops from above, one slides in rotating, one scales up from a point. Each landing overshoots a little and settles. Later pieces can nudge the ones already there (a small push, a squash), so they feel like they touch.
-- **The mark lands with an impact** (around 2.5 to 3.5 seconds, on a beat): the last piece clicks in, the whole mark punches (scale up about 8% for 0.1 seconds and back), and something answers it: a ring in the accent color bursts out and is gone, or the background flips to another brand tone in one frame.
+- **The mark lands with an impact** (around 2.5 to 3.5 seconds, on a beat): the last piece clicks in, the whole mark settles with a small punch (scale up about 4% for 0.1 seconds and back). Nothing else answers it: no ring burst, no background flash.
 - **The brand name wipes in** right after, through a mask (`clip-path: inset(...)` growing from the mark's side, or each letter rising out of a box with `overflow: hidden`). It comes from the mark, as if the mark pushed it out.
 
 ### Act 2: Play with it (about 4.5 to 12.5 seconds)
 
-The lockup is built. **This act is where most videos go dead, so it must be the busiest part.** One new moment on every bar (every 2 seconds), at least 4 different ones, never two of the same in a row:
+The lockup is built. Keep it alive, but calm: 2 or 3 moments in the whole act, each given room (about 2 to 3 seconds), never two of the same in a row:
 
 - **The lockup shifts:** the mark slides from center to the side (or up) and the name settles next to (or under) it, a clean re-layout with a sharp ease.
-- **Shape sweep:** a big brand shape (from the logo) sweeps across behind the lockup and changes the background color as it passes.
+- **Base swap:** a clean panel in the accent or the ink sweeps across behind the lockup and leaves it on the new background (the logo must still stand out on it). At most once.
 - **Take apart and rebuild:** the pieces of the mark burst out a little (or flip, or swap places) and snap back together on the next beat.
 - **Big close-up:** the camera punches in on one piece of the mark until it fills a third of the frame, then pulls back out.
-- **Pattern:** copies of the mark (or one of its pieces) tile or stream across the background in a brand tone, then clear away.
 - **Tagline line by line:** `endingText` reveals under the lockup, one line at a time, rising out of a mask.
 - **Echo:** an outline copy of the mark scales out from behind it and is gone.
 
-Something small also keeps moving between the moments: a push-in, a piece bobbing on the beat, a shape drifting. Nothing on screen is ever still for more than half a second.
+Between the moments, a slow push-in keeps the frame alive. That's enough.
 
 ### Act 3: The end (the last 2.5 seconds)
 
 - The final lockup: mark + `brandName` + `endingText` as the tagline, clean, with lots of space around it. Fully on screen for the last 2 to 2.5 seconds (not longer: a long still ending feels dead).
-- It still moves: a steady push-in (scale 1 to 1.06), and the mark's pieces bob once on each beat, small.
+- It still moves: a steady push-in (scale 1 to 1.04).
 - **One last pulse on the final beat** (about 0.5 to 1 second before the end): the mark punches once, small and confident.
 
-**Speed:** moves take 0.25 to 0.5 seconds, never longer than 0.7 (except the slow push-ins underneath). Sharp eases (`expo.out`, `back.out`, `power4.inOut`), never slow floaty ones.
+**Speed:** moves take 0.4 to 0.8 seconds with the vibe's eases (`v.enter`, `v.move`); only the slow push-ins take longer. Never floaty, never linear.
 
 **Composition:** centered is fine for this template. Keep the whole lockup inside `C.safe` with clear space around it, and keep every piece out of the corners, even while it flies in (enter from the edges' middles, not from the corners).
 
@@ -97,17 +96,26 @@ Something small also keeps moving between the moments: a push-in, a piece bobbin
 ## Step 4: Motion rules (anti-slop)
 
 - **Corners stay empty.** Nothing may sit within 6% of any corner (a box 6% of the width by 6% of the height at each corner). Only the background fill may reach the corners. All text stays inside `C.safe`.
-- **Big, readable on mute.** The brand name at least `C.u * 11`. The tagline at least `C.u * 6.5`. The mark big: about 35 to 50% of the shorter side while it's alone, smaller once the name joins.
-- **Easing and overshoot on everything.** No linear motion. Entrances overshoot a little (the vibe eases do this). Exits are quicker than entrances.
-- **Secondary motion.** While something holds, something else moves gently (a slow drift, a soft scale, a shape breathing). No frozen frames longer than half a second.
-- **Continuity.** It's one shot, not scenes. The pieces never vanish and come back: they build the mark and stay in it. Color changes happen through a moving shape or on the impact, never as a hard reset.
+- **Big, readable on mute.** The brand name at least `C.u * 11`. The tagline at least `C.u * 6.5`. The mark big: about 30 to 40% of the shorter side while it's alone, smaller once the name joins.
+- **Real easing, one motion language.** No linear motion. Use the vibe's eases for everything, and the same duration for the same kind of move all through the video. Exits are quicker than entrances. Text never bounces; a small overshoot is only for things landing.
+- **Secondary motion, kept quiet.** While something holds, a slow push or drift keeps going. That's enough: no breathing shapes, no bobbing, no wiggles.
+- **Continuity.** It's one shot, not scenes. The pieces never vanish and come back: they build the mark and stay in it. The background changes at most once, through a moving panel, never as a hard reset.
 - **No generic transitions.** No crossfades, no plain slide-in from the side, no spinning, no glitch, no zoom blur, no lens flare.
 - **Hidden until its moment.** `tl.fromTo()` shows its start values right away, from the very first frame. So anything that appears later (pieces, the name, the tagline) must start invisible: include `autoAlpha: 0` in the "from" values (or `gsap.set` it hidden and use `tl.to`). Check frame 0: only the first pieces may be visible.
 - **The logo stays true.** When the pieces have landed, the mark must look exactly like the user's logo: same shapes, same colors, same proportions. Never stretch it, recolor it or crop it.
 - **Text stays readable.** Text never sits on top of the logo or a busy picture. Clear space around the lockup.
-- **No AI-slop look.** These make a video look auto-generated, so avoid them: soft blurry glows or radial gradients behind the logo, the logo fading and scaling up from the center, the same ease and the same duration on every move, slow floaty motion, things drifting in at half opacity, gradient text, light rays, particles. Instead: solid brand colors, crisp edges, sharp eases, moves with different speeds and directions.
-- **No stock emoji**, no clip art, no lorem ipsum. Only the user's real logo, words and colors.
 - **On the beat:** the music is 120 BPM, so one beat is 0.5 seconds and one bar is 2 seconds. Land every piece, the impact, the name and each tagline line on the 0.5 second grid. Big moments (the impact, the lockup shift) on a full bar (2, 4, 6 ...) when you can.
+
+### Don't (these make a video look auto-generated)
+
+- No decorative blobs, circles, squiggles, sparkles, confetti or color shapes behind things.
+- No extra colors: no rainbow, no new color for every scene, no gradients (linear or radial), no glows, no blur, no glassy boxes, no text shadows, no heavy drop shadows.
+- No spinning, no shaking, no elastic wobble, no squash and stretch on text.
+- Not everything popping or scaling up from the center the same way, and never more than one thing popping in at the same moment.
+- No hype words: "revolutionize", "seamless", "unlock", "supercharge", "effortless", "next level", "game changer", no exclamation marks. Plain words a person would say.
+- No empty frames between scenes: on the frame of a cut, the next scene's main thing is already on screen (mid-move is fine). An empty base-color frame only at the very start, if at all.
+- No stock emoji, no clip art, no fake UI you invent, no lorem ipsum. Only the user's real material.
+- No light rays, particles, lens flares or rings bursting out of the logo.
 
 ## Step 5: Technical contract (must follow exactly)
 
