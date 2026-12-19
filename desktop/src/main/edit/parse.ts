@@ -1,0 +1,115 @@
+// Edit my video: reads what ffmpeg prints, and turns found pauses into a cut list.
+// Plain functions only (no Electron, no ffmpeg run), so the tests can call them directly.
+
+import type { SizeId } from '../../preload'
+
+export type VideoProbe = {
+  /** Seconds */
+  duration: number
+  /** Width and height as the video plays (a phone video filmed upright is taller than wide) */
+  width: number
+  height: number
+  hasAudio: boolean
+}
+
+/** A quiet bit, or a piece to keep, in seconds from the start */
+export type Segment = { start: number; end: number }
+
+// Sound kept on each side of a pause, so the first and last sound of a word isn't clipped
+export const PAD = 0.15
+// A pause that's shorter than this after the padding is left alone: cutting it would only jolt
+const MIN_CUT = 0.1
+// Sound shorter than this between two pauses is a click or a breath, not talking
+const MIN_SOUND = 0.25
+
+// Round to milliseconds, so 4 - 0.15 is 3.85 and not 3.8499999999999996
+const ms = (n: number): number => Math.round(n * 1000) / 1000
+
+/**
+ * Length, size and sound of a video, from the text "ffmpeg -i file" prints.
+ * Null when ffmpeg found no picture (not a video, or a broken file).
+ */
+export function parseProbe(log: string): VideoProbe | null {
+  const time = /Duration: (\d+):(\d+):(\d+(?:\.\d+)?)/.exec(log)
+  const video = /Stream #\d+:\d+.*?: Video: .*?\b(\d{2,5})x(\d{2,5})\b/.exec(log)
+  if (!time || !video) return null
+  const duration = Number(time[1]) * 3600 + Number(time[2]) * 60 + Number(time[3])
+  if (!(duration > 0)) return null
+
+  let width = Number(video[1])
+  let height = Number(video[2])
+  // Phones save upright videos lying down, with a note to turn them. ffmpeg turns them when
+  // it reads them, so the real picture has width and height swapped.
+  const rotation = /rotation of (-?\d+(?:\.\d+)?) degrees/.exec(log)
+  if (rotation && Math.abs(Math.round(Number(rotation[1]))) % 180 === 90) [width, height] = [height, width]
+
+  return { duration, width, height, hasAudio: /Stream #\d+:\d+.*?: Audio:/.test(log) }
+}
+
+/** The quiet bits ffmpeg's silencedetect found. A pause still going at the end runs to the end. */
+export function parseSilences(log: string, duration: number): Segment[] {
+  const silences: Segment[] = []
+  let start: number | null = null
+  for (const line of log.split(/\r?\n/)) {
+    const s = /silence_start: (-?[\d.]+)/.exec(line)
+    if (s) start = Math.max(0, Number(s[1]))
+    const e = /silence_end: (-?[\d.]+)/.exec(line)
+    if (e && start !== null) {
+      silences.push({ start, end: Math.min(duration, Number(e[1])) })
+      start = null
+    }
+  }
+  if (start !== null && start < duration) silences.push({ start, end: duration })
+  return silences.sort((a, b) => a.start - b.start)
+}
+
+/**
+ * The pieces to keep: everything except the pauses, with a little padding left on each side.
+ * Always keeps something: if nothing is left (all quiet), the whole video is kept.
+ */
+export function keepSegments(silences: Segment[], duration: number): Segment[] {
+  // Join pauses with only a tiny sound between them
+  const merged: Segment[] = []
+  for (const s of [...silences].sort((a, b) => a.start - b.start)) {
+    const last = merged[merged.length - 1]
+    if (last && s.start - last.end < MIN_SOUND) last.end = Math.max(last.end, s.end)
+    else merged.push({ ...s })
+  }
+
+  // Make each pause smaller by the padding (not at the very start or end: nothing to protect there)
+  const cuts = merged
+    .map((s) => ({
+      start: s.start <= 0 ? 0 : ms(s.start + PAD),
+      end: s.end >= duration ? duration : ms(s.end - PAD)
+    }))
+    .filter((s) => s.end - s.start >= MIN_CUT)
+
+  const keep: Segment[] = []
+  let at = 0
+  for (const cut of cuts) {
+    if (cut.start > at) keep.push({ start: at, end: cut.start })
+    at = Math.max(at, cut.end)
+  }
+  if (at < duration) keep.push({ start: at, end: duration })
+
+  return keep.length > 0 ? keep : [{ start: 0, end: duration }]
+}
+
+/** How long the video is after the cuts */
+export function totalLength(segments: Segment[]): number {
+  return segments.reduce((sum, s) => sum + (s.end - s.start), 0)
+}
+
+// Width / height of each size
+const RATIOS: Record<SizeId, number> = { reels: 1080 / 1920, feed: 1080 / 1350, square: 1, youtube: 1920 / 1080 }
+
+/**
+ * The library size closest to a video kept as it is (the Done screen uses it for the frame shape).
+ * Wide videos are YouTube, near-square ones Square, tall ones Reels or Feed.
+ */
+export function nearestSize(width: number, height: number): SizeId {
+  const ratio = width / height
+  if (ratio > 1.15) return 'youtube'
+  if (ratio >= 1 / 1.15) return 'square'
+  return Math.abs(Math.log(ratio / RATIOS.reels)) < Math.abs(Math.log(ratio / RATIOS.feed)) ? 'reels' : 'feed'
+}

@@ -139,6 +139,51 @@ export type JobEvent = {
   secondsLeft?: number
 }
 
+// "Edit my video" (see main/edit/). One-tap color looks for the user's own footage.
+export type EditLook = 'none' | 'natural' | 'warm' | 'cool' | 'punchy' | 'film' | 'bw'
+
+// What Wrenn read from the picked video, plus a small still of each look (JPEG data URLs)
+export type EditProbe = {
+  duration: number
+  width: number
+  height: number
+  hasAudio: boolean
+  looks: { id: EditLook; still: string }[]
+}
+
+// Everything the edit path sends. Paths are real paths on disk (from getPathForFile).
+export type EditRequest = {
+  video: string
+  cutPauses: boolean
+  cleanAudio: boolean
+  // Wrenn's songs for a vibe, the user's own song, or none (no ElevenLabs on this path yet)
+  music: 'wrenn' | 'own' | 'none'
+  vibe: 'playful' | 'clean' | 'bold' | 'calm'
+  // Only when music is "own"
+  musicFile?: string
+  // The user's own voiceover (optional)
+  voiceover?: string
+  // Keep the video's own sound under the voiceover and music
+  keepOriginalSound: boolean
+  look: EditLook
+  size: SizeId | 'keep'
+}
+
+// Sent while a video is being edited. step: where it is (the screen shows these as a list).
+//   reading -> reading the video, music -> getting the song ready, cutting -> finding the pauses,
+//   saving -> the one big ffmpeg run (progress 0 to 1)
+export type EditStep = 'reading' | 'cutting' | 'music' | 'saving'
+export type EditEvent = {
+  jobId: string
+  stage: 'working' | 'done' | 'failed' | 'cancelled'
+  step?: EditStep
+  // 0 to 1, for the whole edit
+  progress?: number
+  video?: VideoInfo
+  // Plain words: why it failed, or a short note for the Done screen
+  message?: string
+}
+
 // ---------------------------------------------------------------------------
 // The safe bridge: the screens can only call the actions listed here, nothing else.
 // ---------------------------------------------------------------------------
@@ -184,6 +229,18 @@ const api = {
     ipcRenderer.on('job-event', listener)
     return () => {
       ipcRenderer.removeListener('job-event', listener)
+    }
+  },
+
+  // "Edit my video": read a video (length, size, look stills), edit it, stop it, follow it
+  probeEdit: (video: string): Promise<EditProbe> => ipcRenderer.invoke('edit-probe', video),
+  startEdit: (request: EditRequest): Promise<{ jobId: string }> => ipcRenderer.invoke('start-edit', request),
+  cancelEdit: (jobId: string): Promise<void> => ipcRenderer.invoke('cancel-edit', jobId),
+  onEditEvent: (callback: (event: EditEvent) => void): (() => void) => {
+    const listener = (_: unknown, event: EditEvent): void => callback(event)
+    ipcRenderer.on('edit-event', listener)
+    return () => {
+      ipcRenderer.removeListener('edit-event', listener)
     }
   },
 

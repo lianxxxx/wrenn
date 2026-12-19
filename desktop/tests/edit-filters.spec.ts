@@ -1,0 +1,232 @@
+// Edit my video: the small pure pieces that read ffmpeg's text and build ffmpeg's command.
+// No window and no ffmpeg run here, so these are fast.
+
+import { expect, test } from '@playwright/test'
+import { keepSegments, nearestSize, parseProbe, parseSilences, totalLength } from '../src/main/edit/parse'
+import { buildEditArgs, LOOKS, lookFilter, reframeFilter, stillArgs } from '../src/main/edit/filters'
+
+test.describe('reading ffmpeg', () => {
+  test('length, size and sound of a video', () => {
+    const log = `Input #0, mov,mp4,m4a,3gp,3g2,mj2, from 'a.mp4':
+  Duration: 00:01:05.50, start: 0.000000, bitrate: 733 kb/s
+  Stream #0:0[0x1](und): Video: h264 (High) (avc1 / 0x31637661), yuv420p(tv, bt709, progressive), 1920x1080 [SAR 1:1 DAR 16:9], 729 kb/s, 30 fps
+  Stream #0:1[0x2](und): Audio: aac (LC) (mp4a / 0x6134706D), 48000 Hz, stereo, fltp, 128 kb/s`
+    expect(parseProbe(log)).toEqual({ duration: 65.5, width: 1920, height: 1080, hasAudio: true })
+  })
+
+  test('a phone video filmed upright says it is turned, so width and height swap', () => {
+    const log = `  Duration: 00:00:10.00, start: 0.000000, bitrate: 733 kb/s
+  Stream #0:0: Video: hevc (Main), yuv420p(tv), 1920x1080, 30 fps
+      Side data:
+        displaymatrix: rotation of -90.00 degrees`
+    expect(parseProbe(log)).toEqual({ duration: 10, width: 1080, height: 1920, hasAudio: false })
+  })
+
+  test('not a video gives null', () => {
+    expect(parseProbe('a.txt: Invalid data found when processing input')).toBeNull()
+    expect(parseProbe('  Duration: 00:00:03.00\n  Stream #0:0: Audio: mp3, 44100 Hz')).toBeNull()
+  })
+
+  test('silences, including one that runs to the end', () => {
+    const log = `[silencedetect @ 0x1] silence_start: 1.5
+[silencedetect @ 0x1] silence_end: 3.25 | silence_duration: 1.75
+[silencedetect @ 0x1] silence_start: -0.01
+[silencedetect @ 0x1] silence_end: 0.8 | silence_duration: 0.81
+[silencedetect @ 0x1] silence_start: 9.2`
+    expect(parseSilences(log, 10)).toEqual([
+      { start: 0, end: 0.8 },
+      { start: 1.5, end: 3.25 },
+      { start: 9.2, end: 10 }
+    ])
+  })
+})
+
+test.describe('cut list', () => {
+  test('keeps the talking with a little padding on each side', () => {
+    const segments = keepSegments([{ start: 2, end: 4 }], 10)
+    expect(segments).toEqual([
+      { start: 0, end: 2.15 },
+      { start: 3.85, end: 10 }
+    ])
+    expect(totalLength(segments)).toBeCloseTo(8.3, 5)
+  })
+
+  test('silence at the start and the end is cut too', () => {
+    expect(keepSegments([{ start: 0, end: 1 }, { start: 8, end: 10 }], 10)).toEqual([{ start: 0.85, end: 8.15 }])
+  })
+
+  test('a silence too short to matter after padding is kept', () => {
+    // 0.35 s of silence minus 0.3 s of padding leaves 0.05 s: not worth a cut
+    expect(keepSegments([{ start: 5, end: 5.35 }], 10)).toEqual([{ start: 0, end: 10 }])
+  })
+
+  test('no silence, or only silence, keeps the whole video', () => {
+    expect(keepSegments([], 10)).toEqual([{ start: 0, end: 10 }])
+    expect(keepSegments([{ start: 0, end: 10 }], 10)).toEqual([{ start: 0, end: 10 }])
+  })
+
+  test('tiny bits of sound between long silences are dropped', () => {
+    // A 0.1 s click between two silences is not talking
+    const segments = keepSegments([{ start: 1, end: 4 }, { start: 4.1, end: 7 }], 10)
+    expect(segments).toEqual([
+      { start: 0, end: 1.15 },
+      { start: 6.85, end: 10 }
+    ])
+  })
+
+  test('the closest size for a video kept as it is', () => {
+    expect(nearestSize(1080, 1920)).toBe('reels')
+    expect(nearestSize(720, 1280)).toBe('reels')
+    expect(nearestSize(1920, 1080)).toBe('youtube')
+    expect(nearestSize(1000, 1000)).toBe('square')
+    expect(nearestSize(1080, 1350)).toBe('feed')
+    expect(nearestSize(1440, 1080)).toBe('youtube')
+  })
+})
+
+test.describe('color looks and size', () => {
+  test('None has no filter, every other look has one', () => {
+    expect(lookFilter('none')).toBe('')
+    expect(LOOKS.map((l) => l.id)).toEqual(['none', 'natural', 'warm', 'cool', 'punchy', 'film', 'bw'])
+    for (const look of LOOKS.filter((l) => l.id !== 'none')) {
+      expect(lookFilter(look.id)).toMatch(/^(eq|curves|colorbalance|hue)=/)
+    }
+  })
+
+  test('reframe crops the middle, then scales to the size', () => {
+    expect(reframeFilter('reels')).toBe(
+      "crop='min(iw,ih*1080/1920)':'min(ih,iw*1920/1080)',scale=1080:1920,setsar=1"
+    )
+    expect(reframeFilter('youtube')).toContain('scale=1920:1080')
+    // Kept as it is: only made even, which H.264 needs
+    expect(reframeFilter('keep')).toBe('scale=trunc(iw/2)*2:trunc(ih/2)*2,setsar=1')
+  })
+})
+
+// The value after a flag, like "-filter_complex"
+function flag(args: string[], name: string): string {
+  const i = args.indexOf(name)
+  expect(i, `${name} is missing`).toBeGreaterThanOrEqual(0)
+  return args[i + 1]
+}
+
+test.describe('the ffmpeg command', () => {
+  const base = {
+    input: 'in.mov',
+    output: 'out.mp4.part',
+    hasAudio: true,
+    segments: null,
+    duration: 10,
+    cleanAudio: false,
+    look: 'none' as const,
+    size: 'keep' as const,
+    keepOriginalSound: true
+  }
+
+  test('plain: picture in BT.709, sound in, progress on', () => {
+    const args = buildEditArgs(base)
+    const graph = flag(args, '-filter_complex')
+    expect(graph).toContain('scale=out_color_matrix=bt709:out_range=tv,format=yuv420p[vout]')
+    expect(graph).toContain('[aout]')
+    expect(flag(args, '-colorspace')).toBe('bt709')
+    expect(flag(args, '-color_primaries')).toBe('bt709')
+    expect(flag(args, '-color_trc')).toBe('bt709')
+    expect(flag(args, '-c:v')).toBe('libx264')
+    expect(flag(args, '-f')).toBe('mp4')
+    expect(flag(args, '-progress')).toBe('pipe:1')
+    expect(args[args.length - 1]).toBe('out.mp4.part')
+    expect(args.filter((a) => a === '-i')).toHaveLength(1)
+  })
+
+  test('cuts: each piece is trimmed and joined, picture and sound together', () => {
+    const args = buildEditArgs({
+      ...base,
+      segments: [
+        { start: 0, end: 2.15 },
+        { start: 3.85, end: 10 }
+      ],
+      duration: 8.3
+    })
+    const graph = flag(args, '-filter_complex')
+    expect(graph).toContain('[0:v]split=2[sv0][sv1]')
+    expect(graph).toContain('[0:a]asplit=2[sa0][sa1]')
+    expect(graph).toContain('[sv1]trim=start=3.850:end=10.000,setpts=PTS-STARTPTS[cv1]')
+    expect(graph).toContain('[sa1]atrim=start=3.850:end=10.000,asetpts=PTS-STARTPTS[ca1]')
+    expect(graph).toContain('[cv0][ca0][cv1][ca1]concat=n=2:v=1:a=1')
+  })
+
+  test('clean sound: hum, hiss and loudness filters on the voice', () => {
+    const graph = flag(buildEditArgs({ ...base, cleanAudio: true }), '-filter_complex')
+    expect(graph).toMatch(/highpass=f=\d+/)
+    expect(graph).toContain('afftdn')
+    expect(graph).toMatch(/loudnorm=I=-16/)
+  })
+
+  test('look and size go before the BT.709 step', () => {
+    const graph = flag(buildEditArgs({ ...base, look: 'warm', size: 'square' }), '-filter_complex')
+    const crop = graph.indexOf('crop=')
+    const look = graph.indexOf(lookFilter('warm'))
+    const bt709 = graph.indexOf('out_color_matrix=bt709')
+    expect(crop).toBeGreaterThanOrEqual(0)
+    expect(look).toBeGreaterThan(crop)
+    expect(bt709).toBeGreaterThan(look)
+  })
+
+  test('music starts on its beat, loops, and dips under the voice', () => {
+    const args = buildEditArgs({ ...base, music: { file: 'song.mp3', start: 0.42, tempo: 1.05 } })
+    // The song is looped (-stream_loop before its -i)
+    const songAt = args.indexOf('song.mp3')
+    expect(args.slice(songAt - 3, songAt)).toEqual(['-stream_loop', '-1', '-i'])
+    const graph = flag(args, '-filter_complex')
+    expect(graph).toContain('atrim=start=0.420')
+    expect(graph).toContain('atempo=1.05000')
+    expect(graph).toContain('atrim=0:10.000')
+    expect(graph).toContain('sidechaincompress')
+  })
+
+  test('music with no voice is not ducked', () => {
+    const args = buildEditArgs({ ...base, hasAudio: false, music: { file: 'song.mp3', start: 0, tempo: 1 } })
+    const graph = flag(args, '-filter_complex')
+    expect(graph).not.toContain('sidechaincompress')
+    expect(graph).toContain('[aout]')
+  })
+
+  test('voiceover is mixed in, and the video sound can be left out', () => {
+    const withBoth = flag(buildEditArgs({ ...base, voiceover: 'vo.wav' }), '-filter_complex')
+    expect(withBoth).toContain('[1:a]')
+    expect(withBoth).toContain('[0:a]')
+    expect(withBoth).toMatch(/amix=inputs=2/)
+
+    const onlyVo = buildEditArgs({ ...base, voiceover: 'vo.wav', keepOriginalSound: false })
+    const graph = flag(onlyVo, '-filter_complex')
+    expect(graph).not.toContain('[0:a]')
+    expect(graph).toContain('[1:a]')
+  })
+
+  test('voiceover and music: the music dips under the voiceover', () => {
+    const args = buildEditArgs({
+      ...base,
+      keepOriginalSound: false,
+      voiceover: 'vo.wav',
+      music: { file: 'song.mp3', start: 0, tempo: 1 }
+    })
+    const graph = flag(args, '-filter_complex')
+    expect(graph).toContain('[1:a]')
+    expect(graph).toContain('[2:a]')
+    expect(graph).toContain('sidechaincompress')
+  })
+
+  test('no sound at all: no audio map', () => {
+    const args = buildEditArgs({ ...base, hasAudio: false })
+    expect(args).not.toContain('[aout]')
+    expect(flag(args, '-filter_complex')).not.toContain('[aout]')
+  })
+
+  test('look stills: one picture per look from one frame', () => {
+    const files = LOOKS.map((l) => ({ id: l.id, file: `${l.id}.jpg` }))
+    const args = stillArgs('in.mp4', 1.5, files)
+    expect(flag(args, '-ss')).toBe('1.500')
+    expect(flag(args, '-filter_complex')).toContain(`split=${LOOKS.length}`)
+    for (const f of files) expect(args).toContain(f.file)
+  })
+})
