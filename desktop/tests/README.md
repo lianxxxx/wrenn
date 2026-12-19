@@ -34,12 +34,28 @@ If a test fails, Playwright tries it once more. A test that passes on the second
 - **Claude or ChatGPT.** Three choices show, and Free is greyed out with "Coming in a future update" (clicking it does nothing). Picking ChatGPT (with Codex hidden) saves it right away and shows "Install Codex" and the chatgpt.com link. "Change" goes back to the choices.
 - **Sidebar.** Moves between Home, Templates, Your videos and Settings, and marks where you are.
 - **Small sidebar.** The button at the bottom makes the sidebar narrower (it says so to screen readers), and it stays small after a reload.
-- **Home.** Both cards show, "Edit my video" can't be clicked and says "Coming soon", and a video placed in the videos folder shows up under "Your videos".
+- **Home.** Both cards show and can be clicked, and a video placed in the videos folder shows up under "Your videos".
 - **Template path.** Pick a template, then step 2: size, length and vibe can be picked, Wrenn's music is picked to start with. "Your own song" shows the song box and greys out Next until a song is added. "A new song" with no ElevenLabs key asks for the key and greys out Next. "No music" lets you go on. Step 3 shows, and "Make my video" stays greyed out with no files.
 - **My own prompt.** Save a template (name, prompt, credit): its card shows on the Pick screen with "Inspired by ...", it is saved in `custom-templates.json` and still there after reopening the app, picking it goes to the same steps, and Delete asks on the card first ("Keep it" or "Yes, delete"). After a delete, keyboard focus moves to My own prompt instead of the top of the page.
 - **Settings.** Type an ElevenLabs key, click away, close and reopen the app: the key is still there. On disk the key is encrypted, never plain text (when Windows can encrypt).
 - **Settings: switch AI.** With Codex hidden, pick ChatGPT: the status card says it's not installed, offers "Install Codex", ChatGPT's models show, and settings save `codex` with its default model. Back to Claude: Sonnet again. Free can't be picked.
 - **Settings: models.** Opus says "Best videos", the line about the plan's limit shows, and picking Opus saves it.
+
+`edit-filters.spec.ts` (Edit my video's ffmpeg pieces, no window)
+
+- **Reading ffmpeg.** A video's length, size and sound (an upright phone video swaps width and height), and the pauses silencedetect finds, also one that runs to the end.
+- **Cut list.** Keeps the talking with 0.15 s of padding, cuts quiet starts and ends, leaves pauses too short to matter, drops tiny clicks between pauses, and keeps the whole video when it's all quiet.
+- **The command.** Cuts are trimmed and joined (picture and sound together), the clean-up filters, look and size before the BT.709 step, music that starts on its beat and dips under the voice, a voiceover with or without the video's sound, no audio when there's no sound at all, and the look stills.
+
+`edit-video.spec.ts` (Edit my video, for real)
+
+- Makes a 6 second test video with ffmpeg (a test picture and a tone that goes quiet from 2 s to 4 s), then edits it through the bridge the screens use.
+- **Reads a video.** Length, size, sound, and a still for each of the 7 looks.
+- **Edits a video.** Pauses cut (it's shorter), Wrenn's music, Reels 1080x1920 in BT.709, sound in, no .part file left, and it shows in Your videos as an edit.
+- **Voiceover.** Replaces the video's sound, the size is kept as it is.
+- **Cancel.** Stops the edit mid-save and leaves nothing in the videos folder.
+- **Bad requests.** A missing file, a text file, own music with no song, ElevenLabs, an unknown look or size, and a text file as voiceover all get a plain message.
+- **The screens.** Pick a video, its length and size show, Customize shows the looks on stills from it, make it, and the Done screen opens.
 
 `start-job.spec.ts` (the main process)
 
