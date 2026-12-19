@@ -2,7 +2,8 @@
 // Plain math only (no Electron), so the tests can check it directly.
 //
 // A video has 3 slow parts: the AI (Claude or ChatGPT) making the scene, rendering the
-// frames, and adding the sound. We guess each part from past videos of the same length
+// frames, and adding the sound. With the look check on (Settings), a 4th part sits between
+// the AI and rendering: Wrenn takes stills and the AI fixes what looks bad. We guess each part from past videos of the same length
 // (see timings.ts), and use the real frame count while rendering.
 // The AI part is still called "claude" in the numbers, so saved timings keep working.
 
@@ -10,10 +11,10 @@ import type { AiId } from '../shared/models'
 
 export type VideoLength = '15' | '30' | '60'
 
-// Seconds each part took (or should take)
-export type StageTimes = { claude: number; render: number; sound: number }
+// Seconds each part took (or should take). look is only there when the look check is on.
+export type StageTimes = { claude: number; look?: number; render: number; sound: number }
 
-export type EtaStage = 'claude' | 'render' | 'sound'
+export type EtaStage = 'claude' | 'look' | 'render' | 'sound'
 
 // First-time guesses, before Wrenn has finished any video of that length
 export const DEFAULT_TIMES: Record<VideoLength, StageTimes> = {
@@ -21,6 +22,9 @@ export const DEFAULT_TIMES: Record<VideoLength, StageTimes> = {
   '30': { claude: 360, render: 120, sound: 25 },
   '60': { claude: 540, render: 240, sound: 35 }
 }
+
+// First-time guesses for the look check (stills, then a short second AI run)
+export const DEFAULT_LOOK_TIMES: Record<VideoLength, number> = { '15': 90, '30': 120, '60': 150 }
 
 // The sound part is much slower when ElevenLabs makes a song, so we time it separately.
 // "other" is Wrenn's music, the user's own song, or sound effects only.
@@ -49,7 +53,7 @@ export function averageTimes(
   ai: AiId = 'claude'
 ): StageTimes {
   const all = runs ?? []
-  const avg = (list: PastRun[], key: keyof StageTimes): number =>
+  const avg = (list: PastRun[], key: 'claude' | 'render' | 'sound'): number =>
     list.reduce((sum, r) => sum + r[key], 0) / list.length
   const sameAi = all.filter((r) => (r.ai ?? 'claude') === ai)
   const sameSound = all.filter((r) => (r.kind ?? 'other') === kind)
@@ -59,6 +63,14 @@ export function averageTimes(
     render: all.length > 0 ? avg(all, 'render') : fallback.render,
     sound: sameSound.length > 0 ? avg(sameSound, 'sound') : soundGuess
   }
+}
+
+// The look check's expected seconds: the average of past runs from the same AI that had one
+// (older runs and runs with the look check off have no look time), or the first-time guess.
+export function averageLook(runs: PastRun[] | undefined, fallback: number, ai: AiId = 'claude'): number {
+  const timed = (runs ?? []).filter((r) => typeof r.look === 'number' && (r.ai ?? 'claude') === ai)
+  if (timed.length === 0) return fallback
+  return timed.reduce((sum, r) => sum + (r.look ?? 0), 0) / timed.length
 }
 
 // Adds a finished run and keeps only the newest few for each AI,
@@ -99,10 +111,14 @@ export type EtaInput = {
 // progress: 0 to 1 for the whole video. secondsLeft: never negative.
 export function estimate(input: EtaInput): { progress: number; secondsLeft: number } {
   const { stage, times, stageElapsed } = input
+  // No look time means the look check is off: that part takes no time
+  const look = times.look ?? 0
   let left: number
 
   if (stage === 'claude') {
-    left = partLeft(times.claude, stageElapsed) + times.render + times.sound
+    left = partLeft(times.claude, stageElapsed) + look + times.render + times.sound
+  } else if (stage === 'look') {
+    left = partLeft(look, stageElapsed) + times.render + times.sound
   } else if (stage === 'render') {
     left = renderLeft(input) + times.sound
   } else {
@@ -114,10 +130,11 @@ export function estimate(input: EtaInput): { progress: number; secondsLeft: numb
   let progress = elapsed + left > 0 ? elapsed / (elapsed + left) : 0
   // While the AI still works, the bar stops at the AI's share of the whole video.
   // Otherwise a slow AI run creeps the bar to 99% and says "Almost done" before
-  // rendering has even started.
-  if (stage === 'claude') {
-    const whole = times.claude + times.render + times.sound + SAVE_SECONDS
-    if (whole > 0) progress = Math.min(progress, times.claude / whole)
+  // rendering has even started. The look check (a second AI run) gets the same stop.
+  if (stage === 'claude' || stage === 'look') {
+    const whole = times.claude + look + times.render + times.sound + SAVE_SECONDS
+    const share = stage === 'claude' ? times.claude : times.claude + look
+    if (whole > 0) progress = Math.min(progress, share / whole)
   }
   return { progress: Math.min(0.99, Math.max(0, progress)), secondsLeft: left }
 }

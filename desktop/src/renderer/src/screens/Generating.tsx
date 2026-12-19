@@ -17,6 +17,8 @@ type Props = {
 // The user only waits here: Claude Code runs in the background, no typing.
 // One bar for the whole video, with about how long is left (main/eta.ts makes the guess).
 //   waiting-for-claude -> Claude Code is building the scenes (message says what it's doing)
+//   checking-look      -> look check: the AI looks at stills of its video and fixes what looks bad
+//                         (only for jobs with the look check on: event.lookCheck)
 //   rendering          -> the MP4 is being made (frame / total)
 //   adding-sound       -> music and sound effects are mixed in (message may say e.g. "Making your song")
 //   failed             -> a plain message and Try again
@@ -47,6 +49,7 @@ function Progress({ event, onCancel }: { event: JobEvent; onCancel: () => void }
   if (next.percent !== shown.percent || next.secondsLeft !== shown.secondsLeft) setShown(next)
 
   const building = event.stage === 'waiting-for-claude'
+  const checking = event.stage === 'checking-look'
   const rendering = event.stage === 'rendering'
   const addingSound = event.stage === 'adding-sound'
   const renderPercent =
@@ -54,7 +57,13 @@ function Progress({ event, onCancel }: { event: JobEvent; onCancel: () => void }
   const overall = Math.round(next.percent)
   const timeLeft = timeLeftText(next.secondsLeft, overall)
   // Screen readers hear only when the step changes, not the numbers that tick every second
-  const stepNow = building ? 'Building your scenes' : rendering ? 'Putting your video together' : 'Adding music and sound'
+  const stepNow = building
+    ? 'Building your scenes'
+    : checking
+      ? 'Checking how it looks'
+      : rendering
+        ? 'Putting your video together'
+        : 'Adding music and sound'
 
   return (
     <div className="mx-auto w-full max-w-[640px]">
@@ -91,6 +100,17 @@ function Progress({ event, onCancel }: { event: JobEvent; onCancel: () => void }
           title="Building your scenes"
           text={building ? `${event.message || 'Getting started'}...` : 'Done'}
         />
+        {event.lookCheck && (
+          <>
+            <div className="my-md border-t-2 border-line" />
+            <Step
+              active={checking}
+              done={rendering || addingSound}
+              title="Checking how it looks"
+              text={checking ? 'Looking at pictures of your video...' : rendering || addingSound ? 'Done' : 'Up next'}
+            />
+          </>
+        )}
         <div className="my-md border-t-2 border-line" />
         <Step
           active={rendering}

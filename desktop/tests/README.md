@@ -40,6 +40,7 @@ If a test fails, Playwright tries it once more. A test that passes on the second
 - **Settings.** Type an ElevenLabs key, click away, close and reopen the app: the key is still there. On disk the key is encrypted, never plain text (when Windows can encrypt).
 - **Settings: switch AI.** With Codex hidden, pick ChatGPT: the status card says it's not installed, offers "Install Codex", ChatGPT's models show, and settings save `codex` with its default model. Back to Claude: Sonnet again. Free can't be picked.
 - **Settings: models.** Opus says "Best videos", the line about the plan's limit shows, and picking Opus saves it.
+- **Settings: look check.** "Check the look before rendering" is on at first, and turning it off is saved and still off after reopening the app.
 
 `start-job.spec.ts` (the main process)
 
@@ -65,6 +66,20 @@ If a test fails, Playwright tries it once more. A test that passes on the second
 - **AGENTS.md.** With a site section, a custom brief and extra instructions, the job's `AGENTS.md` (what Codex reads) is byte for byte the same as `CLAUDE.md`.
 - **From the upload screen.** Types the about text, adds a picture and a font, presses "Make my video": the about text is in brief.json and the font is in the job's assets folder.
 
+`look-check.spec.ts` (the look check, with a fake Claude Code that "makes" a video)
+
+- The fake (`workingClaude` in `helpers.ts`) copies the small test scene and writes done.json, so Wrenn really takes stills, runs the review, renders and saves the MP4. It never talks to anyone. Slow, about 15 to 25 seconds each.
+- **On.** The AI runs twice, the second run finds 6 stills in `review/`, the "checking-look" step comes before rendering, and the checked scene is what gets rendered.
+- **Review goes wrong.** The second run breaks the scene and stops without done.json: the first version is put back and the video still comes out.
+- **Off.** The AI runs once, no stills, straight to rendering.
+- **Cancel.** Cancel while the stills are made: no second run, no video.
+- **Progress screen.** "Checking how it looks" shows as its own step, and screen readers hear it when it starts.
+
+`stills.spec.ts` (still pictures, no app window)
+
+- **Stills.** The render CLI's `--stills` saves one PNG per time, at the scene's size.
+- **Times.** A 30 second video gets 6 times, inside the video, sorted and evenly spread. Broken lengths give none.
+
 `eta.spec.ts` (the time left, no window)
 
 - **Progress math.** The guess per part comes from past videos (or a first-time guess), ElevenLabs songs are timed apart from other music, a part that runs long never says zero, rendering uses the real frame speed, the screen never steps back, and the time left reads as "About 3 min left" or "Almost done".
@@ -73,6 +88,11 @@ If a test fails, Playwright tries it once more. A test that passes on the second
 `notify.spec.ts` (the "video finished" notification, no window)
 
 - **When and what.** Notifies only when Wrenn isn't in front (another app, or minimized), never with no window, and says "Your video is ready" or "Your video didn't finish" in plain words. No real notification is shown.
+
+`beats.spec.ts` (the music beat, no window)
+
+- **Finds the beat.** Made-up click tracks at 90, 100, 120 and 128 BPM: the right speed and first beat are found. Silence and very short clips have no beat.
+- **Stretch to 120 BPM.** Songs close to 120 BPM (or half or double) are stretched onto it, songs too far away are left as they are.
 
 `sound.spec.ts` (the sound engine, no window)
 

@@ -26,7 +26,8 @@ import { tmpdir } from 'os'
 import { join } from 'path'
 
 import type { AiStatus, InstallResult } from '../../preload'
-import { isWindows, parseJsonLine, run, runHiddenInstaller } from './shell'
+import { findOnMac, isMac, isWindows, openInMacTerminal, parseJsonLine, run, runHiddenInstaller, unquote } from './shell'
+import { REVIEW_PROMPT } from './review'
 import type { AiHelper } from './types'
 
 // Codex's Windows sandbox that works without admin rights. Fixed text, used on every command
@@ -45,6 +46,9 @@ export async function findCodex(): Promise<string | null> {
   if (lookup.ok && lookup.out) return 'codex'
 
   if (isWindows && existsSync(installedPath())) return `"${installedPath()}"`
+
+  // OpenAI's Mac installer puts it in ~/.local/bin (read from its install.sh on 2026-12-19)
+  if (isMac) return findOnMac('codex')
 
   return null
 }
@@ -122,8 +126,10 @@ export async function openCodexSignIn(): Promise<void> {
       windowsHide: false,
       windowsVerbatimArguments: true
     }).unref()
+  } else if (isMac) {
+    openInMacTerminal(`${codex} login`)
   } else {
-    spawn(codex, ['login'], { detached: true, stdio: 'ignore' }).unref()
+    spawn(unquote(codex), ['login'], { detached: true, stdio: 'ignore' }).unref()
   }
 }
 
@@ -177,8 +183,19 @@ const PROMPT = 'make my video'
 //   --json                      one event per line, for the progress screen
 //   -c windows.sandbox=...      the sandbox that needs no admin (the user's own setting is ignored)
 // Never --dangerously-*, never --add-dir. model comes from our own list (shared/models.ts).
+// prompt is one of our own fixed lines (PROMPT or REVIEW_PROMPT), never user text.
+function command(codex: string, model: string, prompt: string): string {
+  return `${codex} exec --cd . --sandbox workspace-write --skip-git-repo-check --ignore-user-config --ignore-rules --ephemeral --json ${SANDBOX} -m ${model} "${prompt}"`
+}
+
 function runCommand(codex: string, model: string): string {
-  return `${codex} exec --cd . --sandbox workspace-write --skip-git-repo-check --ignore-user-config --ignore-rules --ephemeral --json ${SANDBOX} -m ${model} "${PROMPT}"`
+  return command(codex, model, PROMPT)
+}
+
+// The look check run (see review.ts): same sandbox. The stills are in the job folder,
+// which the sandbox already lets Codex read.
+function reviewCommand(codex: string, model: string): string {
+  return command(codex, model, REVIEW_PROMPT)
 }
 
 // A shell command that writes a file. On Windows, Codex often writes its scenes with
@@ -210,5 +227,6 @@ export const codex: AiHelper = {
   install: installCodex,
   openSignIn: openCodexSignIn,
   runCommand,
+  reviewCommand,
   activity
 }

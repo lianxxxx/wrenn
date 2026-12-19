@@ -2,6 +2,7 @@ import { app, shell, BrowserWindow, ipcMain } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import { helperFor } from './ai'
+import { fixMacPath } from './ai/shell'
 import { isAiId } from '../shared/models'
 import { deleteCustomTemplate, listCustomTemplates, saveCustomTemplate } from './customTemplates'
 import { cancelJob, cleanOldJobs, openClaudeInJob, startJob, stopAllJobs } from './jobs'
@@ -13,6 +14,10 @@ import { startUpdateChecks } from './updates'
 
 // Test-only: Playwright tests point settings at a temp folder, so they never touch real settings
 if (process.env.WRENN_TEST_USER_DATA) app.setPath('userData', process.env.WRENN_TEST_USER_DATA)
+
+// Mac: an app opened from Finder doesn't get the terminal's PATH, so add the usual tool folders
+// (Claude Code, Codex, Homebrew, node). Does nothing on Windows.
+fixMacPath()
 
 // The wrenn-media:// address for playing videos has to be announced before the app is ready
 registerMediaScheme()

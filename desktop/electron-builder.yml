@@ -1,4 +1,5 @@
-# Packages Wrenn as a Windows installer. Build with: npm run dist (see PACKAGING.md)
+# Packages Wrenn as a Windows installer (npm run dist) and a Mac app (npm run dist:mac,
+# built on a Mac by GitHub Actions: .github/workflows/mac-build.yml). See PACKAGING.md.
 appId: com.wrenn.app # same as setAppUserModelId in src/main/index.ts
 productName: Wrenn
 copyright: Copyright (c) 2026 Lian
@@ -14,13 +15,17 @@ files:
   - resources/icon.png
   - "!out/main/render-cli.js" # dev-only terminal tool
 
-# A program can't run from inside app.asar, so ffmpeg.exe goes to app.asar.unpacked
-# (render.ts swaps the path). Only the Windows binary is installed, so only it ships.
+# A program can't run from inside app.asar, so ffmpeg goes to app.asar.unpacked
+# (render.ts swaps the path). npm only installs the ffmpeg for the computer that builds,
+# so a Windows build ships ffmpeg.exe and a Mac build ships ffmpeg (no .exe).
 asarUnpack:
   - node_modules/ffmpeg-static/ffmpeg.exe
+  - node_modules/ffmpeg-static/ffmpeg
   # Its license and build notes stay right next to it (a copy is also in resources/licenses)
   - node_modules/ffmpeg-static/ffmpeg.exe.LICENSE
   - node_modules/ffmpeg-static/ffmpeg.exe.README
+  - node_modules/ffmpeg-static/ffmpeg.LICENSE
+  - node_modules/ffmpeg-static/ffmpeg.README
 
 # Copied next to the app, into process.resourcesPath
 extraResources:
@@ -45,6 +50,8 @@ extraResources:
     filter:
       - ffmpeg.exe.LICENSE
       - ffmpeg.exe.README
+      - ffmpeg.LICENSE
+      - ffmpeg.README
 
 # Only the English language pack from Electron (the app is English only). Saves about 40 MB.
 electronLanguages:
@@ -69,6 +76,27 @@ nsis:
   shortcutName: Wrenn
   # Fixed name (no version), so the landing page can link to releases/latest/download/Wrenn-Setup.exe
   artifactName: Wrenn-Setup.${ext}
+
+# The Mac app. Built on a Mac only (GitHub Actions), once for Apple chips (arm64) and once
+# for Intel (x64), because each needs its own ffmpeg (see the workflow).
+mac:
+  target:
+    - dmg
+    - zip
+  icon: resources/icon.png
+  category: public.app-category.video
+  # Free "ad-hoc" signature, no Apple developer account. Macs with Apple chips won't open an
+  # app with no signature at all (they say it's damaged). Apple still doesn't know the app,
+  # so users see a warning the first time and click Open Anyway (README: Open Wrenn on a Mac).
+  identity: "-"
+  # Hardened runtime would block Electron's own files under an ad-hoc signature
+  hardenedRuntime: false
+  # Fixed name (no version), so the landing page can link to
+  # releases/latest/download/Wrenn-Mac-arm64.dmg (Apple chips) or Wrenn-Mac-x64.dmg (Intel)
+  artifactName: Wrenn-Mac-${arch}.${ext}
+
+dmg:
+  artifactName: Wrenn-Mac-${arch}.${ext}
 
 # Auto updates (src/main/updates.ts): the app looks for new versions in this repo's
 # GitHub Releases. npm run dist writes latest.yml next to the installer.

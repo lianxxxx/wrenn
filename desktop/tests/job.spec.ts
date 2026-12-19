@@ -14,7 +14,9 @@ let picture: string
 
 test.beforeEach(async () => {
   dirs = makeTempDirs()
-  seedSettings(dirs, { setupDone: true })
+  // Look check off: these tests check the time estimate without it.
+  // The look check has its own tests (look-check.spec.ts).
+  seedSettings(dirs, { setupDone: true, lookCheck: false })
   picture = makePicture(join(dirs.root, 'screenshot.png'))
   ;({ app, page } = await launchApp(dirs, { fakeClaude: true }))
   await expect(page.getByRole('heading', { name: /What are we/ })).toBeVisible()

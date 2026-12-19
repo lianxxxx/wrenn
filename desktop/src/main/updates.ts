@@ -33,8 +33,10 @@ function logFailure(error: unknown): void {
 
 // Only in the installed app. Not in npm run dev (there's nothing to update),
 // and not in tests (they must never reach the internet or download anything).
+// Not on a Mac either: Mac updates only install on a signed app, and the Mac app isn't signed.
+// Mac users download the new version from GitHub instead.
 function updatesAllowed(): boolean {
-  return app.isPackaged && !process.env.WRENN_TEST_USER_DATA
+  return app.isPackaged && !process.env.WRENN_TEST_USER_DATA && process.platform !== 'darwin'
 }
 
 // The "Restart" button on the banner. Registered even when updates are off,

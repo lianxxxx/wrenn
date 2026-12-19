@@ -1,0 +1,80 @@
+# Builds the Mac app on a Mac (Wrenn can't be built for Mac on Windows).
+# Run it by hand (Actions tab > Mac build > Run workflow), or push a tag like v0.3.0.
+# The .dmg and .zip files show up under "Artifacts" on the run's page.
+# Nothing is uploaded to a Release by itself: see desktop/PACKAGING.md.
+
+name: Mac build
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    # One build for Apple chips (arm64) and one for Intel (x64).
+    # Each needs its own ffmpeg, so they can't share one "universal" app.
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [arm64, x64]
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: desktop
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      # sample.mp4 isn't in git (*.mp4 is ignored), but the screens import it for the
+      # "Edit my video" preview. Make a short plain stand-in so the build works.
+      - name: Stand-in sample video
+        run: |
+          if [ ! -f src/renderer/src/assets/sample.mp4 ]; then
+            node_modules/ffmpeg-static/ffmpeg -hide_banner -loglevel error \
+              -f lavfi -i color=c=0x1b1b1f:s=1080x1920:d=3 \
+              -c:v libx264 -pix_fmt yuv420p src/renderer/src/assets/sample.mp4
+          fi
+
+      # npm installed the ffmpeg for this runner (arm64). The Intel build needs the Intel one.
+      - name: Intel ffmpeg
+        if: matrix.arch == 'x64'
+        run: |
+          rm -f node_modules/ffmpeg-static/ffmpeg node_modules/ffmpeg-static/ffmpeg.LICENSE node_modules/ffmpeg-static/ffmpeg.README
+          npm_config_arch=x64 node node_modules/ffmpeg-static/install.js
+
+      - name: Check ffmpeg matches the build
+        run: |
+          archs="$(lipo -archs node_modules/ffmpeg-static/ffmpeg)"
+          echo "ffmpeg: $archs"
+          case "$archs" in
+            *${{ matrix.arch == 'x64' && 'x86_64' || 'arm64' }}*) ;;
+            *) echo "ffmpeg is the wrong kind for ${{ matrix.arch }}"; exit 1 ;;
+          esac
+
+      - name: Build
+        run: npm run build
+
+      - name: Package
+        run: npx electron-builder --mac --${{ matrix.arch }} --publish never
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Wrenn-Mac-${{ matrix.arch }}
+          path: |
+            desktop/dist/Wrenn-Mac-${{ matrix.arch }}.dmg
+            desktop/dist/Wrenn-Mac-${{ matrix.arch }}.zip
+          if-no-files-found: error

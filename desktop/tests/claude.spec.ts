@@ -2,6 +2,7 @@
 
 import { expect, test } from '@playwright/test'
 import { claude, signInCommand } from '../src/main/ai/claude'
+import { REVIEW_PROMPT } from '../src/main/ai/review'
 
 test('sign in keeps the quotes around a full Claude Code path (right after a one-click install)', () => {
   const claude = '"C:\\Users\\Lian Mae\\.local\\bin\\claude.exe"'
@@ -36,4 +37,12 @@ test("Claude's activity reads tool calls from stream-json", () => {
   expect(claude.activity(toolCall('Bash'))).toBeUndefined()
   expect(claude.activity('not json at all')).toBeUndefined()
   expect(claude.activity(JSON.stringify({ type: 'user', message: { content: [] } }))).toBeUndefined()
+})
+
+test("Claude's look check command is the same as the video command, with the review prompt", () => {
+  const run = claude.runCommand('claude', 'sonnet')
+  const review = claude.reviewCommand('claude', 'sonnet')
+  // Same tools, limits and model: only the prompt changes
+  expect(review).toBe(run.replace('"make my video"', `"${REVIEW_PROMPT}"`))
+  expect(review).toContain('--allowedTools "Read,Write,Edit,Glob,Grep"')
 })
