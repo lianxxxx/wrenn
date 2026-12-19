@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Wrenn video</title>
+    <!--
+      STARTER SCENE. This is a placeholder so the renderer can be tested before
+      Claude Code writes the real video. Claude Code replaces the content below,
+      but keeps the same setup: GSAP + wrenn.js, one paused timeline, Wrenn.install().
+    -->
+    <style>
+      @font-face {
+        font-family: "Figtree";
+        src: url("fonts/Figtree-Variable.woff2") format("woff2");
+        font-weight: 300 900;
+        font-display: block;
+      }
+
+      :root {
+        /* Colors: a neutral base, ink, and ONE accent from the user's brand. Replace with the brand's own. */
+        --bg: #f6f5f2;   /* neutral base (off-white or near-black) */
+        --ink: #151515;  /* text */
+        --muted: #8a8986; /* quiet text: ink mixed toward the base */
+        --accent: #2f5bd3; /* the brand's main color, used small */
+
+        --font-display: "Figtree", system-ui, sans-serif;
+        --font-body: "Figtree", system-ui, sans-serif;
+      }
+
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+
+      html, body {
+        overflow: hidden;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: var(--font-body);
+        -webkit-font-smoothing: antialiased;
+      }
+
+      .stage { position: absolute; inset: 0; overflow: hidden; }
+      .layer { position: absolute; inset: 0; }
+
+      /* A thin accent rule under the line. Keep shapes small and quiet. */
+      .anchor {
+        position: absolute;
+        width: calc(var(--u) * 24);
+        height: calc(var(--u) * 0.8);
+        border-radius: 0;
+        background: var(--accent);
+        will-change: transform;
+      }
+
+      .headline {
+        position: absolute;
+        font-family: var(--font-display);
+        font-weight: 600;
+        font-size: calc(var(--u) * 12);
+        line-height: 1.05;
+        letter-spacing: -0.02em;
+        text-align: center;
+      }
+
+      .label {
+        position: absolute;
+        font-weight: 600;
+        font-size: calc(var(--u) * 7);
+        line-height: 1;
+        letter-spacing: -0.02em;
+        text-align: center;
+      }
+
+      /* Placeholder "screenshot" drawn in CSS so the starter needs no assets. */
+      .fake-shot { background: #f6f5f1; position: relative; }
+      .fake-shot b { position: absolute; border-radius: calc(var(--u) * 0.8); background: #dedbd2; }
+    </style>
+  </head>
+  <body>
+    <div class="stage" id="stage">
+      <div class="anchor" id="anchor"></div>
+      <div class="layer" id="hook"><h1 class="headline" id="hook-text">Your brand</h1></div>
+      <div class="layer" id="feature"><p class="label" id="feature-label">Your best feature</p></div>
+      <div class="layer" id="ending"><h2 class="headline" id="ending-text">Your ending text</h2></div>
+    </div>
+
+    <script src="vendor/gsap.min.js"></script>
+    <script src="wrenn.js"></script>
+    <script>
+      (async () => {
+        // 1. Settings (copied from ../brief.json by Claude Code)
+        const VIDEO = { size: "reels", duration: 8, vibe: "clean" };
+
+        const C = Wrenn.canvas(VIDEO.size);
+        const v = Wrenn.vibe(VIDEO.vibe);
+        const tl = gsap.timeline({ paused: true });
+        const S = C.safe;
+
+        await Wrenn.fontsReady(); // measure text only after fonts are in
+
+        // 2. Layout (pixel values come from the canvas, so every size works)
+        const hookText = document.getElementById("hook-text");
+        const endText = document.getElementById("ending-text");
+        const label = document.getElementById("feature-label");
+        for (const el of [hookText, endText, label]) {
+          el.style.left = S.left + "px";
+          el.style.width = S.width + "px";
+        }
+        hookText.style.top = C.cy - hookText.offsetHeight / 2 + "px";
+        endText.style.top = C.cy - endText.offsetHeight / 2 + "px";
+
+        // Placeholder screenshot in a device frame
+        const shot = document.createElement("div");
+        shot.className = "wrenn-fill fake-shot";
+        const rand = Wrenn.random(3);
+        for (let i = 0; i < 9; i++) {
+          const b = document.createElement("b");
+          b.style.left = 6 + rand() * 50 + "%";
+          b.style.top = 8 + i * 10 + "%";
+          b.style.width = 20 + rand() * 30 + "%";
+          b.style.height = "5%";
+          if (i === 4) b.style.background = getComputedStyle(document.documentElement).getPropertyValue("--accent");
+          shot.appendChild(b);
+        }
+        const labelGap = C.u * 6;
+        const frameMaxH = S.height - label.offsetHeight - labelGap;
+        const device = Wrenn.device(shot, { aspect: 0.66, maxWidth: S.width * 0.92, maxHeight: frameMaxH });
+        document.getElementById("feature").appendChild(device.el);
+        const groupH = label.offsetHeight + labelGap + device.height;
+        const groupTop = C.cy - groupH / 2;
+        label.style.top = groupTop + "px";
+        device.place(C.cx, groupTop + label.offsetHeight + labelGap + device.height / 2);
+
+        // 3. Timeline
+        // A thin accent rule that sits under the hook, then under the ending line
+        const anchor = document.getElementById("anchor");
+        const A = anchor.offsetWidth;
+        const ruleY = (el) => parseFloat(el.style.top) + el.offsetHeight + C.u * 4;
+        gsap.set(anchor, { x: C.cx - A / 2, y: ruleY(hookText), scaleX: 0, transformOrigin: "0% 50%" });
+
+        // Hook (0 to 2s)
+        Wrenn.reveal(tl, hookText, { at: 0.3, vibe: v });
+        tl.to(anchor, { scaleX: 1, duration: v.d(0.7), ease: v.enter }, 0.5);
+        Wrenn.hide(tl, hookText, { at: 1.7, vibe: v });
+        tl.to(anchor, { scaleX: 0, transformOrigin: "100% 50%", duration: v.d(0.4), ease: v.exit }, 1.7);
+
+        // Feature (2 to 5.8s): one screen, one label, one move
+        tl.fromTo(device.el, { y: C.u * 12, autoAlpha: 0 }, { y: 0, autoAlpha: 1, duration: v.d(0.8), ease: v.enter }, 2.0);
+        Wrenn.reveal(tl, label, { at: 2.3, vibe: v });
+        tl.to(device.el, { scale: 1.03, duration: 3.2, ease: "power1.inOut" }, 2.4); // slow push so it never freezes
+        device.focus(tl, { x: 0.35, y: 0.45, zoom: 1.6, at: 3.0, duration: v.d(1.1), ease: v.move });
+        device.focus(tl, { x: 0.5, y: 0.5, zoom: 1, at: 4.6, duration: v.d(0.7), ease: v.move });
+        Wrenn.hide(tl, label, { at: 5.3, vibe: v });
+        tl.to(device.el, { y: -C.u * 12, autoAlpha: 0, duration: v.d(0.4), ease: v.exit }, 5.4);
+
+        // Ending (5.8 to 8s): the line, with the rule drawing in under it
+        tl.set(anchor, { y: ruleY(endText), transformOrigin: "0% 50%" }, 5.8);
+        Wrenn.reveal(tl, endText, { at: 5.9, vibe: v });
+        tl.to(anchor, { scaleX: 1, duration: v.d(0.7), ease: v.enter }, 6.2);
+
+        // 4. Hand the timeline to the renderer. Always last.
+        Wrenn.install({ timeline: tl, duration: VIDEO.duration });
+      })().catch(Wrenn.fail);
+    </script>
+  </body>
+</html>

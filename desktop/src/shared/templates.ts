@@ -7,7 +7,8 @@ export type TemplateLength = '15' | '30' | '60'
 // screens: at least one screenshot or recording
 // logo: a logo file (screenshots are optional)
 // words: the user's own lines in the "about" box (no files needed)
-export type TemplateNeeds = 'screens' | 'logo' | 'words'
+// talk: a video of the user talking, or just their voice (Wrenn writes down what they say)
+export type TemplateNeeds = 'screens' | 'logo' | 'words' | 'talk'
 
 export type TemplateRules = {
   needs: TemplateNeeds
@@ -20,7 +21,9 @@ export const TEMPLATE_RULES: Record<string, TemplateRules> = {
   'kinetic-typography': { needs: 'words', lengths: ['15', '30'] },
   'product-launch': { needs: 'screens', lengths: ['15', '30'] },
   'product-explainer': { needs: 'screens', lengths: ['30', '60'] },
-  showreel: { needs: 'screens', lengths: ['15', '30'] }
+  showreel: { needs: 'screens', lengths: ['15', '30'] },
+  // The length is the most it can be: the video is as long as the talk, cut at this length
+  'talk-subtitles': { needs: 'talk', lengths: ['15', '30', '60'] }
 }
 
 // Templates not in the list (older ones, and the user's own prompt templates) work like the

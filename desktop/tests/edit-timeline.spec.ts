@@ -262,7 +262,6 @@ test('the editor: split at the playhead, delete a piece, save, and it opens on D
 
   await expect(page.getByRole('heading', { name: 'Edit your video' })).toBeVisible()
   await expect(page.getByRole('button', { name: /Video piece 1 of 1/ })).toBeVisible()
-  // The subtitles engine plugs in here later
   await expect(page.getByRole('heading', { name: 'Subtitles' })).toBeVisible()
 
   // Space plays and pauses
@@ -285,8 +284,24 @@ test('the editor: split at the playhead, delete a piece, save, and it opens on D
   await expect(page.getByRole('button', { name: /Video piece 1 of 1/ })).toBeVisible()
   await expect(page.getByText('Your video: 0:03.0')).toBeVisible()
 
-  // Square, then save
-  await page.getByRole('radio', { name: /Square/ }).check({ force: true })
+  // Subtitles: off to start with, the choices show once they're on
+  const subtitles = page.getByRole('switch', { name: 'Add subtitles' })
+  await expect(subtitles).toHaveAttribute('aria-checked', 'false')
+  await expect(page.getByRole('radio', { name: /Box/ })).toHaveCount(0)
+  await subtitles.click()
+  await expect(page.getByRole('radio', { name: /Plain/ })).toBeChecked()
+  await expect(page.getByRole('radio', { name: 'White' })).toBeChecked()
+  await expect(page.getByRole('radio', { name: /Low/ })).toBeChecked()
+  await page.getByRole('radio', { name: /Box/ }).check({ force: true })
+  await page.getByRole('radio', { name: 'Yellow' }).check({ force: true })
+  await expect(page.getByRole('radio', { name: 'Yellow' })).toBeChecked()
+  // Off again, so this save doesn't need the speech model
+  await subtitles.click()
+  await expect(subtitles).toHaveAttribute('aria-checked', 'false')
+
+  // Square, then save (click its card: the side panel scrolled while the subtitles were open)
+  await page.locator('label').filter({ hasText: 'Square' }).click()
+  await expect(page.getByRole('radio', { name: /Square/ })).toBeChecked()
   await page.getByRole('button', { name: 'Save my video' }).click()
   await expect(page.getByRole('heading', { name: 'Your video is ready' })).toBeVisible({ timeout: 60_000 })
   await expect(page.getByText(/my clip edit .*\.mp4/)).toBeVisible()
@@ -296,4 +311,40 @@ test('the editor: split at the playhead, delete a piece, save, and it opens on D
   expect(log).toMatch(/1080x1080/)
   expect(seconds(log)).toBeGreaterThan(2.8)
   expect(seconds(log)).toBeLessThan(3.3)
+})
+
+// The whole subtitles path with the real speech model: Windows' own voice talks over a plain
+// dark video, the editor saves with subtitles on, and words show up in the low band.
+// Needs the model on disk already (no download in tests): set WRENN_TEST_MODELS_DIR.
+test('subtitles: the talk is written down and burned in, above the app buttons', async () => {
+  test.skip(!process.env.WRENN_TEST_MODELS_DIR || process.platform !== 'win32', 'Set WRENN_TEST_MODELS_DIR to a folder with the speech model (Windows only)')
+  test.slow()
+  const wav = join(dirs.root, 'talk.wav')
+  const { execFileSync } = await import('child_process')
+  execFileSync('powershell', [
+    '-NoProfile',
+    '-Command',
+    `Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; $s.SetOutputToWaveFile('${wav}'); $s.Speak('Hi there. Today I will show you how it works.'); $s.Dispose()`
+  ])
+  const video = join(dirs.root, 'talk.mp4')
+  ffmpeg(['-y', '-f', 'lavfi', '-i', 'color=c=0x102030:s=1080x1920:r=30', '-i', wav, '-shortest', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', video])
+  const length = seconds(info(video))
+
+  const result = await runEdit(page, {
+    ...base,
+    video,
+    timeline: { video: [{ id: 'a', start: 0, end: length }], voice: [], sound: [], volume: { video: 1, voice: 1, sound: 1 }, duck: true },
+    subtitles: { on: true, style: 'plain', color: '#ffffff', position: 'low' }
+  })
+  expect(result.stage, result.message).toBe('done')
+  expect(result.message).toBeUndefined()
+
+  // The brightest the low band gets (the line sits 22% up from the bottom)
+  let brightest = 0
+  for (let t = 0.5; t < length; t += 0.5) {
+    const raw = execFileSync(require('ffmpeg-static') as string, ['-v', 'error', '-ss', t.toFixed(2), '-i', result.video!.filePath, '-frames:v', '1', '-vf', 'crop=1080:130:0:1380,format=gray', '-f', 'rawvideo', 'pipe:1'])
+    brightest = Math.max(brightest, raw.reduce((sum, v) => sum + v, 0) / raw.length)
+  }
+  // The plain dark video is about 30 here: white words lift it
+  expect(brightest).toBeGreaterThan(40)
 })

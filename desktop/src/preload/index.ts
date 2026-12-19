@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 
 import type { AiId, FreeModel, FreeProvider } from '../shared/models'
+import type { SubtitleSettings } from '../shared/subtitles'
 import type { Timeline } from '../shared/timeline'
 import type { AiVoiceId } from '../shared/voices'
 
@@ -143,20 +144,38 @@ export type JobRequest = {
   voiceFile?: string
   // Only when voice is "ai": which voice reads it (see shared/voices.ts)
   aiVoice?: AiVoiceId
+  // "Talk + subtitles" only: real path of the user's talking video or voice recording,
+  // how the subtitles look, and "Add a little motion"
+  talkFile?: string
+  subtitles?: SubtitleSettings
+  motion?: boolean
 }
 
 // Sent by the main process while a video is being made
 //   waiting-for-claude -> the job folder is ready, Claude Code works in the background, waiting for done.json
 //   checking-look      -> look check (Settings): Wrenn takes stills and the AI fixes what looks bad
 //   rendering          -> turning the scene into an MP4 (frame / total)
+//   listening          -> "Talk + subtitles" only, before the AI: the speech model (first time) and
+//                         writing down the talk (message says which)
 //   recording-voice    -> AI voice only: ElevenLabs reads the AI's script
+//   adding-subtitles   -> "Talk + subtitles" only: burning the subtitles into the MP4
 //   adding-sound       -> mixing the music and sound effects into the MP4 (message may say e.g. "Making your song")
 //   done               -> finished, video is set
 //   failed             -> something broke, message says what (plain words)
 //   cancelled          -> the user pressed Cancel
 export type JobEvent = {
   jobId: string
-  stage: 'waiting-for-claude' | 'checking-look' | 'rendering' | 'recording-voice' | 'adding-sound' | 'done' | 'failed' | 'cancelled'
+  stage:
+    | 'listening'
+    | 'waiting-for-claude'
+    | 'checking-look'
+    | 'rendering'
+    | 'adding-subtitles'
+    | 'recording-voice'
+    | 'adding-sound'
+    | 'done'
+    | 'failed'
+    | 'cancelled'
   frame?: number
   total?: number
   video?: VideoInfo
@@ -169,6 +188,8 @@ export type JobEvent = {
   lookCheck?: boolean
   // True when this job has the AI voice (the screen then shows "Recording the voice")
   aiVoice?: boolean
+  // True for "Talk + subtitles" (the screen then shows "Listening to your talk" and "Adding the subtitles")
+  talk?: boolean
 }
 
 // "Edit my video" (see main/edit/). One-tap color looks for the user's own footage.
@@ -202,6 +223,8 @@ export type EditRequest = {
   // The editor's timeline (see shared/timeline.ts). When it's there, Wrenn uses it instead of
   // cutPauses, music and voiceover: the user's own cuts, voice clips and sounds.
   timeline?: Timeline
+  // Subtitles burned into the editor's export (off when missing)
+  subtitles?: SubtitleSettings
 }
 
 // What the editor can add to the Music and sound track. file is the real path, url plays it.
@@ -213,7 +236,8 @@ export type EditSounds = {
 // Sent while a video is being edited. step: where it is (the screen shows these as a list).
 //   reading -> reading the video, music -> getting the song ready, cutting -> finding the pauses,
 //   saving -> the one big ffmpeg run (progress 0 to 1)
-export type EditStep = 'reading' | 'cutting' | 'music' | 'saving'
+//   speech-model -> downloading the speech model (first time only), subtitles -> writing down the talk
+export type EditStep = 'reading' | 'cutting' | 'music' | 'speech-model' | 'subtitles' | 'saving'
 export type EditEvent = {
   jobId: string
   stage: 'working' | 'done' | 'failed' | 'cancelled'
@@ -290,6 +314,8 @@ const api = {
   editSounds: (): Promise<EditSounds> => ipcRenderer.invoke('edit-sounds'),
   saveRecording: (data: Uint8Array): Promise<string> => ipcRenderer.invoke('save-recording', data),
   askMicrophone: (): Promise<boolean> => ipcRenderer.invoke('ask-microphone'),
+  // Subtitles: is the speech model on this computer yet, and how big the one-time download is (MB)
+  speechModel: (): Promise<{ ready: boolean; mb: number }> => ipcRenderer.invoke('speech-model'),
   onEditEvent: (callback: (event: EditEvent) => void): (() => void) => {
     const listener = (_: unknown, event: EditEvent): void => callback(event)
     ipcRenderer.on('edit-event', listener)

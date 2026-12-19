@@ -1,0 +1,10 @@
+{
+  "brandName": "Your brand",
+  "endingText": "Your ending text",
+  "size": "reels",
+  "length": "30",
+  "vibe": "clean",
+  "talk": { "kind": "video", "file": "assets/talk.mp4", "seconds": 12.5 },
+  "subtitles": { "position": "low", "band": { "top": 1270, "bottom": 1520 } },
+  "motion": false
+}

@@ -4,10 +4,13 @@ import { StoppedNote } from '../components/CancelButton'
 import { FileDrop } from '../components/FileDrop'
 import { ScreenTitle } from '../components/ScreenTitle'
 import { SiteGrabber } from '../components/SiteGrabber'
+import { SubtitleOptions } from '../components/SubtitleOptions'
 import { TextArea } from '../components/TextArea'
 import { TextField } from '../components/TextField'
-import type { SiteGrab, TemplateDraft } from '../data'
+import { Toggle } from '../components/Toggle'
+import { songTypes, type SiteGrab, type TemplateDraft } from '../data'
 import { MAX_ABOUT, MAX_EXTRA } from '../../../shared/limits'
+import { brandColorOf } from '../../../shared/subtitles'
 import { rulesFor } from '../../../shared/templates'
 
 type Props = {
@@ -41,11 +44,19 @@ export function TemplateUpload({ draft, onChange, onSiteGrabbed, onBack, onGener
       ? draft.photos.length > 0 || draft.recordings.length > 0 || hasLink
       : needs === 'logo'
         ? draft.logo.length > 0
-        : draft.about.trim() !== ''
+        : needs === 'talk'
+          ? draft.talkFile.length > 0
+          : draft.about.trim() !== ''
   const ready = hasMain && hasName
   // Says exactly what's missing. For "screens", a logo or font alone doesn't count.
   const mainMissing =
-    needs === 'screens' ? 'your website link, a screenshot or a recording' : needs === 'logo' ? 'your logo' : 'your words'
+    needs === 'screens'
+      ? 'your website link, a screenshot or a recording'
+      : needs === 'logo'
+        ? 'your logo'
+        : needs === 'talk'
+          ? 'your talk'
+          : 'your words'
   const missing = !hasName && !hasMain
     ? `Add your brand name and ${mainMissing}.`
     : !hasName
@@ -56,7 +67,9 @@ export function TemplateUpload({ draft, onChange, onSiteGrabbed, onBack, onGener
       ? 'Screenshots and short screen recordings work best.'
       : needs === 'logo'
         ? 'Your logo is the star here.'
-        : 'Type what the video should say. Wrenn makes the words move.'
+        : needs === 'talk'
+          ? 'Add a video of you talking, or just your voice. Wrenn writes down what you say.'
+          : 'Type what the video should say. Wrenn makes the words move.'
 
   return (
     // One column, top to bottom: forms are easier to follow with one field at a time
@@ -77,6 +90,35 @@ export function TemplateUpload({ draft, onChange, onSiteGrabbed, onBack, onGener
           value={draft.brandName}
           onChange={(e) => onChange({ brandName: e.target.value })}
         />
+        {needs === 'talk' && (
+          <>
+            <FileDrop
+              label="Your talk"
+              hint="A video of you talking, or a voice recording. One file."
+              accept={`video/*,${songTypes}`}
+              typeHint="an MP4 or MOV video, or an MP3, WAV or M4A recording"
+              files={draft.talkFile}
+              onFiles={(talkFile) => onChange({ talkFile })}
+            />
+            <section className="flex flex-col gap-sm" aria-labelledby="talk-subtitles-title">
+              <h2 id="talk-subtitles-title" className="text-[0.9375rem] font-semibold text-navy">
+                Subtitles
+              </h2>
+              <SubtitleOptions
+                alwaysOn
+                value={draft.subtitles}
+                onChange={(subtitles) => onChange({ subtitles })}
+                brandColor={brandColorOf(draft.site?.colors)}
+              />
+            </section>
+            <Toggle
+              label="Add a little motion"
+              hint="Small zooms and a key word popping up now and then."
+              checked={draft.motion}
+              onChange={(motion) => onChange({ motion })}
+            />
+          </>
+        )}
         {needs === 'words' ? (
           <TextArea
             label="Your words"
@@ -111,6 +153,16 @@ export function TemplateUpload({ draft, onChange, onSiteGrabbed, onBack, onGener
             accept="image/*"
             files={draft.logo}
             onFiles={(logo) => onChange({ logo })}
+          />
+        )}
+        {needs === 'talk' && (
+          <FileDrop
+            label="Screenshots (optional)"
+            hint="Shown while you talk about them. Handy when you add just your voice."
+            accept="image/*"
+            multiple
+            files={draft.photos}
+            onFiles={(photos) => onChange({ photos })}
           />
         )}
         {needs === 'screens' && (

@@ -2,6 +2,7 @@
 // Types the main process also uses come from the preload (the contract), so both sides agree.
 import type { EditLook, EditProbe, EditRequest, GrabbedFile, JobRequest, MusicChoice, SiteBrand, SiteGrab, SizeId, VideoInfo, VoiceChoice } from '../../preload'
 import { AUDIO_EXTS } from '../../shared/limits'
+import { DEFAULT_SUBTITLES, type SubtitleSettings } from '../../shared/subtitles'
 import type { AudioClip, Timeline } from '../../shared/timeline'
 import { rulesFor } from '../../shared/templates'
 import { AI_VOICES, DEFAULT_AI_VOICE, type AiVoiceId } from '../../shared/voices'
@@ -85,6 +86,13 @@ export const templates: Template[] = [
     available: true,
     color: 'bg-sky',
     credit: '@stephanlivera'
+  },
+  {
+    id: 'talk-subtitles',
+    name: 'Talk + subtitles',
+    description: 'You talk, Wrenn adds subtitles and clean scenes.',
+    available: true,
+    color: 'bg-lime'
   }
 ]
 
@@ -159,6 +167,11 @@ export type TemplateDraft = {
   // The address typed in "Grab from my site", and the colors and fonts it found
   siteUrl: string
   site?: SiteBrand
+  // "Talk + subtitles" only: one video of the user talking, or one voice recording,
+  // how the subtitles look, and "Add a little motion"
+  talkFile: File[]
+  subtitles: SubtitleSettings
+  motion: boolean
 }
 
 export const emptyTemplateDraft: TemplateDraft = {
@@ -179,7 +192,17 @@ export const emptyTemplateDraft: TemplateDraft = {
   voice: 'none',
   voiceFile: [],
   aiVoice: DEFAULT_AI_VOICE,
-  siteUrl: ''
+  siteUrl: '',
+  talkFile: [],
+  subtitles: { ...DEFAULT_SUBTITLES, on: true },
+  motion: false
+}
+
+// The talk for startJob ("Talk + subtitles" only)
+export function draftTalk(draft: TemplateDraft): Pick<JobRequest, 'talkFile' | 'subtitles' | 'motion'> {
+  const talk = draft.talkFile[0]
+  if (rulesFor(draft.templateId).needs !== 'talk' || !talk) return {}
+  return { talkFile: window.api.getPathForFile(talk), subtitles: draft.subtitles, motion: draft.motion }
 }
 
 // A sound clip in the editor: the clip, plus an address the preview can play
@@ -199,6 +222,8 @@ export type EditDraft = {
   cleanAudio: boolean
   look: EditLook
   size: SizeId | 'keep'
+  // Burned in when the video is saved (off to start with)
+  subtitles: SubtitleSettings
 }
 
 export const emptyEditDraft: EditDraft = {
@@ -206,7 +231,8 @@ export const emptyEditDraft: EditDraft = {
   timeline: null,
   cleanAudio: true,
   look: 'none',
-  size: 'keep'
+  size: 'keep',
+  subtitles: DEFAULT_SUBTITLES
 }
 
 // The volume each track starts at. Music sits under the talking.
@@ -251,7 +277,8 @@ export function editRequest(draft: EditDraft): EditRequest {
     keepOriginalSound: true,
     look: draft.look,
     size: draft.size,
-    timeline: t ? { ...t, voice: t.voice.map(strip), sound: t.sound.map(strip) } : undefined
+    timeline: t ? { ...t, voice: t.voice.map(strip), sound: t.sound.map(strip) } : undefined,
+    subtitles: draft.subtitles
   }
 }
 

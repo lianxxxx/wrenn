@@ -131,6 +131,7 @@ More on templates and the scene rules in [desktop/templates/README.md](desktop/t
   - Product launch: [@twoclipping](https://x.com/twoclipping/status/2103835273813496100)
   - Explainer: [@finnardley](https://x.com/finnardley/status/2114305886420086817)
   - Showreel: [@stephanlivera](https://x.com/stephanlivera/status/2103315922098470926)
+  - Talk + subtitles is Wrenn's own, not based on a creator's video.
 - **Music**: CC0 songs from [Free Music Archive](https://freemusicarchive.org/) by HoliznaCC0, Loyalty Freak Music, Komiku, Metre, Ondrosik, John Bartmann and Anonymous420.
 - **Sound effects**: CC0 sounds by [Kenney](https://www.kenney.nl/), plus a few made for Wrenn.
 - Full list of every song and sound, with links: [desktop/resources/CREDITS.md](desktop/resources/CREDITS.md).
@@ -138,10 +139,12 @@ More on templates and the scene rules in [desktop/templates/README.md](desktop/t
 - **[Devices.css](https://github.com/picturepan2/devices.css)** 0.2.0 by Yan Zhu, for the phone, laptop and tablet frames in the videos. MIT License (copy in `desktop/templates/feature-walkthrough/template/scene/vendor/devices.LICENSE.txt`).
 - **Fonts**: [Figtree](https://github.com/erikdkennedy/figtree) by Erik Kennedy and Bubblegum Sans by Angel Koziupa and Alejandro Paul, both under the SIL Open Font License 1.1.
 - **[FFmpeg](https://ffmpeg.org/)**, through [ffmpeg-static](https://github.com/eugeneware/ffmpeg-static). The Windows build Wrenn ships is a GPL build (GPL v3). The Mac build ships with its own license file, in the app's `licenses` folder. See [ffmpeg.org/legal.html](https://ffmpeg.org/legal.html).
+- **[Transformers.js](https://github.com/huggingface/transformers.js)** by Hugging Face (Apache 2.0) and **[ONNX Runtime](https://onnxruntime.ai/)** by Microsoft (MIT), to turn speech into subtitles on your own computer.
+- **[Whisper](https://github.com/openai/whisper)** by OpenAI (MIT), the speech model, in the ONNX version [onnx-community/whisper-base_timestamped](https://huggingface.co/onnx-community/whisper-base_timestamped). Wrenn downloads it once (about 80 MB) the first time you add subtitles. After that it works offline.
 - **[Electron](https://www.electronjs.org/)**, **[React](https://react.dev/)** and **[Tailwind CSS](https://tailwindcss.com/)** for the app.
 
 ## License
 
 Wrenn's code is under the [MIT License](LICENSE).
 
-The parts that come from others keep their own licenses: the songs and sound effects are CC0, the fonts are under the SIL Open Font License, GSAP is under GreenSock's standard license, Devices.css is MIT, and FFmpeg is under its own license (GPL for the build Wrenn ships).
+The parts that come from others keep their own licenses: the songs and sound effects are CC0, the fonts are under the SIL Open Font License, GSAP is under GreenSock's standard license, Devices.css is MIT, Transformers.js is Apache 2.0, ONNX Runtime and Whisper are MIT, and FFmpeg is under its own license (GPL for the build Wrenn ships).

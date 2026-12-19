@@ -14,6 +14,7 @@ import { Button } from '../components/Button'
 import { StoppedNote } from '../components/CancelButton'
 import { ChoiceGroup } from '../components/ChoiceGroup'
 import { ScreenTitle } from '../components/ScreenTitle'
+import { SubtitleOptions } from '../components/SubtitleOptions'
 import { Timeline, type Selection } from '../components/Timeline'
 import { Toggle } from '../components/Toggle'
 import {
@@ -625,10 +626,10 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
               <ChoiceGroup legend="Video size" name="edit-size" columns="grid-cols-1" value={draft.size} onChange={(size) => onChange({ size })} options={sizeOptions} />
             </Section>
 
-            {/* Subtitles: the subtitles engine (main/subtitles/, branch feat/subtitles) plugs in here */}
+            {/* Subtitles: written down and burned in when the video is saved (main/subtitles/) */}
             <Section title="Subtitles">
               <div data-slot="subtitles">
-                <p className="text-[0.8125rem] font-medium text-navy-body">Coming soon.</p>
+                <SubtitleOptions value={draft.subtitles} onChange={(subtitles) => onChange({ subtitles })} />
               </div>
             </Section>
           </div>

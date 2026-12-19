@@ -11,7 +11,8 @@
 import type { WebContents } from 'electron'
 import { randomBytes } from 'crypto'
 import { existsSync, statSync } from 'fs'
-import { readdir, rename, rm } from 'fs/promises'
+import { mkdtemp, readdir, rename, rm } from 'fs/promises'
+import { tmpdir } from 'os'
 import { basename, extname, isAbsolute, join } from 'path'
 
 import type { EditEvent, EditLook, EditRequest, SizeId } from '../../preload'
@@ -19,8 +20,10 @@ import { AUDIO_EXTS } from '../../shared/limits'
 import { isUsableSong, wrennSong } from '../audio'
 import { beatPlan } from '../audio/beats'
 import { addVideo, outputDir, SIZES } from '../library'
-import { parseTimeline, timelineLength, type Timeline } from '../../shared/timeline'
-import { buildEditArgs, buildTimelineArgs, LOOKS } from './filters'
+import { parseSubtitleSettings, type SubtitleSettings } from '../../shared/subtitles'
+import { clipStarts, parseTimeline, timelineLength, type Timeline } from '../../shared/timeline'
+import { ensureModel, modelReady, placeWords, subtitleFontsDir, transcribe, writeSubtitleFile, type Word } from '../subtitles'
+import { buildEditArgs, buildTimelineArgs, LOOKS, SIZE_PX } from './filters'
 import { abortError, findPauses, probeVideo, runFfmpeg } from './probe'
 import { keepSegments, nearestSize, totalLength, type Segment, type VideoProbe } from './parse'
 
@@ -35,8 +38,11 @@ const MIN_CUT_LENGTH = 1
 const AFTER_READING = 0.03
 const AFTER_CUTTING = 0.1
 const AFTER_MUSIC = 0.15
+// With subtitles: the one-time model download, then writing down the talk
+const AFTER_MODEL = 0.2
+const AFTER_SUBTITLES = 0.3
 
-type Checked = Omit<EditRequest, 'timeline'> & { probe: VideoProbe; timeline?: Timeline }
+type Checked = Omit<EditRequest, 'timeline' | 'subtitles'> & { probe: VideoProbe; timeline?: Timeline; subtitles: SubtitleSettings }
 
 type RunningEdit = {
   id: string
@@ -85,6 +91,8 @@ export async function checkEditRequest(input: unknown): Promise<Checked> {
 
   return {
     timeline,
+    // Only the editor sends them, and only its export burns them in
+    subtitles: parseSubtitleSettings(r.subtitles),
     video,
     cutPauses: r.cutPauses !== false,
     cleanAudio: r.cleanAudio !== false,
@@ -194,6 +202,67 @@ async function save(
   send(edit, { stage: 'done', video, message: note })
 }
 
+// The editor's subtitles: the speech model (first time only), then every word said in the
+// video's own sound and the voice clips, moved to where they play after the cuts, written as an
+// .ass file in a temp folder. Subtitles never cost the user their video: if anything goes wrong
+// the video is saved without them and a note says so. Only a cancel stops the edit here.
+async function editSubtitles(edit: RunningEdit, t: Timeline): Promise<{ assFile?: string; dir?: string; note?: string }> {
+  const r = edit.request
+  const signal = edit.controller.signal
+  try {
+    if (!(await modelReady())) {
+      send(edit, { stage: 'working', step: 'speech-model', progress: AFTER_READING })
+      let lastSent = 0
+      await ensureModel((part) => {
+        const now = Date.now()
+        if (now - lastSent < 250) return
+        lastSent = now
+        send(edit, { stage: 'working', step: 'speech-model', progress: AFTER_READING + (AFTER_MODEL - AFTER_READING) * part })
+      }, signal)
+    }
+    send(edit, { stage: 'working', step: 'subtitles', progress: AFTER_MODEL })
+
+    const words: Word[] = []
+    const end = timelineLength(t.video)
+    // The video's own talk, if it's heard in the export
+    if (r.probe.hasAudio && t.volume.video > 0) {
+      const heard = await transcribe(r.video, signal)
+      const starts = clipStarts(t.video)
+      words.push(...placeWords(heard.words, t.video.map((c, i) => ({ at: starts[i], start: c.start, end: c.end }))))
+    }
+    // Each voice clip, where it plays
+    if (t.volume.voice > 0) {
+      for (const c of t.voice) {
+        const heard = await transcribe(c.file, signal)
+        words.push(...placeWords(heard.words, [{ at: c.at, start: c.start, end: Math.min(c.end, c.start + (end - c.at)) }]))
+      }
+    }
+    if (signal.aborted) throw abortError()
+
+    const size = r.size === 'keep' ? { width: even(r.probe.width), height: even(r.probe.height) } : SIZE_PX[r.size]
+    const dir = await mkdtemp(join(tmpdir(), 'wrenn-subtitles-'))
+    const assFile = join(dir, 'subtitles.ass')
+    const lines = await writeSubtitleFile(assFile, words.sort((a, b) => a.start - b.start), { ...r.subtitles, ...size })
+    if (lines === 0) {
+      await rm(dir, { recursive: true, force: true }).catch(() => {})
+      return { note: "Wrenn didn't hear any talk, so your video has no subtitles." }
+    }
+    return { assFile, dir }
+  } catch (error) {
+    if (signal.aborted) throw abortError()
+    console.error('Subtitles failed:', error)
+    const offline = error instanceof Error && error.message.startsWith("Wrenn couldn't get the speech model")
+    return {
+      note: offline
+        ? "Wrenn couldn't get the speech model, so your video has no subtitles. Check your internet and save again."
+        : "Wrenn couldn't write the subtitles this time, so your video has none."
+    }
+  }
+}
+
+// H.264 needs even sizes (same as reframeFilter's "keep")
+const even = (n: number): number => Math.floor(n / 2) * 2
+
 async function runEdit(edit: RunningEdit): Promise<void> {
   const r = edit.request
   const signal = edit.controller.signal
@@ -208,7 +277,9 @@ async function runEdit(edit: RunningEdit): Promise<void> {
     if (r.timeline) {
       const t = r.timeline
       const duration = timelineLength(t.video)
-      send(edit, { stage: 'working', step: 'saving', progress: AFTER_READING })
+      const subs = r.subtitles.on ? await editSubtitles(edit, t) : {}
+      const from = r.subtitles.on ? AFTER_SUBTITLES : AFTER_READING
+      send(edit, { stage: 'working', step: 'saving', progress: from })
       const args = buildTimelineArgs({
         input: r.video,
         output: partFile,
@@ -220,9 +291,14 @@ async function runEdit(edit: RunningEdit): Promise<void> {
         volume: t.volume,
         duck: t.duck,
         voice: t.voice,
-        sound: t.sound
+        sound: t.sound,
+        subtitles: subs.assFile ? { assFile: subs.assFile, fontsDir: subtitleFontsDir() } : undefined
       })
-      await save(edit, args, duration, AFTER_READING, partFile, finalFile)
+      try {
+        await save(edit, args, duration, from, partFile, finalFile, subs.note)
+      } finally {
+        if (subs.dir) await rm(subs.dir, { recursive: true, force: true }).catch(() => {})
+      }
       return
     }
 
