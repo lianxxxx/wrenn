@@ -35,11 +35,13 @@ test('watermark: a very short video still shows it at the end', () => {
   expect(watermarkOpacity(0.9, 1)).toBe(1)
 })
 
-// Reads an 8-bit RGBA PNG (what Electron's toPNG writes) into raw pixels, no extra package
-function readPng(file: string): { width: number; height: number; pixels: Buffer } {
+// Reads an 8-bit RGB or RGBA PNG (Electron's toPNG writes RGB) into raw pixels, no extra package
+function readPng(file: string): { width: number; height: number; bytes: number; pixels: Buffer } {
   const data = readFileSync(file)
   const width = data.readUInt32BE(16)
   const height = data.readUInt32BE(20)
+  // Color type 2 is RGB (3 bytes a pixel), 6 is RGBA (4)
+  const bytes = data[25] === 6 ? 4 : 3
   const chunks: Buffer[] = []
   for (let at = 8; at < data.length; ) {
     const length = data.readUInt32BE(at)
@@ -47,15 +49,15 @@ function readPng(file: string): { width: number; height: number; pixels: Buffer 
     at += 12 + length
   }
   const raw = inflateSync(Buffer.concat(chunks))
-  const row = width * 4
+  const row = width * bytes
   const pixels = Buffer.alloc(row * height)
   for (let y = 0; y < height; y++) {
     const filter = raw[y * (row + 1)]
     for (let x = 0; x < row; x++) {
       const value = raw[y * (row + 1) + 1 + x]
-      const left = x >= 4 ? pixels[y * row + x - 4] : 0
+      const left = x >= bytes ? pixels[y * row + x - bytes] : 0
       const up = y > 0 ? pixels[(y - 1) * row + x] : 0
-      const upLeft = x >= 4 && y > 0 ? pixels[(y - 1) * row + x - 4] : 0
+      const upLeft = x >= bytes && y > 0 ? pixels[(y - 1) * row + x - bytes] : 0
       let add = 0
       if (filter === 1) add = left
       else if (filter === 2) add = up
@@ -70,7 +72,7 @@ function readPng(file: string): { width: number; height: number; pixels: Buffer 
       pixels[y * row + x] = (value + add) & 0xff
     }
   }
-  return { width, height, pixels }
+  return { width, height, bytes, pixels }
 }
 
 // How many pixels clearly differ between two stills, in the strip where the label sits
@@ -83,7 +85,7 @@ function labelAreaChanges(a: string, b: string): number {
   const bottom = Math.round(one.height * 0.88)
   for (let y = top; y < bottom; y++) {
     for (let x = Math.round(one.width * 0.25); x < Math.round(one.width * 0.75); x++) {
-      const i = (y * one.width + x) * 4
+      const i = (y * one.width + x) * one.bytes
       const diff = Math.abs(one.pixels[i] - two.pixels[i]) + Math.abs(one.pixels[i + 1] - two.pixels[i + 1]) + Math.abs(one.pixels[i + 2] - two.pixels[i + 2])
       if (diff > 60) changed++
     }
