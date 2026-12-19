@@ -11,7 +11,7 @@
 import type { WebContents } from 'electron'
 import { randomBytes } from 'crypto'
 import { existsSync, statSync } from 'fs'
-import { rename, rm } from 'fs/promises'
+import { readdir, rename, rm } from 'fs/promises'
 import { basename, extname, isAbsolute, join } from 'path'
 
 import type { EditEvent, EditLook, EditRequest, SizeId } from '../../preload'
@@ -20,7 +20,7 @@ import { isUsableSong, wrennSong } from '../audio'
 import { beatPlan } from '../audio/beats'
 import { addVideo, outputDir, SIZES } from '../library'
 import { buildEditArgs, LOOKS } from './filters'
-import { findPauses, probeVideo, runFfmpeg } from './probe'
+import { abortError, findPauses, probeVideo, runFfmpeg } from './probe'
 import { keepSegments, nearestSize, totalLength, type Segment, type VideoProbe } from './parse'
 
 export const VIDEO_EXTS = ['.mp4', '.mov', '.webm', '.m4v']
@@ -46,7 +46,8 @@ const edits = new Map<string, RunningEdit>()
 
 // A path the user picked: a real, existing file with one of the allowed endings
 export function checkFile(value: unknown, exts: string[], what: string): string {
-  if (typeof value !== 'string' || !isAbsolute(value) || !exts.includes(extname(value).toLowerCase())) {
+  // Network paths (\\server\share) are turned down: opening one would make Windows sign in to that server
+  if (typeof value !== 'string' || !isAbsolute(value) || /^[\\/]{2}/.test(value) || !exts.includes(extname(value).toLowerCase())) {
     throw new Error(`Wrenn can't use that ${what}.`)
   }
   if (!existsSync(value) || !statSync(value).isFile()) throw new Error(`Wrenn can't find your ${what}. Was it moved?`)
@@ -78,7 +79,8 @@ export async function checkEditRequest(input: unknown): Promise<Checked> {
     vibe,
     musicFile,
     voiceover,
-    keepOriginalSound: r.keepOriginalSound !== false,
+    // Without a voiceover the video's own sound always stays (the switch only shows with one)
+    keepOriginalSound: !voiceover || r.keepOriginalSound !== false,
     look: look as EditLook,
     size,
     probe
@@ -153,7 +155,9 @@ async function runEdit(edit: RunningEdit): Promise<void> {
 
     // Pauses (only when there's sound to listen to)
     let segments: Segment[] | null = null
-    if (r.cutPauses && r.probe.hasAudio) {
+    // Only when the video's own sound is kept: cutting at pauses of a sound that's left out
+    // would only make the voiceover drift away from the picture
+    if (r.cutPauses && r.probe.hasAudio && r.keepOriginalSound) {
       send(edit, { stage: 'working', step: 'cutting', progress: AFTER_READING })
       const keep = keepSegments(await findPauses(r.video, r.probe.duration, signal), r.probe.duration)
       const cutsSomething = keep.length > 1 || keep[0].start > 0 || keep[0].end < r.probe.duration
@@ -170,7 +174,8 @@ async function runEdit(edit: RunningEdit): Promise<void> {
       note = song.note
       if (song.file) {
         const beat = await beatPlan(song.file, signal)
-        music = { file: song.file, start: beat.start, tempo: beat.tempo }
+        // Start on the first beat, but keep the song's own speed: a filmed video has no 120 BPM grid
+        music = { file: song.file, start: beat.start, tempo: 1 }
       }
     }
 
@@ -200,6 +205,8 @@ async function runEdit(edit: RunningEdit): Promise<void> {
       })
     })
 
+    // Cancel came right as ffmpeg finished: don't save it
+    if (signal.aborted) throw abortError()
     await rename(partFile, finalFile)
     const video = await addVideo({
       filePath: finalFile,
@@ -239,4 +246,11 @@ export function cancelEdit(jobId: unknown): void {
 /** Wrenn is closing: stop every edit (their .part files are deleted) */
 export function stopAllEdits(): void {
   for (const edit of edits.values()) edit.controller.abort()
+}
+
+/** Deletes half-made edits left from a Wrenn that closed mid-edit. Runs when Wrenn opens. */
+export async function cleanPartFiles(): Promise<void> {
+  const dir = outputDir()
+  const names = await readdir(dir).catch(() => [] as string[])
+  for (const name of names) if (name.toLowerCase().endsWith('.mp4.part')) await rm(join(dir, name), { force: true }).catch(() => {})
 }

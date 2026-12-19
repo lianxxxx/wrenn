@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Button } from '../components/Button'
 import { ChoiceGroup } from '../components/ChoiceGroup'
 import { StoppedNote } from '../components/CancelButton'
@@ -68,6 +68,13 @@ export function EditUpload({ draft, onChange, onBack, onMake, starting = false, 
       if (readingFile.current === file) setReading(false)
     }
   }
+
+  // Back on this screen with a video that was never read (they left while it was reading): read it again
+  useEffect(() => {
+    if (draft.video.length > 0 && !draft.probe) void pickVideo(draft.video)
+    // Only when the screen opens
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const stills = new Map(draft.probe?.looks.map((l) => [l.id, l.still]))
   const sizeOptions = [

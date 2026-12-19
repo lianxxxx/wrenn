@@ -291,6 +291,8 @@ function App() {
   // "Make my video" on the edit path. Runs from the click, so it can't start twice.
   async function startEditJob() {
     setEditError('')
+    // A failed edit before this one still has its id here: clear it, so early events are kept
+    editIdRef.current = null
     setEditStarting(true)
     earlyEdit.current.clear()
     try {
@@ -298,7 +300,9 @@ function App() {
       editIdRef.current = jobId
       setEditSteps([
         'reading',
-        ...(editDraft.cutPauses && editDraft.probe?.hasAudio !== false ? (['cutting'] as const) : []),
+        ...(editDraft.cutPauses && editDraft.probe?.hasAudio !== false && (editDraft.voiceover.length === 0 || editDraft.keepOriginalSound)
+          ? (['cutting'] as const)
+          : []),
         ...(editDraft.music !== 'none' ? (['music'] as const) : []),
         'saving'
       ])

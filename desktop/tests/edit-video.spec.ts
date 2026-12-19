@@ -173,6 +173,8 @@ test('bad requests get a plain message and make nothing', async () => {
   for (const bad of [
     { ...base, video: join(dirs.root, 'missing.mp4') },
     { ...base, video: notVideo },
+    // A network path: Wrenn never opens one
+    { ...base, video: '\\\\server\\share\\clip.mp4' },
     { ...base, video, music: 'own' },
     { ...base, video, music: 'elevenlabs' },
     { ...base, video, look: 'neon' },

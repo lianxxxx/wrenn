@@ -10,7 +10,7 @@ import { registerMediaHandler, registerMediaScheme } from './media'
 import { getSettings, saveSettings } from './settings'
 import { cleanOldGrabs, grabSite } from './siteGrab'
 import { probeWithLooks } from './edit/probe'
-import { cancelEdit, checkFile, startEdit, stopAllEdits, VIDEO_EXTS } from './edit/run'
+import { cancelEdit, checkFile, cleanPartFiles, startEdit, stopAllEdits, VIDEO_EXTS } from './edit/run'
 import { startUpdateChecks } from './updates'
 
 // Test-only: Playwright tests point settings at a temp folder, so they never touch real settings
@@ -132,6 +132,7 @@ app.whenReady().then(() => {
   // Delete job folders older than a week (in the background, never blocks the app)
   void cleanOldJobs()
   void cleanOldGrabs()
+  void cleanPartFiles()
 
   // F12 opens DevTools in dev, and reload shortcuts are off in the built app
   app.on('browser-window-created', (_, window) => {

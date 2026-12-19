@@ -221,7 +221,8 @@ export function editRequest(draft: EditDraft): EditRequest {
     vibe: draft.vibe,
     musicFile: draft.music === 'own' ? path(draft.musicFile) : undefined,
     voiceover: path(draft.voiceover),
-    keepOriginalSound: draft.keepOriginalSound,
+    // The switch only shows with a voiceover, so without one the sound always stays
+    keepOriginalSound: draft.voiceover.length > 0 ? draft.keepOriginalSound : true,
     look: draft.look,
     size: draft.size
   }
