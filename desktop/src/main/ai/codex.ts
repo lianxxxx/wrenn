@@ -28,7 +28,8 @@ import { join } from 'path'
 import type { AiStatus, InstallResult } from '../../preload'
 import { findOnMac, isMac, isWindows, openInMacTerminal, parseJsonLine, run, runHiddenInstaller, unquote } from './shell'
 import { REVIEW_PROMPT } from './review'
-import type { AiHelper } from './types'
+import { startCommand } from './process'
+import type { CommandHelper } from './types'
 
 // Codex's Windows sandbox that works without admin rights. Fixed text, used on every command
 // that runs Codex's tools, because the user's own config is ignored.
@@ -218,7 +219,7 @@ function activity(line: string): string | undefined {
   return undefined
 }
 
-export const codex: AiHelper = {
+export const codex: CommandHelper = {
   id: 'codex',
   name: 'ChatGPT',
   toolName: 'Codex',
@@ -228,5 +229,10 @@ export const codex: AiHelper = {
   openSignIn: openCodexSignIn,
   runCommand,
   reviewCommand,
-  activity
+  activity,
+  start: (exe, options) => startCommand(codex, exe, options),
+  lookCheckWorks: async () => true,
+  // Codex has no minimum version check (see the spec), so an old Codex is one of the likely fixes
+  stoppedMessage:
+    "ChatGPT stopped before your video was ready. Check you're still signed in and that Codex is up to date, then try again."
 }

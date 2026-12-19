@@ -11,4 +11,4 @@ export function helperFor(ai: AiId): AiHelper {
   return HELPERS[ai]
 }
 
-export type { AiHelper } from './types'
+export type { AiHelper, AiRun } from './types'
