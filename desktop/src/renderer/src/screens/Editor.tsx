@@ -212,6 +212,12 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
   const [tab, setTab] = useState<PanelTab>('voice')
   // What just happened, read out by screen readers too ("Split at 0:03.2")
   const [status, setStatus] = useState('')
+  // The note on the preview goes away by itself after a few seconds
+  useEffect(() => {
+    if (!status) return
+    const timer = setTimeout(() => setStatus(''), 3000)
+    return () => clearTimeout(timer)
+  }, [status])
   const [problem, setProblem] = useState('')
   const [findingPauses, setFindingPauses] = useState(false)
   const [sounds, setSounds] = useState<EditSounds | null>(null)
@@ -631,6 +637,11 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
               className="h-full w-full object-contain"
               onClick={togglePlay}
             />
+            <p aria-live="polite" className="pointer-events-none absolute inset-x-0 top-sm flex justify-center">
+              {status && !problem && (
+                <span className="rounded-pill bg-[#023047]/75 px-md py-xs text-[0.8125rem] font-semibold text-white">{status}</span>
+              )}
+            </p>
             {/* Paused: a big play sign in the middle, so it's clear (and clickable) */}
             {!playing && (
               <button
@@ -708,7 +719,7 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
               </span>
             </span>
             {/* The cutting tools, together in one rounded box */}
-            <div className="flex min-w-0 flex-1 items-center gap-xs rounded-pill border-2 border-line bg-card px-xs py-0.5">
+            <div className="ml-auto flex items-center gap-xs rounded-pill border-2 border-line bg-card px-xs py-0.5">
             <button type="button" className={BAR_TOOL} onClick={split} aria-keyshortcuts="S" disabled={busy}>
               <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><circle cx="6" cy="6" r="3" /><circle cx="6" cy="18" r="3" /><path d="M20 4L8.1 15.9M14.5 14.5L20 20M8.1 8.1L12 12" /></svg>
               Split
@@ -719,7 +730,7 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
               Delete
               <kbd aria-hidden className={KEY}>Del</kbd>
             </button>
-            <button type="button" className={`${BAR_TOOL} ml-auto`} onClick={cutPauses} disabled={findingPauses || !probe.hasAudio || busy}>
+            <button type="button" className={BAR_TOOL} onClick={cutPauses} disabled={findingPauses || !probe.hasAudio || busy}>
               <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M12 3l1.8 4.2L18 9l-4.2 1.8L12 15l-1.8-4.2L6 9l4.2-1.8zM19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z" /></svg>
               {findingPauses ? 'Finding pauses...' : 'Cut pauses'}
             </button>
@@ -727,13 +738,9 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
           </div>
 
           {/* What just happened (or what went wrong), only when there's something to say */}
-          {problem ? (
-            <p role="alert" className="min-h-5 text-[0.9375rem] font-semibold text-error">
+          {problem && (
+            <p role="alert" className="text-[0.9375rem] font-semibold text-error">
               {problem}
-            </p>
-          ) : (
-            <p aria-live="polite" className="min-h-5 text-[0.8125rem] font-medium text-navy-body">
-              {status}
             </p>
           )}
         </div>
