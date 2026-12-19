@@ -51,8 +51,10 @@ const TOOL_SHAPE =
   'press inline-flex cursor-pointer items-center gap-xs rounded-pill border-2 px-md py-xs text-[0.9375rem] font-semibold disabled:cursor-not-allowed disabled:opacity-40'
 // Outline: most buttons
 const TOOL = `${TOOL_SHAPE} border-navy text-navy`
-// Filled: Play, the main button of the bar
-const TOOL_FILLED = `${TOOL_SHAPE} border-navy bg-navy text-cream`
+// The player bar's tools: quiet until hovered, with an icon and the key that does the same
+const BAR_TOOL =
+  'press inline-flex cursor-pointer items-center gap-xs rounded-md px-sm py-xs text-[0.9375rem] font-semibold text-navy transition-colors duration-150 hover:bg-sky-soft disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent dark:hover:bg-teal/25'
+const KEY = 'font-sans rounded-sm border-2 border-line px-1 text-[0.75rem] leading-tight font-semibold text-navy-body'
 // Red: Stop while recording
 const TOOL_RECORDING = `${TOOL_SHAPE} border-red bg-red text-white`
 
@@ -675,52 +677,60 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-sm" role="toolbar" aria-label="Editing tools" data-editor-keys>
+          {/* The player bar: play and time on the left, the cutting tools after, each with its key */}
+          <div className="flex flex-wrap items-center gap-xs rounded-lg border-2 border-line bg-card p-xs" role="toolbar" aria-label="Editing tools" data-editor-keys>
             <button
               type="button"
-              className={TOOL_FILLED}
+              className="press flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full bg-navy text-cream"
               onClick={togglePlay}
               aria-keyshortcuts="Space"
               aria-label={playing ? 'Pause' : 'Play'}
+              title={playing ? 'Pause (Space)' : 'Play (Space)'}
             >
               {playing ? (
-                <svg viewBox="0 0 24 24" className="size-4" fill="currentColor" aria-hidden>
+                <svg viewBox="0 0 24 24" className="size-5" fill="currentColor" aria-hidden>
                   <rect x="6" y="5" width="4" height="14" rx="1" />
                   <rect x="14" y="5" width="4" height="14" rx="1" />
                 </svg>
               ) : (
-                <svg viewBox="0 0 24 24" className="size-4" fill="currentColor" aria-hidden>
+                <svg viewBox="0 0 24 24" className="size-5" fill="currentColor" aria-hidden>
                   <path d="M8 5.5v13a1 1 0 0 0 1.5.86l11-6.5a1 1 0 0 0 0-1.72l-11-6.5A1 1 0 0 0 8 5.5z" />
                 </svg>
               )}
-              {playing ? 'Pause' : 'Play'}
             </button>
-            <span className="min-w-[120px] text-[0.9375rem] font-semibold text-navy tabular-nums">
+            <span className="min-w-[128px] px-sm text-[0.9375rem] font-semibold text-navy tabular-nums">
               <span aria-hidden>
-                {clock(time)} / {clock(total)}
+                {clock(time)} <span className="text-navy-body">/ {clock(total)}</span>
               </span>
               <span className="sr-only">
                 At {clock(time)} of {clock(total)}
               </span>
             </span>
-            <button type="button" className={TOOL} onClick={split} aria-keyshortcuts="S" disabled={busy}>
+            <span aria-hidden className="mx-xs h-6 w-0.5 rounded-full bg-line" />
+            <button type="button" className={BAR_TOOL} onClick={split} aria-keyshortcuts="S" disabled={busy}>
+              <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><circle cx="6" cy="6" r="3" /><circle cx="6" cy="18" r="3" /><path d="M20 4L8.1 15.9M14.5 14.5L20 20M8.1 8.1L12 12" /></svg>
               Split
+              <kbd aria-hidden className={KEY}>S</kbd>
             </button>
-            <button type="button" className={TOOL} onClick={removeSelected} aria-keyshortcuts="Delete" disabled={!selected || busy}>
+            <button type="button" className={BAR_TOOL} onClick={removeSelected} aria-keyshortcuts="Delete" disabled={!selected || busy}>
+              <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" /></svg>
               Delete
+              <kbd aria-hidden className={KEY}>Del</kbd>
             </button>
-            <button type="button" className={`${TOOL} ml-auto`} onClick={cutPauses} disabled={findingPauses || !probe.hasAudio || busy}>
+            <button type="button" className={`${BAR_TOOL} ml-auto`} onClick={cutPauses} disabled={findingPauses || !probe.hasAudio || busy}>
+              <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M12 3l1.8 4.2L18 9l-4.2 1.8L12 15l-1.8-4.2L6 9l4.2-1.8zM19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z" /></svg>
               {findingPauses ? 'Finding pauses...' : 'Cut pauses'}
             </button>
           </div>
 
+          {/* What just happened (or what went wrong), only when there's something to say */}
           {problem ? (
-            <p role="alert" className="min-h-6 text-[0.9375rem] font-semibold text-error">
+            <p role="alert" className="min-h-5 text-[0.9375rem] font-semibold text-error">
               {problem}
             </p>
           ) : (
-            <p aria-live="polite" className="min-h-6 text-[0.9375rem] text-navy-body">
-              {status || 'Space plays. S splits at the playhead. Delete removes the piece you picked.'}
+            <p aria-live="polite" className="min-h-5 text-[0.8125rem] font-medium text-navy-body">
+              {status}
             </p>
           )}
         </div>
