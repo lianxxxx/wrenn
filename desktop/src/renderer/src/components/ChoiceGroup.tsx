@@ -19,6 +19,8 @@ type Props<T extends string> = {
   onChange: (value: T) => void
   // Tailwind grid columns class, e.g. "grid-cols-4"
   columns?: string
+  // Keep the legend for screen readers only (when a heading right above says the same)
+  hideLegend?: boolean
 }
 
 // A row of pick-one cards. Under the hood it's normal radio buttons,
@@ -29,11 +31,12 @@ export function ChoiceGroup<T extends string>({
   options,
   value,
   onChange,
-  columns = 'grid-cols-3'
+  columns = 'grid-cols-3',
+  hideLegend = false
 }: Props<T>) {
   return (
     <fieldset>
-      <legend className="mb-sm text-[0.9375rem] font-semibold text-navy">{legend}</legend>
+      <legend className={hideLegend ? 'sr-only' : 'mb-sm text-[0.9375rem] font-semibold text-navy'}>{legend}</legend>
       <div className={`grid gap-md ${columns}`}>
         {options.map((option) => (
           <label key={option.id} className={`relative ${option.disabled ? 'cursor-not-allowed' : 'cursor-pointer'}`}>

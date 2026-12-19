@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import {
   audioEnd,
   clipsFromKeep,
@@ -114,6 +114,39 @@ const PANEL_TABS: { id: PanelTab; name: string; icon: ReactNode }[] = [
   }
 ]
 
+// A short pick-one list: one row per choice, the name and its hint on one line
+function CompactChoice<T extends string>({
+  legend,
+  name,
+  value,
+  options,
+  onChange
+}: {
+  legend: string
+  name: string
+  value: T
+  options: { id: T; name: string; hint?: string }[]
+  onChange: (value: T) => void
+}) {
+  return (
+    <fieldset className="flex flex-col gap-xs">
+      <legend className="sr-only">{legend}</legend>
+      {options.map((o) => (
+        <label key={o.id} className="relative cursor-pointer">
+          <input type="radio" name={name} value={o.id} checked={value === o.id} onChange={() => onChange(o.id)} className="peer sr-only" />
+          <span className="flex items-center gap-sm rounded-md border-2 border-line px-sm py-xs transition-colors duration-150 hover:border-navy/25 peer-checked:border-navy peer-checked:bg-sky-soft peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-teal dark:peer-checked:bg-teal/25">
+            <span aria-hidden className={`flex size-4 shrink-0 items-center justify-center rounded-full border-2 ${value === o.id ? 'border-navy' : 'border-line'}`}>
+              {value === o.id && <span className="size-2 rounded-full bg-navy" />}
+            </span>
+            <span className="text-[0.9375rem] font-semibold text-navy">{o.name}</span>
+            {o.hint && <span className="ml-auto truncate text-[0.8125rem] text-navy-body">{o.hint}</span>}
+          </span>
+        </label>
+      ))}
+    </fieldset>
+  )
+}
+
 // A volume slider, 0 to 100%
 function Volume({ label, value, onChange }: { label: string; value: number; onChange: (v: number) => void }) {
   const percent = Math.round(value * 100)
@@ -194,8 +227,16 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
   latest.current = { timeline, time, playing }
 
   // The user's video, played straight from their disk (no copy, no re-encode)
-  const videoUrl = useMemo(() => (draft.video[0] ? URL.createObjectURL(draft.video[0]) : ''), [draft.video])
-  useEffect(() => () => URL.revokeObjectURL(videoUrl), [videoUrl])
+  // The preview's link to the video file. Made and freed in the same effect, so React's
+  // double run in dev mode can't free a link that's still in use.
+  const [videoUrl, setVideoUrl] = useState('')
+  useEffect(() => {
+    const file = draft.video[0]
+    if (!file) return setVideoUrl('')
+    const url = URL.createObjectURL(file)
+    setVideoUrl(url)
+    return () => URL.revokeObjectURL(url)
+  }, [draft.video])
 
   // Wrenn's songs and sound effects for the Music and sound section
   useEffect(() => {
@@ -542,10 +583,10 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
 
   return (
     <div ref={rootRef} className="mx-auto flex w-full max-w-[1160px] flex-col" style={{ height: fitHeight }}>
-      <div className="flex items-end justify-between gap-md">
+      <div className="mb-md flex items-center justify-between gap-md">
         <ScreenTitle title="Edit your video" onBack={onBack} compact />
         {/* Save sits top right, where video apps keep it */}
-        <div className="mb-md flex shrink-0 items-center gap-md">
+        <div className="flex shrink-0 items-center gap-md">
           <p className="text-[0.9375rem] text-navy-body tabular-nums">Your video: {clock(total)}</p>
           <Button onClick={onExport} disabled={busy}>
             {starting ? 'Starting...' : 'Save my video'}
@@ -729,6 +770,7 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
               <SubSection title="Color">
                 <ChoiceGroup
                   legend="Color look"
+                  hideLegend
                   name="edit-look"
                   columns="grid-cols-2"
                   value={draft.look}
@@ -748,7 +790,7 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
               </SubSection>
 
               <SubSection title="Size">
-                <ChoiceGroup legend="Video size" name="edit-size" columns="grid-cols-1" value={draft.size} onChange={(size) => onChange({ size })} options={sizeOptions} />
+                <CompactChoice legend="Video size" name="edit-size" value={draft.size} onChange={(size) => onChange({ size })} options={sizeOptions} />
               </SubSection>
                 </div>
               )}
