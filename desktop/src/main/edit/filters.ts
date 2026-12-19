@@ -11,6 +11,7 @@
 import type { EditLook } from '../../preload'
 import type { SizeId } from '../../preload'
 import type { AudioKind } from '../../shared/timeline'
+import { assFilter } from '../subtitles/ass'
 import { totalLength, type Segment } from './parse'
 
 export type { EditLook } from '../../preload'
@@ -101,7 +102,7 @@ export type EditCommand = {
 // cuts (undefined when it isn't used).
 function cutAndPicture(
   graph: string[],
-  o: { segments: Segment[] | null; useOriginal: boolean; look: EditLook; size: SizeId | 'keep' }
+  o: { segments: Segment[] | null; useOriginal: boolean; look: EditLook; size: SizeId | 'keep'; overlay?: string }
 ): string | undefined {
   let video = '[0:v]'
   let original: string | undefined = o.useOriginal ? '[0:a]' : undefined
@@ -124,7 +125,9 @@ function cutAndPicture(
   }
 
   const look = lookFilter(o.look)
-  graph.push(`${video}${reframeFilter(o.size)},${look ? `${look},` : ''}${BT709}[vout]`)
+  // overlay: the subtitles, drawn after the size and look so they keep their own color
+  const overlay = o.overlay ? `${o.overlay},` : ''
+  graph.push(`${video}${reframeFilter(o.size)},${look ? `${look},` : ''}${overlay}${BT709}[vout]`)
   return original
 }
 
@@ -241,6 +244,8 @@ export type TimelineCommand = {
   voice: PlacedSound[]
   /** Music and sound effects */
   sound: PlacedSound[]
+  /** Subtitles to burn in: the .ass file (subtitles/ass.ts) and the folder with its font */
+  subtitles?: { assFile: string; fontsDir: string }
 }
 
 // Music fades in and out over this much (or a third of the clip, if it's short)
@@ -254,7 +259,8 @@ export function buildTimelineArgs(o: TimelineCommand): string[] {
   const useOriginal = o.hasAudio && o.volume.video > 0
 
   // 1 and 2. The user's pieces, then size, look and BT.709
-  const original = cutAndPicture(graph, { segments: o.clips, useOriginal, look: o.look, size: o.size })
+  const overlay = o.subtitles ? assFilter(o.subtitles.assFile, o.subtitles.fontsDir) : undefined
+  const original = cutAndPicture(graph, { segments: o.clips, useOriginal, look: o.look, size: o.size, overlay })
 
   // Only what plays before the end, cut short if it runs past it
   const placed = (list: PlacedSound[]): PlacedSound[] =>

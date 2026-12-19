@@ -14,6 +14,9 @@ files:
   # The window icon: index.ts loads ../../resources/icon.png from out/main
   - resources/icon.png
   - "!out/main/render-cli.js" # dev-only terminal tool
+  # Subtitles (Transformers.js): it runs the speech model with onnxruntime-node. The web
+  # version of ONNX Runtime is never loaded in Wrenn, so it stays out (about 140 MB).
+  - "!node_modules/onnxruntime-web/**"
 
 # A program can't run from inside app.asar, so ffmpeg goes to app.asar.unpacked
 # (render.ts swaps the path). npm only installs the ffmpeg for the computer that builds,
@@ -26,6 +29,11 @@ asarUnpack:
   - node_modules/ffmpeg-static/ffmpeg.exe.README
   - node_modules/ffmpeg-static/ffmpeg.LICENSE
   - node_modules/ffmpeg-static/ffmpeg.README
+  # The speech model's engine (onnxruntime-node) and the picture library Transformers.js loads
+  # (sharp) are native files: they can't load from inside app.asar either
+  - node_modules/onnxruntime-node/bin/**
+  - node_modules/sharp/**
+  - node_modules/@img/**
 
 # Copied next to the app, into process.resourcesPath
 extraResources:
@@ -39,6 +47,10 @@ extraResources:
     to: music
   - from: resources/sfx
     to: sfx
+  # subtitles/index.ts subtitleFontsDir(): Figtree Bold for the burned-in subtitles
+  # (its license is in resources/licenses/OFL-Figtree.txt)
+  - from: resources/fonts
+    to: fonts
   - from: resources/CREDITS.md
     to: CREDITS.md
   # FFmpeg is GPL: ship its license, its build notes, and where to get its source
@@ -59,6 +71,11 @@ electronLanguages:
 
 win:
   target: nsis
+  # Only the Windows x64 speech engine (onnxruntime-node ships every computer's copy, about 290 MB)
+  files:
+    - "!node_modules/onnxruntime-node/bin/napi-v6/darwin/**"
+    - "!node_modules/onnxruntime-node/bin/napi-v6/linux/**"
+    - "!node_modules/onnxruntime-node/bin/napi-v6/win32/arm64/**"
   # App icon: 1024 px PNG from brand/mascot/app-icon.svg (electron-builder turns it into an .ico)
   icon: resources/icon.png
   # Not code signed yet, so Windows SmartScreen will warn
@@ -83,6 +100,10 @@ mac:
   target:
     - dmg
     - zip
+  # Only the Mac speech engine (see win.files)
+  files:
+    - "!node_modules/onnxruntime-node/bin/napi-v6/win32/**"
+    - "!node_modules/onnxruntime-node/bin/napi-v6/linux/**"
   icon: resources/icon.png
   category: public.app-category.video
   # The editor can record a voiceover. Mac shows this line when it asks for the microphone.
