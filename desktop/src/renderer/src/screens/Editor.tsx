@@ -629,17 +629,50 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
               className="h-full w-full object-contain"
               onClick={togglePlay}
             />
-            <button
-              type="button"
-              onClick={toggleFullScreen}
-              aria-label={fullScreen ? 'Exit full screen' : 'Full screen'}
-              title={fullScreen ? 'Exit full screen (Esc)' : 'Full screen'}
-              className="press absolute right-sm bottom-sm flex size-10 cursor-pointer items-center justify-center rounded-full bg-[#023047]/70 text-white hover:bg-[#023047]/90"
-            >
-              <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            {/* Paused: a big play sign in the middle, so it's clear (and clickable) */}
+            {!playing && (
+              <button
+                type="button"
+                onClick={togglePlay}
+                aria-hidden
+                tabIndex={-1}
+                className="press absolute top-1/2 left-1/2 flex size-16 -translate-x-1/2 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-[#023047]/70 text-white hover:bg-[#023047]/90"
+              >
+                <svg viewBox="0 0 24 24" className="size-8" fill="currentColor" aria-hidden>
+                  <path d="M8 5.5v13a1 1 0 0 0 1.5.86l11-6.5a1 1 0 0 0 0-1.72l-11-6.5A1 1 0 0 0 8 5.5z" />
+                </svg>
+              </button>
+            )}
+            {fullScreen ? (
+              // Full screen: its own small bar, since the editor's tools are hidden
+              <div className="absolute inset-x-0 bottom-0 flex items-center gap-md bg-[#023047]/70 px-lg py-sm text-white">
+                <button type="button" onClick={togglePlay} aria-label={playing ? 'Pause' : 'Play'} className="press flex size-10 cursor-pointer items-center justify-center rounded-full hover:bg-white/15">
+                  <svg viewBox="0 0 24 24" className="size-6" fill="currentColor" aria-hidden>
+                    {playing ? (<><rect x="6" y="5" width="4" height="14" rx="1" /><rect x="14" y="5" width="4" height="14" rx="1" /></>) : (<path d="M8 5.5v13a1 1 0 0 0 1.5.86l11-6.5a1 1 0 0 0 0-1.72l-11-6.5A1 1 0 0 0 8 5.5z" />)}
+                  </svg>
+                </button>
+                <span className="text-[0.9375rem] font-semibold tabular-nums">
+                  {clock(time)} / {clock(total)}
+                </span>
+                <button type="button" onClick={toggleFullScreen} aria-label="Exit full screen" title="Exit full screen (Esc)" className="press ml-auto flex size-10 cursor-pointer items-center justify-center rounded-full hover:bg-white/15">
+                  <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
                 {fullScreen ? <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" /> : <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />}
               </svg>
-            </button>
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={toggleFullScreen}
+                aria-label="Full screen"
+                title="Full screen"
+                className="press absolute right-sm bottom-sm flex size-10 cursor-pointer items-center justify-center rounded-full bg-[#023047]/70 text-white hover:bg-[#023047]/90"
+              >
+                <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                {fullScreen ? <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" /> : <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />}
+              </svg>
+              </button>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-sm" role="toolbar" aria-label="Editing tools" data-editor-keys>
