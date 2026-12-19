@@ -681,26 +681,27 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
           <div className="flex flex-wrap items-center gap-xs rounded-lg border-2 border-line bg-card p-xs" role="toolbar" aria-label="Editing tools" data-editor-keys>
             <button
               type="button"
-              className="press flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full bg-navy text-cream"
+              className="press inline-flex shrink-0 cursor-pointer items-center gap-xs rounded-pill border-2 border-navy bg-navy px-md py-xs text-[0.9375rem] font-semibold text-cream"
               onClick={togglePlay}
               aria-keyshortcuts="Space"
               aria-label={playing ? 'Pause' : 'Play'}
               title={playing ? 'Pause (Space)' : 'Play (Space)'}
             >
               {playing ? (
-                <svg viewBox="0 0 24 24" className="size-5" fill="currentColor" aria-hidden>
+                <svg viewBox="0 0 24 24" className="size-4" fill="currentColor" aria-hidden>
                   <rect x="6" y="5" width="4" height="14" rx="1" />
                   <rect x="14" y="5" width="4" height="14" rx="1" />
                 </svg>
               ) : (
-                <svg viewBox="0 0 24 24" className="size-5" fill="currentColor" aria-hidden>
+                <svg viewBox="0 0 24 24" className="size-4" fill="currentColor" aria-hidden>
                   <path d="M8 5.5v13a1 1 0 0 0 1.5.86l11-6.5a1 1 0 0 0 0-1.72l-11-6.5A1 1 0 0 0 8 5.5z" />
                 </svg>
               )}
+              {playing ? 'Pause' : 'Play'}
             </button>
             <span className="min-w-[128px] px-sm text-[0.9375rem] font-semibold text-navy tabular-nums">
               <span aria-hidden>
-                {clock(time)} <span className="text-navy-body">/ {clock(total)}</span>
+                {clock(time)} / {clock(total)}
               </span>
               <span className="sr-only">
                 At {clock(time)} of {clock(total)}
