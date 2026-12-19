@@ -143,8 +143,8 @@ test('Home shows both cards and the videos in the output folder', async () => {
   await expect(page.getByRole('button', { name: /Make from a template/ })).toBeEnabled()
 
   const edit = page.getByRole('button', { name: /Edit my video/ })
-  await expect(edit).toBeDisabled()
-  await expect(edit).toContainText('Coming soon')
+  await expect(edit).toBeEnabled()
+  await expect(edit).not.toContainText('Coming soon')
 
   await expect(page.getByRole('heading', { name: 'Your videos' })).toBeVisible()
   // No sidecar, so no brand name: the title is "Video, <date>"

@@ -1,0 +1,84 @@
+// Edit my video: runs ffmpeg to read a video, find its pauses, and make the look stills.
+
+import { spawn } from 'child_process'
+import { mkdtemp, readFile, rm } from 'fs/promises'
+import { tmpdir } from 'os'
+import { join } from 'path'
+
+import type { EditProbe } from '../../preload'
+import { getFfmpegPath } from '../render/render'
+import { LOOKS, stillArgs } from './filters'
+import { parseProbe, parseSilences, type Segment, type VideoProbe } from './parse'
+
+export type FfmpegRun = {
+  /** Abort to stop ffmpeg (it's killed, and the promise rejects with an AbortError) */
+  signal?: AbortSignal
+  /** Each piece ffmpeg writes on stdout (the -progress lines) */
+  onStdout?: (text: string) => void
+  /** Resolve with the log even when ffmpeg exits with an error ("ffmpeg -i file" always does) */
+  allowFail?: boolean
+}
+
+export function abortError(): Error {
+  const error = new Error('Edit cancelled')
+  error.name = 'AbortError'
+  return error
+}
+
+/** Runs ffmpeg and resolves with the end of its log (stderr). */
+export function runFfmpeg(args: string[], { signal, onStdout, allowFail = false }: FfmpegRun = {}): Promise<string> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(abortError())
+    const ffmpeg = spawn(getFfmpegPath(), args, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
+    let log = ''
+    // silencedetect prints one line per pause, so keep plenty
+    ffmpeg.stderr.on('data', (chunk) => (log = (log + String(chunk)).slice(-200_000)))
+    ffmpeg.stdout.on('data', (chunk) => onStdout?.(String(chunk)))
+
+    const onAbort = (): void => {
+      ffmpeg.kill('SIGKILL')
+    }
+    signal?.addEventListener('abort', onAbort, { once: true })
+
+    ffmpeg.on('error', reject)
+    ffmpeg.on('close', (code) => {
+      signal?.removeEventListener('abort', onAbort)
+      if (signal?.aborted) reject(abortError())
+      else if (code === 0 || allowFail) resolve(log)
+      else reject(new Error(`ffmpeg exited with code ${code}\n${log.slice(-4000)}`))
+    })
+  })
+}
+
+/** Length, size and sound of a video. Throws a plain message when it isn't a video Wrenn can read. */
+export async function probeVideo(file: string, signal?: AbortSignal): Promise<VideoProbe> {
+  const log = await runFfmpeg(['-hide_banner', '-i', file], { signal, allowFail: true })
+  const probe = parseProbe(log)
+  if (!probe) throw new Error("Wrenn can't read this video. Try an MP4, MOV or WebM file.")
+  return probe
+}
+
+// What counts as a pause: quieter than -35 dB for at least 0.6 seconds
+const SILENCE = 'silencedetect=noise=-35dB:d=0.6'
+
+/** The quiet bits in the video's sound */
+export async function findPauses(file: string, duration: number, signal?: AbortSignal): Promise<Segment[]> {
+  const log = await runFfmpeg(['-hide_banner', '-nostats', '-i', file, '-vn', '-af', SILENCE, '-f', 'null', '-'], { signal })
+  return parseSilences(log, duration)
+}
+
+/** Reads the video and makes a small still of each look, from a frame a quarter of the way in. */
+export async function probeWithLooks(file: string): Promise<EditProbe> {
+  const probe = await probeVideo(file)
+  const dir = await mkdtemp(join(tmpdir(), 'wrenn-looks-'))
+  try {
+    const outputs = LOOKS.map((look) => ({ id: look.id, file: join(dir, `${look.id}.jpg`) }))
+    await runFfmpeg(stillArgs(file, probe.duration * 0.25, outputs))
+    const looks = await Promise.all(
+      outputs.map(async (o) => ({ id: o.id, still: `data:image/jpeg;base64,${(await readFile(o.file)).toString('base64')}` }))
+    )
+    return { ...probe, looks }
+  } finally {
+    await rm(dir, { recursive: true, force: true }).catch(() => {})
+  }
+}

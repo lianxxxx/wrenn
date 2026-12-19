@@ -1,12 +1,10 @@
 // Shared types and the fixed lists the screens use (sizes, templates, vibes).
 // Types the main process also uses come from the preload (the contract), so both sides agree.
-import type { GrabbedFile, JobRequest, MusicChoice, SiteBrand, SiteGrab, SizeId, VideoInfo } from '../../preload'
+import type { EditLook, EditProbe, EditRequest, GrabbedFile, JobRequest, MusicChoice, SiteBrand, SiteGrab, SizeId, VideoInfo } from '../../preload'
 import { AUDIO_EXTS } from '../../shared/limits'
 import { rulesFor } from '../../shared/templates'
-// Placeholder video for the fake edit path
-import sampleVideo from './assets/sample.mp4'
 
-export type { CustomTemplate, JobEvent, JobRequest, MusicChoice, NewCustomTemplate, Settings, SiteBrand, SiteGrab, SizeId, VideoInfo } from '../../preload'
+export type { CustomTemplate, EditEvent, EditLook, EditProbe, EditRequest, JobEvent, JobRequest, MusicChoice, NewCustomTemplate, Settings, SiteBrand, SiteGrab, SizeId, VideoInfo } from '../../preload'
 
 export type Size = {
   id: SizeId
@@ -117,14 +115,6 @@ export const musicChoices: { id: MusicChoice; name: string; hint: string }[] = [
 // Song files Wrenn can mix in (used as a file input accept string: ".mp3,.wav,...")
 export const songTypes = AUDIO_EXTS.join(',')
 
-export type SubtitleId = 'bold-pop' | 'clean' | 'boxed'
-
-export const subtitleStyles: { id: SubtitleId; name: string; hint: string }[] = [
-  { id: 'bold-pop', name: 'Bold pop', hint: 'Big words that pop in' },
-  { id: 'clean', name: 'Clean', hint: 'Small and simple' },
-  { id: 'boxed', name: 'Boxed', hint: 'Words on a color box' }
-]
-
 // Everything picked on the template path. Kept in App, so Back keeps your answers.
 export type TemplateDraft = {
   templateId: string
@@ -167,36 +157,74 @@ export const emptyTemplateDraft: TemplateDraft = {
   siteUrl: ''
 }
 
-// Everything picked on the edit path. Automatic is the default.
+// Everything picked on the edit path. Wrenn's picks are the defaults, so most people
+// only add their video.
 export type EditDraft = {
   video: File[]
-  subtitles: SubtitleId
+  // What Wrenn read from the video (length, size, a still for each look). Missing until it's read.
+  probe?: EditProbe
   cutPauses: boolean
-  zooms: boolean
-  autoColor: boolean
-  size: SizeId
+  cleanAudio: boolean
+  music: 'wrenn' | 'own' | 'none'
+  vibe: VibeId
+  // Only used when music is "own": one song file
+  musicFile: File[]
+  // The user's own voiceover (optional)
+  voiceover: File[]
+  keepOriginalSound: boolean
+  look: EditLook
+  size: SizeId | 'keep'
 }
 
 export const emptyEditDraft: EditDraft = {
   video: [],
-  subtitles: 'bold-pop',
   cutPauses: true,
-  zooms: true,
-  autoColor: true,
-  size: 'reels'
+  cleanAudio: true,
+  music: 'wrenn',
+  vibe: 'calm',
+  musicFile: [],
+  voiceover: [],
+  keepOriginalSound: true,
+  look: 'none',
+  size: 'keep'
 }
 
-// Fake for now: the edit path isn't built yet. It shows fake progress, then the engine test video.
-// Only the template path talks to Claude Code and the render engine.
-export function fakeEditVideo(size: SizeId, now = new Date()): VideoInfo {
+// Video files the edit path takes (as a file input accept string)
+export const editVideoTypes = '.mp4,.mov,.webm,.m4v'
+
+// The music choices on the edit path (no ElevenLabs here yet)
+export const editMusicChoices: { id: EditDraft['music']; name: string; hint: string }[] = [
+  { id: 'wrenn', name: "Wrenn's music", hint: 'Free songs for your vibe' },
+  { id: 'own', name: 'Your own song', hint: 'A song on your computer' },
+  { id: 'none', name: 'No music', hint: 'Just your video' }
+]
+
+// The one-tap color looks. Same ids as main/edit/filters.ts.
+export const editLooks: { id: EditLook; name: string }[] = [
+  { id: 'none', name: 'None' },
+  { id: 'natural', name: 'Natural' },
+  { id: 'warm', name: 'Warm' },
+  { id: 'cool', name: 'Cool' },
+  { id: 'punchy', name: 'Punchy' },
+  { id: 'film', name: 'Film' },
+  { id: 'bw', name: 'B&W' }
+]
+
+// What the edit screen sends to the main process
+export function editRequest(draft: EditDraft): EditRequest {
+  const path = (files: File[]): string | undefined => (files[0] ? window.api.getPathForFile(files[0]) : undefined)
   return {
-    id: `fake-edit-${now.getTime()}`,
-    fileName: 'sample.mp4',
-    filePath: 'Not saved yet. Editing your own video is coming soon.',
-    url: sampleVideo,
-    kind: 'edit',
-    size,
-    createdAt: now.toISOString()
+    video: path(draft.video) ?? '',
+    cutPauses: draft.cutPauses,
+    cleanAudio: draft.cleanAudio,
+    music: draft.music,
+    vibe: draft.vibe,
+    musicFile: draft.music === 'own' ? path(draft.musicFile) : undefined,
+    voiceover: path(draft.voiceover),
+    // The switch only shows with a voiceover, so without one the sound always stays
+    keepOriginalSound: draft.voiceover.length > 0 ? draft.keepOriginalSound : true,
+    look: draft.look,
+    size: draft.size
   }
 }
 

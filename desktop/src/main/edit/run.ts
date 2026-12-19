@@ -1,0 +1,256 @@
+// Edit my video: one edit job, from the request to the finished MP4 in Videos\Wrenn.
+//
+// Steps (each one sends an "edit-event" so the screen can follow):
+// 1. reading: check the request and read the video (done before startEdit answers,
+//    so a bad file gets a plain message right away)
+// 2. cutting: find the pauses (ffmpeg silencedetect) and make the cut list
+// 3. music: pick the song and find its first beat (audio/beats.ts)
+// 4. saving: one ffmpeg run does everything else (filters.ts), written as .mp4.part,
+//    then renamed to .mp4 and added to "Your videos"
+
+import type { WebContents } from 'electron'
+import { randomBytes } from 'crypto'
+import { existsSync, statSync } from 'fs'
+import { readdir, rename, rm } from 'fs/promises'
+import { basename, extname, isAbsolute, join } from 'path'
+
+import type { EditEvent, EditLook, EditRequest, SizeId } from '../../preload'
+import { AUDIO_EXTS } from '../../shared/limits'
+import { isUsableSong, wrennSong } from '../audio'
+import { beatPlan } from '../audio/beats'
+import { addVideo, outputDir, SIZES } from '../library'
+import { buildEditArgs, LOOKS } from './filters'
+import { abortError, findPauses, probeVideo, runFfmpeg } from './probe'
+import { keepSegments, nearestSize, totalLength, type Segment, type VideoProbe } from './parse'
+
+export const VIDEO_EXTS = ['.mp4', '.mov', '.webm', '.m4v']
+const VIBES = ['playful', 'clean', 'bold', 'calm'] as const
+// After the cuts, a video shorter than this is almost surely a wrong guess: keep it whole
+const MIN_CUT_LENGTH = 1
+
+// How much of the bar each step fills (the saving step gets the rest)
+const AFTER_READING = 0.03
+const AFTER_CUTTING = 0.1
+const AFTER_MUSIC = 0.15
+
+type Checked = EditRequest & { probe: VideoProbe }
+
+type RunningEdit = {
+  id: string
+  sender: WebContents
+  controller: AbortController
+  request: Checked
+}
+
+const edits = new Map<string, RunningEdit>()
+
+// A path the user picked: a real, existing file with one of the allowed endings
+export function checkFile(value: unknown, exts: string[], what: string): string {
+  // Network paths (\\server\share) are turned down: opening one would make Windows sign in to that server
+  if (typeof value !== 'string' || !isAbsolute(value) || /^[\\/]{2}/.test(value) || !exts.includes(extname(value).toLowerCase())) {
+    throw new Error(`Wrenn can't use that ${what}.`)
+  }
+  if (!existsSync(value) || !statSync(value).isFile()) throw new Error(`Wrenn can't find your ${what}. Was it moved?`)
+  return value
+}
+
+/** Checks everything the screen sent, and reads the video. Throws a plain message when something is off. */
+export async function checkEditRequest(input: unknown): Promise<Checked> {
+  if (!input || typeof input !== 'object') throw new Error('Something went wrong. Try again.')
+  const r = input as Record<string, unknown>
+
+  const video = checkFile(r.video, VIDEO_EXTS, 'video')
+  const music = r.music
+  if (music !== 'wrenn' && music !== 'own' && music !== 'none') throw new Error('Pick the music again.')
+  const vibe = VIBES.find((v) => v === r.vibe) ?? 'calm'
+  const musicFile = music === 'own' ? checkFile(r.musicFile, AUDIO_EXTS, 'song') : undefined
+  const voiceover = r.voiceover === undefined || r.voiceover === '' ? undefined : checkFile(r.voiceover, AUDIO_EXTS, 'voiceover')
+  const look = LOOKS.find((l) => l.id === r.look)?.id
+  if (!look) throw new Error('Pick a color look again.')
+  const size = r.size === 'keep' || SIZES.includes(r.size as SizeId) ? (r.size as SizeId | 'keep') : undefined
+  if (!size) throw new Error('Pick the size again.')
+
+  const probe = await probeVideo(video)
+  return {
+    video,
+    cutPauses: r.cutPauses !== false,
+    cleanAudio: r.cleanAudio !== false,
+    music,
+    vibe,
+    musicFile,
+    voiceover,
+    // Without a voiceover the video's own sound always stays (the switch only shows with one)
+    keepOriginalSound: !voiceover || r.keepOriginalSound !== false,
+    look: look as EditLook,
+    size,
+    probe
+  }
+}
+
+function send(edit: RunningEdit, event: Omit<EditEvent, 'jobId'>): void {
+  if (!edit.sender.isDestroyed()) edit.sender.send('edit-event', { jobId: edit.id, ...event })
+}
+
+// Windows doesn't allow \ / : * ? " < > | in names, or a name ending in a dot or space
+function namePart(text: string): string {
+  const clean = text
+    // eslint-disable-next-line no-control-regex
+    .replace(/[<>:"/\\|?*\u0000-\u001f]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 60)
+    .replace(/[. ]+$/, '')
+  return clean || 'video'
+}
+
+// "my clip edit 2026-12-19 14-03-22.mp4" (local time). Adds " (2)" if that name is taken.
+function editFileName(source: string): string {
+  const d = new Date()
+  const two = (n: number): string => String(n).padStart(2, '0')
+  const stamp = `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}-${two(d.getMinutes())}-${two(d.getSeconds())}`
+  const start = `${namePart(basename(source, extname(source)))} edit`
+  let name = `${start} ${stamp}.mp4`
+  for (let n = 2; existsSync(join(outputDir(), name)) || existsSync(join(outputDir(), `${name}.part`)); n++) {
+    name = `${start} ${stamp} (${n}).mp4`
+  }
+  return name
+}
+
+// The song to use, and a note when we had to use another one
+async function pickSong(edit: RunningEdit): Promise<{ file?: string; note?: string }> {
+  const r = edit.request
+  const signal = edit.controller.signal
+  if (r.music === 'none') return {}
+  if (r.music === 'own') {
+    if (r.musicFile && (await isUsableSong(r.musicFile))) return { file: r.musicFile }
+    return { file: await wrennSong(r.vibe, edit.id, signal), note: "Wrenn couldn't play your song, so it used one of its own." }
+  }
+  return { file: await wrennSong(r.vibe, edit.id, signal) }
+}
+
+// Reads ffmpeg's "-progress" lines and turns them into 0 to 1
+function progressReader(duration: number, onProgress: (part: number) => void): (text: string) => void {
+  let buffer = ''
+  return (text) => {
+    buffer += text
+    const lines = buffer.split(/\r?\n/)
+    buffer = lines.pop() ?? ''
+    for (const line of lines) {
+      // out_time_us is in microseconds (out_time_ms too, despite its name)
+      const m = /^out_time_(?:us|ms)=(\d+)/.exec(line)
+      if (m) onProgress(Math.min(1, Number(m[1]) / 1_000_000 / duration))
+    }
+  }
+}
+
+async function runEdit(edit: RunningEdit): Promise<void> {
+  const r = edit.request
+  const signal = edit.controller.signal
+  const fileName = editFileName(r.video)
+  const finalFile = join(outputDir(), fileName)
+  const partFile = `${finalFile}.part`
+
+  try {
+    send(edit, { stage: 'working', step: 'reading', progress: AFTER_READING })
+
+    // Pauses (only when there's sound to listen to)
+    let segments: Segment[] | null = null
+    // Only when the video's own sound is kept: cutting at pauses of a sound that's left out
+    // would only make the voiceover drift away from the picture
+    if (r.cutPauses && r.probe.hasAudio && r.keepOriginalSound) {
+      send(edit, { stage: 'working', step: 'cutting', progress: AFTER_READING })
+      const keep = keepSegments(await findPauses(r.video, r.probe.duration, signal), r.probe.duration)
+      const cutsSomething = keep.length > 1 || keep[0].start > 0 || keep[0].end < r.probe.duration
+      if (cutsSomething && totalLength(keep) >= MIN_CUT_LENGTH) segments = keep
+    }
+    const duration = segments ? totalLength(segments) : r.probe.duration
+
+    // Music, starting on its first beat
+    let music: { file: string; start: number; tempo: number } | undefined
+    let note: string | undefined
+    if (r.music !== 'none') {
+      send(edit, { stage: 'working', step: 'music', progress: AFTER_CUTTING })
+      const song = await pickSong(edit)
+      note = song.note
+      if (song.file) {
+        const beat = await beatPlan(song.file, signal)
+        // Start on the first beat, but keep the song's own speed: a filmed video has no 120 BPM grid
+        music = { file: song.file, start: beat.start, tempo: 1 }
+      }
+    }
+
+    send(edit, { stage: 'working', step: 'saving', progress: AFTER_MUSIC })
+    const args = buildEditArgs({
+      input: r.video,
+      output: partFile,
+      hasAudio: r.probe.hasAudio,
+      segments,
+      duration,
+      cleanAudio: r.cleanAudio,
+      look: r.look,
+      size: r.size,
+      keepOriginalSound: r.keepOriginalSound,
+      voiceover: r.voiceover,
+      music
+    })
+    let lastSent = 0
+    await runFfmpeg(args, {
+      signal,
+      onStdout: progressReader(duration, (part) => {
+        // About 4 updates a second is plenty for the bar
+        const now = Date.now()
+        if (now - lastSent < 250) return
+        lastSent = now
+        send(edit, { stage: 'working', step: 'saving', progress: AFTER_MUSIC + (1 - AFTER_MUSIC) * part })
+      })
+    })
+
+    // Cancel came right as ffmpeg finished: don't save it
+    if (signal.aborted) throw abortError()
+    await rename(partFile, finalFile)
+    const video = await addVideo({
+      filePath: finalFile,
+      kind: 'edit',
+      size: r.size === 'keep' ? nearestSize(r.probe.width, r.probe.height) : r.size,
+      title: basename(r.video, extname(r.video)),
+      createdAt: new Date()
+    })
+    send(edit, { stage: 'done', video, message: note })
+  } catch (error) {
+    await rm(partFile, { force: true, maxRetries: 5, retryDelay: 100 }).catch(() => {})
+    if (signal.aborted) {
+      send(edit, { stage: 'cancelled' })
+    } else {
+      console.error('Edit failed:', error)
+      send(edit, { stage: 'failed', message: "Wrenn couldn't edit this video. Try again, or try another video." })
+    }
+  } finally {
+    edits.delete(edit.id)
+  }
+}
+
+/** Checks the request, then edits in the background. Progress goes to the window that asked. */
+export async function startEdit(sender: WebContents, input: unknown): Promise<{ jobId: string }> {
+  const request = await checkEditRequest(input)
+  const edit: RunningEdit = { id: `edit-${randomBytes(6).toString('hex')}`, sender, controller: new AbortController(), request }
+  edits.set(edit.id, edit)
+  // Not awaited: the screen follows along with edit-event
+  void runEdit(edit)
+  return { jobId: edit.id }
+}
+
+export function cancelEdit(jobId: unknown): void {
+  if (typeof jobId === 'string') edits.get(jobId)?.controller.abort()
+}
+
+/** Wrenn is closing: stop every edit (their .part files are deleted) */
+export function stopAllEdits(): void {
+  for (const edit of edits.values()) edit.controller.abort()
+}
+
+/** Deletes half-made edits left from a Wrenn that closed mid-edit. Runs when Wrenn opens. */
+export async function cleanPartFiles(): Promise<void> {
+  const dir = outputDir()
+  const names = await readdir(dir).catch(() => [] as string[])
+  for (const name of names) if (name.toLowerCase().endsWith('.mp4.part')) await rm(join(dir, name), { force: true }).catch(() => {})
+}
