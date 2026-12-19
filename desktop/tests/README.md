@@ -74,6 +74,11 @@ If a test fails, Playwright tries it once more. A test that passes on the second
 
 - **When and what.** Notifies only when Wrenn isn't in front (another app, or minimized), never with no window, and says "Your video is ready" or "Your video didn't finish" in plain words. No real notification is shown.
 
+`beats.spec.ts` (the music beat, no window)
+
+- **Finds the beat.** Made-up click tracks at 90, 100, 120 and 128 BPM: the right speed and first beat are found. Silence and very short clips have no beat.
+- **Stretch to 120 BPM.** Songs close to 120 BPM (or half or double) are stretched onto it, songs too far away are left as they are.
+
 `sound.spec.ts` (the sound engine, no window)
 
 - **Render CLI adds music.** Renders the small test scene (`src/main/render/test-scene`) to an MP4 with Wrenn's playful music, the same way `npm run render` does. Then checks with ffmpeg: the video has sound, the sound is as long as the picture, and it's still loud a second before the end (so the music doesn't run out early). This one is slow, about 15 to 30 seconds.

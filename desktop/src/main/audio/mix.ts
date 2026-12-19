@@ -1,8 +1,9 @@
 // Mixes music and sound effects into a finished (silent) MP4 with one ffmpeg command.
 //
 // What the ffmpeg command does:
-// 1. Music: looped if it's too short, cut to the video length, made quieter,
-//    with a short fade in and out (FADE_IN and FADE_OUT below).
+// 1. Music: starts on its first beat and is stretched to 120 BPM (beats.ts), so it sits on
+//    the scenes' 0.5 second grid. Looped if it's too short, cut to the video length, made
+//    quieter, with a short fade in and out (FADE_IN and FADE_OUT below).
 // 2. Each hit gets its effect, delayed so the effect's loud moment lands on the hit's time.
 // 3. The music dips a little under the effects (ducking, "sidechaincompress").
 // 4. A limiter stops anything from being too loud, then AAC audio goes into the MP4.
@@ -22,6 +23,10 @@ export type MixOptions = {
   duration: number
   /** Song to use, or undefined for no music */
   musicFile?: string
+  /** Seconds into the song to start playing (its first beat). Default 0. */
+  musicStart?: number
+  /** Speed change so the song sits on the 120 BPM grid (1 = as it is). Default 1. */
+  musicTempo?: number
   hits: Hit[]
   sfx: Map<SfxType, SfxFile[]>
   signal?: AbortSignal
@@ -104,7 +109,16 @@ const sec = (n: number): string => n.toFixed(3)
 
 // Adds the sound. Does nothing when there's no music and no effects (the video stays silent).
 // Returns true if sound was added.
-export async function mixSound({ videoFile, duration, musicFile, hits, sfx, signal }: MixOptions): Promise<boolean> {
+export async function mixSound({
+  videoFile,
+  duration,
+  musicFile,
+  musicStart = 0,
+  musicTempo = 1,
+  hits,
+  sfx,
+  signal
+}: MixOptions): Promise<boolean> {
   // Find a file for each hit. Variants take turns: the 1st pop uses pop-1, the 2nd pop-2, and so on.
   const used = new Map<SfxType, number>()
   const placed: { file: SfxFile; t: number }[] = []
@@ -134,8 +148,11 @@ export async function mixSound({ videoFile, duration, musicFile, hits, sfx, sign
     // -stream_loop -1 repeats the song forever, atrim below cuts it to the video length
     inputs.push('-stream_loop', '-1', '-i', musicFile)
     const fadeOutStart = Math.max(0, duration - FADE_OUT)
+    // Start on the first beat, then stretch to the grid (atempo keeps the pitch the same)
+    const start = musicStart > 0 ? `atrim=start=${sec(musicStart)},asetpts=PTS-STARTPTS,` : ''
+    const tempo = musicTempo !== 1 ? `atempo=${musicTempo.toFixed(5)},` : ''
     filters.push(
-      `[${next}:a]${FORMAT},atrim=0:${sec(duration)},asetpts=PTS-STARTPTS,volume=${MUSIC_VOLUME},` +
+      `[${next}:a]${FORMAT},${start}${tempo}atrim=0:${sec(duration)},asetpts=PTS-STARTPTS,volume=${MUSIC_VOLUME},` +
         `afade=t=in:st=0:d=${FADE_IN},afade=t=out:st=${sec(fadeOutStart)}:d=${FADE_OUT}[music]`
     )
     musicLabel = '[music]'
