@@ -52,6 +52,7 @@ export function seedSettings(dirs: TestDirs, settings: Record<string, unknown>):
 // options.allowLocalSites: "Grab from my site" may open 127.0.0.1, so a test can serve its own page.
 // options.workingClaude: like fakeClaude, but this fake "makes" a video (see WORKING_CLAUDE_SCRIPT).
 // 'review-ok' fixes the scene on the look check run, 'review-fails' breaks it and stops.
+// options.elevenLabsUrl: a fake ElevenLabs on 127.0.0.1 (WRENN_TEST_ELEVENLABS_URL), so the real one is never called.
 export async function launchApp(
   dirs: TestDirs,
   options: {
@@ -60,6 +61,7 @@ export async function launchApp(
     workingClaude?: 'review-ok' | 'review-fails'
     hideCodex?: boolean
     allowLocalSites?: boolean
+    elevenLabsUrl?: string
   } = {}
 ): Promise<{ app: ElectronApplication; page: Page }> {
   if (!existsSync(APP_ENTRY)) throw new Error(`Built app not found at ${APP_ENTRY}. Run "npm test" (it builds first).`)
@@ -73,6 +75,8 @@ export async function launchApp(
   // "Grab from my site" may open pages on this computer (the test serves one on 127.0.0.1)
   if (options.allowLocalSites) env.WRENN_TEST_ALLOW_LOCAL_SITES = '1'
   else delete env.WRENN_TEST_ALLOW_LOCAL_SITES
+  if (options.elevenLabsUrl) env.WRENN_TEST_ELEVENLABS_URL = options.elevenLabsUrl
+  else delete env.WRENN_TEST_ELEVENLABS_URL
 
   const anyFake = options.fakeClaude || options.workingClaude
   if (options.hideClaude || anyFake) {
@@ -135,6 +139,7 @@ const timer = setInterval(() => {
 // A stand-in for Claude Code that "makes" a video, for the look check tests. It runs in the job
 // folder and writes one line per run to calls.txt in its own folder ("make" or "review").
 // - First run: copies the small test scene (src/main/render/test-scene) into scene/ and writes done.json.
+//   When CLAUDE.md asks for a voiceover script (AI voice), it also writes scene/voice.json with 2 lines.
 // - Look check run (Wrenn made review/ first): checks the stills are there, then
 //   'review-ok' marks the scene as checked and writes done.json again,
 //   'review-fails' breaks the scene (deletes index.html) and stops without done.json.
@@ -148,6 +153,9 @@ const stills = reviewing ? fs.readdirSync('review').filter((n) => n.endsWith('.p
 fs.appendFileSync(path.join(__dirname, 'calls.txt'), (reviewing ? 'review ' + stills : 'make') + '\\n')
 if (!reviewing) {
   fs.cpSync(${JSON.stringify(testScene)}, 'scene', { recursive: true })
+  if (fs.readFileSync('CLAUDE.md', 'utf8').includes('## Voiceover (scene/voice.json)')) {
+    fs.writeFileSync(path.join('scene', 'voice.json'), JSON.stringify({ lines: [{ t: 0.5, text: 'First line.' }, { t: 2, text: 'Second line.' }] }))
+  }
   fs.writeFileSync('done.json', '{ "ok": true }')
 } else if (${JSON.stringify(review)} === 'review-ok') {
   fs.appendFileSync(path.join('scene', 'index.html'), '\\n<!-- checked -->\\n')
