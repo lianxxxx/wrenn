@@ -34,7 +34,9 @@ export function TemplateOptions({ draft, onChange, hasElevenLabsKey, onOpenSetti
           ? 'Add your ElevenLabs key, or pick another voice option.'
           : ''
   // Each template offers its own lengths (a logo reveal is always short)
-  const offered = rulesFor(draft.templateId).lengths
+  const { lengths: offered, needs } = rulesFor(draft.templateId)
+  // "Talk + subtitles": the talk is the voice, and the length is the most it can be
+  const talk = needs === 'talk'
 
   return (
     <div className="mx-auto w-full max-w-[896px]">
@@ -42,13 +44,18 @@ export function TemplateOptions({ draft, onChange, hasElevenLabsKey, onOpenSetti
 
       <div className="flex flex-col gap-xl">
         <SizePicker value={draft.size} onChange={(size) => onChange({ size })} />
-        <ChoiceGroup
-          legend="Length"
-          name="length"
-          value={draft.length}
-          onChange={(length) => onChange({ length })}
-          options={lengths.filter((l) => offered.includes(l.id))}
-        />
+        <div className="flex flex-col gap-sm">
+          <ChoiceGroup
+            legend={talk ? 'Longest it can be' : 'Length'}
+            name="length"
+            value={draft.length}
+            onChange={(length) => onChange({ length })}
+            options={lengths.filter((l) => offered.includes(l.id))}
+          />
+          {talk && (
+            <p className="text-[0.9375rem] text-navy-body">Your video is as long as your talk. A longer talk is cut at this length.</p>
+          )}
+        </div>
         <ChoiceGroup
           legend="Vibe"
           name="vibe"
@@ -97,6 +104,7 @@ export function TemplateOptions({ draft, onChange, hasElevenLabsKey, onOpenSetti
           </div>
         </div>
 
+        {!talk && (
         <div className="flex flex-col gap-md">
           <ChoiceGroup
             legend="Voiceover"
@@ -150,6 +158,7 @@ export function TemplateOptions({ draft, onChange, hasElevenLabsKey, onOpenSetti
             )}
           </div>
         </div>
+        )}
       </div>
 
       <div className="mt-xl flex items-center justify-end gap-md">

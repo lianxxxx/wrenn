@@ -174,3 +174,20 @@ If a test fails, Playwright tries it once more. A test that passes on the second
 - **Login status.** "Logged in using ChatGPT", "Logged in using an API key" and "Not logged in" are read right (the API key one says so on screen).
 - **Sign in.** The command line keeps the quotes around a full path, like Claude's.
 - **Progress lines.** Codex's JSON events become "Looking at your files" and "Building your scenes".
+
+`subtitles.spec.ts` (subtitles, no window)
+
+- **Words into lines.** Hand-made word timings: a sentence end, a comma or a pause starts a new line, at most 6 words and 32 letters, a lone word joins the line before or takes its last word, lines stay up a little after the last word without overlapping the next.
+- **Times after cuts.** Words in cut parts are dropped, the rest move to where they play on the editor's timeline.
+- **The .ass file.** Times, colors (&HAABBGGRR), safe text, size about 4.5% of the height, Low sits 22% up on tall videos (above TikTok and Reels buttons), Plain has an outline, Box a solid box, file paths escaped for ffmpeg.
+- **The editor export.** The subtitles filter goes after the size and look, before the color conversion.
+- **Burning in.** Real ffmpeg on a made-up dark video: white words show in the low band while a line is on, corners stay empty, the sound is kept, and Wrenn's own Figtree Bold is the font used.
+- **Speech to text** (skipped unless `WRENN_TEST_MODELS_DIR` points at a folder that has the speech model, Windows only). Windows' own speech voice says two sentences, Whisper writes them down: English, the right words, in order, with times.
+
+`talk-job.spec.ts` ("Talk + subtitles", with a fake Claude Code)
+
+- **The screens.** The card shows, step 2 has no Voiceover choice and says the video is as long as the talk, step 3 asks for the talk, shows the subtitle choices without a switch and "Add a little motion" off.
+- **Checks.** No talk file, or a picture as the talk, gets a plain message.
+- **Writing down the talk** and **a whole job** (both need `WRENN_TEST_MODELS_DIR`, like above). transcript.json has the words and lines, brief.json gets `talk`, `subtitles.band` and `motion`, then the AI starts. The whole job renders, burns the subtitles in and uses the talk as the sound.
+
+To run the speech tests, download the model once by turning on subtitles in the app, then point the tests at the app's own models folder, for example `WRENN_TEST_MODELS_DIR=%APPDATA%\wrenn\models`.

@@ -49,7 +49,9 @@ function Progress({ event, onCancel }: { event: JobEvent; onCancel: () => void }
   const next = steadyProgress(shown, event)
   if (next.percent !== shown.percent || next.secondsLeft !== shown.secondsLeft) setShown(next)
 
+  const listening = event.stage === 'listening'
   const building = event.stage === 'waiting-for-claude'
+  const subtitling = event.stage === 'adding-subtitles'
   const checking = event.stage === 'checking-look'
   const rendering = event.stage === 'rendering'
   const recording = event.stage === 'recording-voice'
@@ -59,7 +61,11 @@ function Progress({ event, onCancel }: { event: JobEvent; onCancel: () => void }
   const overall = Math.round(next.percent)
   const timeLeft = timeLeftText(next.secondsLeft, overall)
   // Screen readers hear only when the step changes, not the numbers that tick every second
-  const stepNow = building
+  const stepNow = listening
+    ? 'Listening to your talk'
+    : subtitling
+      ? 'Adding the subtitles'
+      : building
     ? 'Building your scenes'
     : checking
       ? 'Checking how it looks'
@@ -98,30 +104,52 @@ function Progress({ event, onCancel }: { event: JobEvent; onCancel: () => void }
       </p>
 
       <div className="mt-lg rounded-lg border-2 border-line bg-card p-lg">
+        {event.talk && (
+          <>
+            <Step
+              active={listening}
+              done={!listening}
+              title="Listening to your talk"
+              text={listening ? `${event.message || 'Writing down what you say'}...` : 'Done'}
+            />
+            <div className="my-md border-t-2 border-line" />
+          </>
+        )}
         <Step
           active={building}
-          done={!building}
+          done={!building && !listening}
           title="Building your scenes"
-          text={building ? `${event.message || 'Getting started'}...` : 'Done'}
+          text={building ? `${event.message || 'Getting started'}...` : listening ? 'Up next' : 'Done'}
         />
         {event.lookCheck && (
           <>
             <div className="my-md border-t-2 border-line" />
             <Step
               active={checking}
-              done={rendering || recording || addingSound}
+              done={rendering || subtitling || recording || addingSound}
               title="Checking how it looks"
-              text={checking ? 'Looking at pictures of your video...' : rendering || recording || addingSound ? 'Done' : 'Up next'}
+              text={checking ? 'Looking at pictures of your video...' : rendering || subtitling || recording || addingSound ? 'Done' : 'Up next'}
             />
           </>
         )}
         <div className="my-md border-t-2 border-line" />
         <Step
           active={rendering}
-          done={recording || addingSound}
+          done={subtitling || recording || addingSound}
           title="Putting your video together"
-          text={rendering ? `${renderPercent}% of the frames done` : recording || addingSound ? 'Done' : 'Up next'}
+          text={rendering ? `${renderPercent}% of the frames done` : subtitling || recording || addingSound ? 'Done' : 'Up next'}
         />
+        {event.talk && (
+          <>
+            <div className="my-md border-t-2 border-line" />
+            <Step
+              active={subtitling}
+              done={recording || addingSound}
+              title="Adding the subtitles"
+              text={subtitling ? 'Burning them into your video...' : recording || addingSound ? 'Done' : 'Up next'}
+            />
+          </>
+        )}
         {event.aiVoice && (
           <>
             <div className="my-md border-t-2 border-line" />

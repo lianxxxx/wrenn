@@ -39,3 +39,19 @@ export function parseSubtitleSettings(input: unknown): SubtitleSettings {
     position: r.position === 'middle' ? 'middle' : 'low'
   }
 }
+
+/**
+ * The brand color to offer first: the first color from the user's site that is a real color
+ * (not white, black or grey). The site's list starts with the page background and text colors.
+ */
+export function brandColorOf(colors: string[] | undefined): string | undefined {
+  return colors?.find((c) => {
+    if (!isHexColor(c)) return false
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) / 255)
+    const max = Math.max(r, g, b)
+    const min = Math.min(r, g, b)
+    const light = (max + min) / 2
+    const sat = max === min ? 0 : (max - min) / (1 - Math.abs(2 * light - 1))
+    return sat > 0.25 && light > 0.15 && light < 0.9
+  })
+}

@@ -6,11 +6,11 @@ import { execFileSync, spawnSync } from 'child_process'
 import { mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { assColor, assFilter, assText, assTime, bottomMargin, filterPath, fontSize, isLight, writeAss } from '../src/main/subtitles/ass'
+import { assColor, assFilter, assText, assTime, bottomMargin, filterPath, fontSize, isLight, subtitleBand, writeAss } from '../src/main/subtitles/ass'
 import { burnArgs } from '../src/main/subtitles/burn'
 import { buildTimelineArgs } from '../src/main/edit/filters'
 import { buildLines, placeWords, type Word } from '../src/main/subtitles/lines'
-import { DEFAULT_SUBTITLES, parseSubtitleSettings } from '../src/shared/subtitles'
+import { brandColorOf, DEFAULT_SUBTITLES, parseSubtitleSettings } from '../src/shared/subtitles'
 import { DESKTOP } from './helpers'
 
 const FFMPEG: string = require('ffmpeg-static')
@@ -119,6 +119,8 @@ test.describe('the .ass file', () => {
     expect(bottomMargin(1080, 1920, 'low')).toBe(422)
     expect(bottomMargin(1920, 1080, 'low')).toBe(108)
     expect(bottomMargin(1080, 1920, 'middle')).toBe(730)
+    // The band the template keeps free: two lines of text plus some air
+    expect(subtitleBand(1080, 1920, 'low')).toEqual({ top: 1498 - 216 - 43, bottom: 1498 + 43 })
   })
 
   test('plain style: outline in the opposite shade, bottom middle, 10% side margins', () => {
@@ -147,6 +149,12 @@ test.describe('the .ass file', () => {
 })
 
 test.describe('subtitle options from the screen', () => {
+  test('the brand color offered first is a real color, not the page white or text black', () => {
+    expect(brandColorOf(['#ffffff', '#111111', '#219ebc', '#f77f00'])).toBe('#219ebc')
+    expect(brandColorOf(['#ffffff', '#808080'])).toBeUndefined()
+    expect(brandColorOf(undefined)).toBeUndefined()
+  })
+
   test('off unless exactly on, odd values fall back', () => {
     expect(parseSubtitleSettings(undefined)).toEqual(DEFAULT_SUBTITLES)
     expect(parseSubtitleSettings({ on: 'yes', style: 'fancy', color: 'red', position: 'top' })).toEqual(DEFAULT_SUBTITLES)

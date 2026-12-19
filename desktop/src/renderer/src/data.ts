@@ -86,6 +86,13 @@ export const templates: Template[] = [
     available: true,
     color: 'bg-sky',
     credit: '@stephanlivera'
+  },
+  {
+    id: 'talk-subtitles',
+    name: 'Talk + subtitles',
+    description: 'You talk, Wrenn adds subtitles and clean scenes.',
+    available: true,
+    color: 'bg-lime'
   }
 ]
 
@@ -160,6 +167,11 @@ export type TemplateDraft = {
   // The address typed in "Grab from my site", and the colors and fonts it found
   siteUrl: string
   site?: SiteBrand
+  // "Talk + subtitles" only: one video of the user talking, or one voice recording,
+  // how the subtitles look, and "Add a little motion"
+  talkFile: File[]
+  subtitles: SubtitleSettings
+  motion: boolean
 }
 
 export const emptyTemplateDraft: TemplateDraft = {
@@ -180,7 +192,17 @@ export const emptyTemplateDraft: TemplateDraft = {
   voice: 'none',
   voiceFile: [],
   aiVoice: DEFAULT_AI_VOICE,
-  siteUrl: ''
+  siteUrl: '',
+  talkFile: [],
+  subtitles: { ...DEFAULT_SUBTITLES, on: true },
+  motion: false
+}
+
+// The talk for startJob ("Talk + subtitles" only)
+export function draftTalk(draft: TemplateDraft): Pick<JobRequest, 'talkFile' | 'subtitles' | 'motion'> {
+  const talk = draft.talkFile[0]
+  if (rulesFor(draft.templateId).needs !== 'talk' || !talk) return {}
+  return { talkFile: window.api.getPathForFile(talk), subtitles: draft.subtitles, motion: draft.motion }
 }
 
 // A sound clip in the editor: the clip, plus an address the preview can play

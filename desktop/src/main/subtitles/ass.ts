@@ -29,6 +29,17 @@ export function bottomMargin(width: number, height: number, position: SubtitleSe
   return Math.round(height * (tall ? 0.22 : 0.1))
 }
 
+/**
+ * Where the subtitles can show (pixels from the top), room for two lines plus some air.
+ * The AI keeps this band free in the "Talk + subtitles" template.
+ */
+export function subtitleBand(width: number, height: number, position: SubtitleSettings['position']): { top: number; bottom: number } {
+  const size = fontSize(height)
+  const air = Math.round(size * 0.5)
+  const bottom = height - bottomMargin(width, height, position)
+  return { top: bottom - Math.round(size * 1.25) * 2 - air, bottom: bottom + air }
+}
+
 /** #rrggbb to the .ass color &HAABBGGRR (alpha 00 = solid, FF = see-through) */
 export function assColor(hex: string, alpha = 0): string {
   const h = hex.replace('#', '')

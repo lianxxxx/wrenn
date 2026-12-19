@@ -144,20 +144,38 @@ export type JobRequest = {
   voiceFile?: string
   // Only when voice is "ai": which voice reads it (see shared/voices.ts)
   aiVoice?: AiVoiceId
+  // "Talk + subtitles" only: real path of the user's talking video or voice recording,
+  // how the subtitles look, and "Add a little motion"
+  talkFile?: string
+  subtitles?: SubtitleSettings
+  motion?: boolean
 }
 
 // Sent by the main process while a video is being made
 //   waiting-for-claude -> the job folder is ready, Claude Code works in the background, waiting for done.json
 //   checking-look      -> look check (Settings): Wrenn takes stills and the AI fixes what looks bad
 //   rendering          -> turning the scene into an MP4 (frame / total)
+//   listening          -> "Talk + subtitles" only, before the AI: the speech model (first time) and
+//                         writing down the talk (message says which)
 //   recording-voice    -> AI voice only: ElevenLabs reads the AI's script
+//   adding-subtitles   -> "Talk + subtitles" only: burning the subtitles into the MP4
 //   adding-sound       -> mixing the music and sound effects into the MP4 (message may say e.g. "Making your song")
 //   done               -> finished, video is set
 //   failed             -> something broke, message says what (plain words)
 //   cancelled          -> the user pressed Cancel
 export type JobEvent = {
   jobId: string
-  stage: 'waiting-for-claude' | 'checking-look' | 'rendering' | 'recording-voice' | 'adding-sound' | 'done' | 'failed' | 'cancelled'
+  stage:
+    | 'listening'
+    | 'waiting-for-claude'
+    | 'checking-look'
+    | 'rendering'
+    | 'adding-subtitles'
+    | 'recording-voice'
+    | 'adding-sound'
+    | 'done'
+    | 'failed'
+    | 'cancelled'
   frame?: number
   total?: number
   video?: VideoInfo
@@ -170,6 +188,8 @@ export type JobEvent = {
   lookCheck?: boolean
   // True when this job has the AI voice (the screen then shows "Recording the voice")
   aiVoice?: boolean
+  // True for "Talk + subtitles" (the screen then shows "Listening to your talk" and "Adding the subtitles")
+  talk?: boolean
 }
 
 // "Edit my video" (see main/edit/). One-tap color looks for the user's own footage.

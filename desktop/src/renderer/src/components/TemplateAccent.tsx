@@ -83,6 +83,13 @@ const SHAPES: Record<string, ReactElement> = {
       <path d="M59 44v72M101 44v72" />
     </>
   ),
+  // A video with two subtitle lines near the bottom: someone talking, with subtitles
+  'talk-subtitles': (
+    <>
+      <rect x="20" y="28" width="120" height="104" rx="16" />
+      <path d="M48 94h64M62 114h36" />
+    </>
+  ),
   // Home, Make from a template: a video with a play button
   'home-template': (
     <>

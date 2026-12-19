@@ -37,6 +37,11 @@ import { expectedTimes, recordRun } from './timings'
 import { AUDIO_EXTS, MAX_ABOUT, MAX_EXTRA, MAX_SITE_URL } from '../shared/limits'
 import { CUSTOM_BASE, isCustomTemplateId, rulesFor } from '../shared/templates'
 import { elevenLabsVoiceId } from '../shared/voices'
+import { parseSubtitleSettings, type SubtitleSettings } from '../shared/subtitles'
+import { SIZE_PX } from './edit/filters'
+import { burnSubtitles, ensureModel, MODEL_MB, modelReady, transcribe } from './subtitles'
+import { subtitleBand, writeAss } from './subtitles/ass'
+import { buildLines, type Line } from './subtitles/lines'
 
 const isWindows = process.platform === 'win32'
 
@@ -51,6 +56,8 @@ const VIBES = ['playful', 'clean', 'bold', 'calm']
 const ROLES = ['photo', 'recording', 'logo', 'font']
 const MUSIC_CHOICES: MusicChoice[] = ['wrenn', 'own', 'elevenlabs', 'none']
 const MAX_SONG_BYTES = 200 * 1024 * 1024
+// "Talk + subtitles": the talking video or voice recording
+const MAX_TALK_BYTES = 1024 * 1024 * 1024
 
 const POLL_MS = 2000
 // A done.json that stays unreadable this long is broken, not half-written
@@ -88,6 +95,9 @@ type RunningJob = {
   voice: CheckedRequest['voice']
   ownVoiceFile?: string
   aiVoice?: CheckedRequest['aiVoice']
+  // "Talk + subtitles": the talk copied into the job folder, video or voice only, and how the
+  // subtitles look. lines are filled in once Wrenn wrote down the talk.
+  talk?: { file: string; kind: 'video' | 'audio'; subtitles: SubtitleSettings; lines?: Line[] }
   // The window that started the job: progress goes back to it
   sender: WebContents
   timer?: NodeJS.Timeout
@@ -229,6 +239,21 @@ async function checkRequest(input: unknown): Promise<CheckedRequest> {
   }
   if (rules.needs === 'logo' && !files.some((f) => f.role === 'logo')) throw new Error('Add your logo.')
 
+  // "Talk + subtitles": the talk is a video or a voice recording, and it's the voice of the video
+  let talk: Pick<CheckedRequest, 'talkFile' | 'subtitles' | 'motion'> = {}
+  if (rules.needs === 'talk') {
+    const f = r.talkFile
+    if (typeof f !== 'string' || !isAbsolute(f)) throw new Error('Add a video of you talking, or a voice recording.')
+    const name = basename(f)
+    if (![...VIDEO_EXTS, ...AUDIO_EXTS].includes(extname(f).toLowerCase())) {
+      throw new Error(`"${name}" isn't a video or recording Wrenn can use. Use an MP4, MOV, MP3, WAV or M4A file.`)
+    }
+    const info = await stat(f).catch(() => null)
+    if (!info || !info.isFile()) throw new Error(`Wrenn can't find "${name}" anymore. Try adding it again.`)
+    if (info.size > MAX_TALK_BYTES) throw new Error(`"${name}" is too big. Use a file under 1 GB.`)
+    talk = { talkFile: f, subtitles: { ...parseSubtitleSettings(r.subtitles), on: true }, motion: r.motion === true }
+  }
+
   // Music: Wrenn's own songs when the page doesn't say
   const music: MusicChoice = r.music === undefined ? 'wrenn' : (r.music as MusicChoice)
   if (!MUSIC_CHOICES.includes(music)) throw new Error('Pick where the music comes from.')
@@ -264,8 +289,9 @@ async function checkRequest(input: unknown): Promise<CheckedRequest> {
     if (colors.length > 0 || fonts.length > 0) site = { url, colors, fonts }
   }
 
-  // Voiceover: none, the user's own recording, or the AI voice (see audio/voiceJob.ts)
-  const voice = await checkVoice(r)
+  // Voiceover: none, the user's own recording, or the AI voice (see audio/voiceJob.ts).
+  // With a talk, the talk is the voice.
+  const voice = rules.needs === 'talk' ? { voice: 'none' as const } : await checkVoice(r)
 
   return {
     templateId: r.templateId,
@@ -281,7 +307,8 @@ async function checkRequest(input: unknown): Promise<CheckedRequest> {
     musicFile,
     site,
     custom,
-    ...voice
+    ...voice,
+    ...talk
   }
 }
 
@@ -388,7 +415,7 @@ ${asUserText(custom.prompt)}
 async function makeJobFolder(
   request: CheckedRequest,
   dir: string
-): Promise<{ ownSongFile?: string; ownVoiceFile?: string }> {
+): Promise<{ ownSongFile?: string; ownVoiceFile?: string; talkFile?: string }> {
   // A "My own prompt" template starts from the base template, so the render rules come with it
   const base = request.custom ? CUSTOM_BASE : request.templateId
   await cp(join(templatesDir(), base, 'template'), dir, { recursive: true })
@@ -406,6 +433,16 @@ async function makeJobFolder(
 
   // The user's own voiceover, or the AI voice's script section in CLAUDE.md
   const voice = await prepareVoice(request, dir)
+
+  // The talk: a video goes in assets/ (the AI shows it), a voice recording in voice/ (only for the mix)
+  let talkFile: string | undefined
+  if (request.talkFile) {
+    const ext = extname(request.talkFile).toLowerCase()
+    const folder = VIDEO_EXTS.includes(ext) ? assetsDir : join(dir, 'voice')
+    await mkdir(folder, { recursive: true })
+    talkFile = join(folder, `talk${ext}`)
+    await copyFile(request.talkFile, talkFile)
+  }
 
   const brief = {
     brandName: request.brandName,
@@ -427,7 +464,83 @@ async function makeJobFolder(
   // Codex (ChatGPT) only reads AGENTS.md, not CLAUDE.md. So it gets the same finished text,
   // copied last so every addition above is in both.
   await copyFile(join(dir, 'CLAUDE.md'), join(dir, 'AGENTS.md'))
-  return { ownSongFile, ownVoiceFile: voice.ownVoiceFile }
+  return { ownSongFile, ownVoiceFile: voice.ownVoiceFile, talkFile }
+}
+
+// ---------------------------------------------------------------------------
+// "Talk + subtitles": writing down the talk before the AI starts
+// ---------------------------------------------------------------------------
+
+// The speech model (first time only), then every word of the talk. Writes transcript.json
+// (the words and the exact subtitle lines, so the AI's cuts follow the speech) and adds the
+// talk, the subtitle band and "motion" to brief.json. Sets the video length to the talk's.
+async function listenToTalk(job: RunningJob, request: CheckedRequest): Promise<void> {
+  const talk = job.talk!
+  const signal = job.abort.signal
+  if (!(await modelReady())) {
+    const getting = `Getting the speech model ready, one time only, about ${MODEL_MB} MB`
+    send(job, { stage: 'listening', message: getting })
+    let lastPercent = -1
+    await ensureModel((part) => {
+      const percent = Math.floor(part * 100)
+      if (percent === lastPercent) return
+      lastPercent = percent
+      send(job, { stage: 'listening', message: `${getting} (${percent}%)` })
+    }, signal)
+  }
+  send(job, { stage: 'listening', message: 'Writing down what you say' })
+  const heard = await transcribe(talk.file, signal)
+  if (signal.aborted) throw new Error('Cancelled')
+
+  // As long as the talk (a little air after the last word), never longer than the file or the
+  // length the user picked
+  const lastWord = heard.words.length ? heard.words[heard.words.length - 1].end : 0
+  const seconds = Math.max(1, Math.floor(Math.min(Number(request.length), heard.duration, lastWord + 1.5) * 10) / 10)
+  const words = heard.words.filter((w) => w.start < seconds - 0.2).map((w) => ({ ...w, end: Math.min(w.end, seconds) }))
+  if (words.length === 0) throw new Error("Wrenn couldn't hear any talk in your file. Try another video or recording.")
+  const lines = buildLines(words).map((l) => ({ ...l, end: Math.min(l.end, seconds) }))
+  talk.lines = lines
+  job.duration = seconds
+
+  const round = (n: number): number => Math.round(n * 100) / 100
+  const transcript = {
+    language: heard.language,
+    seconds,
+    lines: lines.map((l) => ({ text: l.text, start: round(l.start), end: round(l.end) })),
+    words: words.map((w) => ({ text: w.text, start: round(w.start), end: round(w.end) }))
+  }
+  await writeFile(join(job.dir, 'transcript.json'), JSON.stringify(transcript, null, 2) + '\n', 'utf8')
+
+  const { width, height } = SIZE_PX[job.size]
+  const brief = JSON.parse(await readFile(join(job.dir, 'brief.json'), 'utf8')) as Record<string, unknown>
+  brief.talk = { kind: talk.kind, ...(talk.kind === 'video' ? { file: `assets/${basename(talk.file)}` } : {}), seconds }
+  brief.subtitles = { position: talk.subtitles.position, band: subtitleBand(width, height, talk.subtitles.position) }
+  brief.motion = request.motion === true
+  await writeFile(join(job.dir, 'brief.json'), JSON.stringify(brief, null, 2) + '\n', 'utf8')
+}
+
+// Burns the talk's subtitles into the rendered video (in place). The video is never lost over
+// it: if it fails, the note says so and the video stays as it was. Throws only on cancel.
+async function addTalkSubtitles(job: RunningJob, videoFile: string): Promise<string | undefined> {
+  const talk = job.talk
+  if (!talk?.lines?.length) return undefined
+  send(job, { stage: 'adding-subtitles', message: 'Adding the subtitles' })
+  const assFile = join(job.dir, 'subtitles.ass')
+  const burned = join(job.dir, 'video-subtitles.mp4')
+  try {
+    const { width, height } = SIZE_PX[job.size]
+    // The lines were made once, when the talk was written down (the AI timed its cuts to them)
+    await writeFile(assFile, writeAss(talk.lines, { ...talk.subtitles, width, height }), 'utf8')
+    await burnSubtitles({ input: videoFile, output: burned, assFile, signal: job.abort.signal })
+    await rm(videoFile, { force: true })
+    await rename(burned, videoFile)
+    return undefined
+  } catch (error) {
+    if (job.abort.signal.aborted) throw error
+    console.error(`Subtitles failed for job ${job.id}, keeping the video without them:`, error)
+    await rm(burned, { force: true }).catch(() => undefined)
+    return "Wrenn couldn't add the subtitles this time."
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -524,7 +637,8 @@ function stopAi(job: RunningJob): void {
 function send(job: RunningJob, event: Omit<JobEvent, 'jobId'>): void {
   // lookCheck tells the screen to show the "Checking how it looks" step
   // aiVoice tells it to show the "Recording the voice" step
-  const full: JobEvent = { jobId: job.id, ...event, lookCheck: job.lookCheck, aiVoice: job.voice === 'ai' }
+  // talk tells it to show "Listening to your talk" and "Adding the subtitles"
+  const full: JobEvent = { jobId: job.id, ...event, lookCheck: job.lookCheck, aiVoice: job.voice === 'ai', talk: !!job.talk }
 
   // Progress events also carry how far along the whole video is and the time left
   const part = PARTS[event.stage]
@@ -776,6 +890,8 @@ async function addJobSound(job: RunningJob, videoFile: string, voiceFile?: strin
 // The voiceover for the mix: the user's own recording, or the AI's script read by ElevenLabs.
 // The AI voice never stops the video: if it fails, note says why. Throws only on cancel.
 async function jobVoice(job: RunningJob, videoFile: string): Promise<{ file?: string; note?: string }> {
+  // The talk is the voice (a video's own sound works too)
+  if (job.talk) return { file: job.talk.file }
   if (job.voice === 'own') return { file: job.ownVoiceFile }
   if (job.voice !== 'ai') return {}
   send(job, { stage: 'recording-voice', message: 'Recording the voice' })
@@ -851,8 +967,11 @@ async function checkForDone(job: RunningJob): Promise<void> {
       await restoreFirstVersion(job)
       await renderJob(job, tempFile)
     }
+    const subtitlesNote = await addTalkSubtitles(job, tempFile)
+    if (job.abort.signal.aborted) throw new Error('Cancelled')
     const voice = await jobVoice(job, tempFile)
-    const soundNote = [voice.note, await addJobSound(job, tempFile, voice.file)].filter(Boolean).join(' ') || undefined
+    const soundNote =
+      [subtitlesNote, voice.note, await addJobSound(job, tempFile, voice.file)].filter(Boolean).join(' ') || undefined
     // A cancel during the sound stops everything (addJobSound doesn't throw for it)
     if (job.abort.signal.aborted) throw new Error('Cancelled')
 
@@ -908,7 +1027,7 @@ export async function startJob(sender: WebContents, input: unknown): Promise<{ j
 
   const id = newJobId()
   const dir = join(jobsDir(), id)
-  let copied: { ownSongFile?: string; ownVoiceFile?: string }
+  let copied: { ownSongFile?: string; ownVoiceFile?: string; talkFile?: string }
   try {
     copied = await makeJobFolder(request, dir)
   } catch (error) {
@@ -930,6 +1049,14 @@ export async function startJob(sender: WebContents, input: unknown): Promise<{ j
     voice: request.voice ?? 'none',
     ownVoiceFile: copied.ownVoiceFile,
     aiVoice: request.aiVoice,
+    talk:
+      copied.talkFile && request.subtitles
+        ? {
+            file: copied.talkFile,
+            kind: VIDEO_EXTS.includes(extname(copied.talkFile).toLowerCase()) ? 'video' : 'audio',
+            subtitles: request.subtitles
+          }
+        : undefined,
     sender,
     abort: new AbortController(),
     busy: false,
@@ -945,21 +1072,50 @@ export async function startJob(sender: WebContents, input: unknown): Promise<{ j
     watermark: settings.watermark
   }
   jobs.set(id, job)
+
+  // "Talk + subtitles": answer right away, then write down the talk (it can take a minute,
+  // and the first time the speech model downloads), and only then start the AI
+  if (job.talk) {
+    void (async () => {
+      try {
+        await listenToTalk(job, request)
+        if (job.abort.signal.aborted || !jobs.has(id)) return
+        // The AI's part of the time estimate starts now
+        job.partStartedAt = Date.now()
+        await startAiAndWatch(job)
+      } catch (error) {
+        if (job.abort.signal.aborted || !jobs.has(id)) return
+        console.error(`Could not get the talk ready for job ${id}:`, error)
+        const message =
+          error instanceof Error && error.message.startsWith('Wrenn ')
+            ? error.message
+            : "Wrenn couldn't write down your talk. Try again, or try another file."
+        send(job, { stage: 'failed', message })
+        finish(job)
+      }
+    })()
+    return { jobId: id }
+  }
+
   try {
-    await runAi(job)
+    await startAiAndWatch(job)
   } catch (error) {
     // The AI couldn't start: don't leave the folder behind
     jobs.delete(id)
     await rm(dir, { recursive: true, force: true }).catch(() => undefined)
     throw error
   }
+  return { jobId: id }
+}
+
+// Starts the AI, then checks for done.json every 2 seconds and ticks the time left every second
+async function startAiAndWatch(job: RunningJob): Promise<void> {
+  await runAi(job)
   job.timer = setInterval(() => void checkForDone(job), POLL_MS)
   send(job, { stage: 'waiting-for-claude', message: 'Getting started' })
   job.ticker = setInterval(() => {
     if (job.lastEvent) send(job, job.lastEvent)
   }, TICK_MS)
-
-  return { jobId: id }
 }
 
 // Opens Claude Code in the job folder again (for example if the user closed the window)

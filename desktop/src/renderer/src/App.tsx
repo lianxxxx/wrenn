@@ -9,6 +9,7 @@ import {
   type CustomTemplate,
   draftFiles,
   draftMusic,
+  draftTalk,
   draftVoice,
   emptyEditDraft,
   editRequest,
@@ -240,6 +241,7 @@ function App() {
         files: draftFiles(draft),
         ...draftMusic(draft),
         ...draftVoice(draft),
+        ...draftTalk(draft),
         ...(draft.site ? { site: draft.site } : {})
       }
       const { jobId } = await window.api.startJob(request)

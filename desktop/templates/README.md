@@ -18,6 +18,7 @@ How a video gets made:
 - `product-launch/`: a keynote-style launch trailer where every scene morphs into the next. 15 or 30 seconds. Inspired by @twoclipping.
 - `product-explainer/` ("Explainer"): problem, product, 3 or 4 steps, result, CTA, told with captions. 30 or 60 seconds. Inspired by @finnardley.
 - `showreel/`: fast cuts of every screen on the beat, almost no words. 15 or 30 seconds. Inspired by @stephanlivera.
+- `talk-subtitles/` ("Talk + subtitles"): the user uploads a video of themselves talking, or just their voice. Before the AI runs, Wrenn writes down the talk with Whisper (`src/main/subtitles/`) into `transcript.json` (every word and the exact subtitle lines, with times) and adds `talk`, `subtitles.band` and `motion` to `brief.json`. The AI builds a clean video cut to the speech and keeps the subtitle band empty. After the render, Wrenn burns the subtitles in itself and uses the talk as the voice. As long as the talk, up to the picked length. Wrenn's own template.
 
 **My own prompt** (made in the app, saved in `custom-templates.json` in the app's user data folder): the user's saved prompt is added to the end of `feature-walkthrough`'s CLAUDE.md as the creative brief, so the scene contract and render rules stay the same.
 
