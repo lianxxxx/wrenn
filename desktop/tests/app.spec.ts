@@ -351,6 +351,17 @@ test('the best model says Best videos', async () => {
   await expect.poll(() => savedSettings(page)).toEqual(expect.objectContaining({ ai: 'claude', model: 'opus' }))
 })
 
+test('Settings: Made with Wrenn is on by default, and turning it off saves', async () => {
+  const page = await openSettingsWithoutCodex()
+  const mark = page.getByRole('switch', { name: "Show 'Made with Wrenn'" })
+  await expect(mark).toHaveAttribute('aria-checked', 'true')
+  await mark.click()
+  await expect(mark).toHaveAttribute('aria-checked', 'false')
+  await expect
+    .poll(() => JSON.parse(readFileSync(join(dirs.userData, 'settings.json'), 'utf8')).watermark)
+    .toBe(false)
+})
+
 test('Settings: the look check is on by default, and turning it off sticks', async () => {
   let page = await openSettingsWithoutCodex()
   const look = page.getByRole('switch', { name: 'Check the look before rendering' })

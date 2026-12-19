@@ -94,6 +94,10 @@ If a test fails, Playwright tries it once more. A test that passes on the second
 - **Finds the beat.** Made-up click tracks at 90, 100, 120 and 128 BPM: the right speed and first beat are found. Silence and very short clips have no beat.
 - **Stretch to 120 BPM.** Songs close to 120 BPM (or half or double) are stretched onto it, songs too far away are left as they are.
 
+`watermark.spec.ts` (Made with Wrenn, no window)
+
+- **Last second only.** The label is hidden until the last second, then fades in. Stills of the test scene are the same with and without it at 1 s, and different at 4.9 s.
+
 `sound.spec.ts` (the sound engine, no window)
 
 - **Render CLI adds music.** Renders the small test scene (`src/main/render/test-scene`) to an MP4 with Wrenn's playful music, the same way `npm run render` does. Then checks with ffmpeg: the video has sound, the sound is as long as the picture, and it's still loud a second before the end (so the music doesn't run out early). This one is slow, about 15 to 30 seconds.
