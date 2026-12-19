@@ -7,9 +7,11 @@ export default defineConfig({
   main: {
     build: {
       rolldownOptions: {
-        // The app, plus a small dev tool that renders a scene from the terminal
+        // The app, the speech model's own thread (subtitles/transcribe.ts starts it), and a
+        // small dev tool that renders a scene from the terminal
         input: {
           index: resolve('src/main/index.ts'),
+          'transcribe-worker': resolve('src/main/subtitles/worker.ts'),
           'render-cli': resolve('src/main/render/cli.ts')
         }
       }

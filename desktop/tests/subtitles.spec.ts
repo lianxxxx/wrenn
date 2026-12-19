@@ -252,17 +252,22 @@ test.describe('speech to text', () => {
   const models = process.env.WRENN_TEST_MODELS_DIR
   test.skip(!models || process.platform !== 'win32', 'Set WRENN_TEST_MODELS_DIR to a folder with the speech model (Windows only)')
   test.setTimeout(120_000)
+  // The model runs in its own thread, built by "npm test" into out/main
+  test.beforeAll(() => (process.env.WRENN_TEST_TRANSCRIBE_WORKER = join(DESKTOP, 'out', 'main', 'transcribe-worker.js')))
+
+  function speak(wav: string, say: string): void {
+    execFileSync('powershell', [
+      '-NoProfile',
+      '-Command',
+      `Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; $s.SetOutputToWaveFile('${wav}'); $s.Speak('${say}'); $s.Dispose()`
+    ])
+  }
 
   test('Whisper hears the words, in order, with times', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'wrenn-speech-'))
     try {
       const wav = join(dir, 'talk.wav')
-      const say = 'Today I will show you how it works. You pick a template, add your logo, and click make.'
-      execFileSync('powershell', [
-        '-NoProfile',
-        '-Command',
-        `Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; $s.SetOutputToWaveFile('${wav}'); $s.Speak('${say}'); $s.Dispose()`
-      ])
+      speak(wav, 'Today I will show you how it works. You pick a template, add your logo, and click make.')
       const { transcribe } = await import('../src/main/subtitles/transcribe')
       const heard = await transcribe(wav)
       expect(heard.language).toBe('en')
@@ -274,6 +279,60 @@ test.describe('speech to text', () => {
       const lines = buildLines(heard.words)
       expect(lines.length).toBeGreaterThanOrEqual(3)
       for (const l of lines) expect(l.text.split(' ').length).toBeLessThanOrEqual(6)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  test('Cancel stops the writing down right away, and the window side never freezes', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'wrenn-speech-'))
+    try {
+      const wav = join(dir, 'talk.wav')
+      speak(wav, 'Here is a longer talk so the model has plenty to do. We keep going for a while, one line after the other.')
+      // About two minutes of talk: the same lines again and again
+      const long = join(dir, 'long.wav')
+      execFileSync(FFMPEG, ['-v', 'error', '-stream_loop', '20', '-i', wav, '-c', 'copy', long])
+      const { transcribe } = await import('../src/main/subtitles/transcribe')
+
+      // How long the main thread is ever stuck while the model works
+      let worst = 0
+      let last = Date.now()
+      const ticker = setInterval(() => {
+        worst = Math.max(worst, Date.now() - last)
+        last = Date.now()
+      }, 20)
+      const stop = new AbortController()
+      const started = transcribe(long, stop.signal)
+      await new Promise((resolve) => setTimeout(resolve, 3000))
+      const cancelledAt = Date.now()
+      stop.abort()
+      await expect(started).rejects.toThrow('Cancelled')
+      const tookMs = Date.now() - cancelledAt
+      clearInterval(ticker)
+      expect(tookMs).toBeLessThan(500)
+      expect(worst).toBeLessThan(300)
+
+      // The next file works (a new thread starts)
+      const heard = await transcribe(wav)
+      expect(heard.words.map((w) => w.text.toLowerCase()).join(' ')).toContain('longer')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  test('a file longer than 30 minutes is cut there, and says so', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'wrenn-speech-'))
+    try {
+      const long = join(dir, 'long.wav')
+      // 30 minutes and 5 seconds of quiet (8 kHz, so the file stays small)
+      execFileSync(FFMPEG, ['-v', 'error', '-f', 'lavfi', '-i', 'anullsrc=r=8000:cl=mono', '-t', '1805', '-c:a', 'pcm_u8', long])
+      const { transcribe, MAX_SECONDS } = await import('../src/main/subtitles/transcribe')
+      const heard = await transcribe(long)
+      expect(heard.cut).toBe(true)
+      expect(heard.duration).toBe(MAX_SECONDS)
+      const short = join(dir, 'short.wav')
+      execFileSync(FFMPEG, ['-v', 'error', '-f', 'lavfi', '-i', 'anullsrc=r=8000:cl=mono', '-t', '5', '-c:a', 'pcm_u8', short])
+      expect((await transcribe(short)).cut).toBeUndefined()
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
