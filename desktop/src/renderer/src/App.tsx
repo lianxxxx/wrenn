@@ -114,7 +114,7 @@ function App() {
     let alive = true
     window.api
       .getSettings()
-      .catch((): SettingsData => ({ setupDone: false, voiceoverKey: '', ai: 'claude', model: 'sonnet', lookCheck: true }))
+      .catch((): SettingsData => ({ setupDone: false, voiceoverKey: '', ai: 'claude', model: 'sonnet', lookCheck: true, watermark: true }))
       .then((loaded) => {
         if (!alive) return
         setSettings(loaded)
@@ -469,6 +469,8 @@ function App() {
               onChangeModel={(model) => saveSettings({ model })}
               lookCheck={settings.lookCheck}
               onChangeLookCheck={(lookCheck) => saveSettings({ lookCheck })}
+              watermark={settings.watermark}
+              onChangeWatermark={(watermark) => saveSettings({ watermark })}
               voiceoverKey={settings.voiceoverKey}
               onSaveKey={(voiceoverKey) => saveSettings({ voiceoverKey })}
               outputFolder={outputFolder}

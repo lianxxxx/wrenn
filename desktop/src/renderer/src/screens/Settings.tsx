@@ -20,6 +20,8 @@ type Props = {
   // Look check: the AI looks at stills of its video and fixes what looks bad. Saves right away.
   lookCheck: boolean
   onChangeLookCheck: (lookCheck: boolean) => Promise<void>
+  watermark: boolean
+  onChangeWatermark: (watermark: boolean) => Promise<void>
   voiceoverKey: string
   // Saves the key to the settings file. Resolves when it's saved.
   onSaveKey: (key: string) => Promise<void>
@@ -46,6 +48,8 @@ export function Settings({
   onChangeModel,
   lookCheck,
   onChangeLookCheck,
+  watermark,
+  onChangeWatermark,
   voiceoverKey,
   onSaveKey,
   outputFolder
@@ -59,6 +63,7 @@ export function Settings({
   // Saving the AI pick failed: say so instead of snapping back without a word
   const [aiError, setAiError] = useState(false)
   const [lookError, setLookError] = useState(false)
+  const [markError, setMarkError] = useState(false)
 
   async function saveKey() {
     if (key === voiceoverKey) return
@@ -113,6 +118,23 @@ export function Settings({
             }}
           />
           {lookError && (
+            <p role="alert" className="text-[0.8125rem] font-semibold text-navy-body">
+              Couldn't save. Try again.
+            </p>
+          )}
+        </div>
+
+        <div>
+          <Toggle
+            label="Show 'Made with Wrenn'"
+            hint="A small label on the last second of your videos. It helps other people find Wrenn. Turn it off anytime."
+            checked={watermark}
+            onChange={(next) => {
+              setMarkError(false)
+              void onChangeWatermark(next).catch(() => setMarkError(true))
+            }}
+          />
+          {markError && (
             <p role="alert" className="text-[0.8125rem] font-semibold text-navy-body">
               Couldn't save. Try again.
             </p>

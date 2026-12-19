@@ -9,6 +9,7 @@ import { once } from 'events'
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'fs'
 import { dirname, join, resolve } from 'path'
 import ffmpegStatic from 'ffmpeg-static'
+import { watermarkScript } from './watermark'
 
 export type RenderOptions = {
   /** Folder that holds the scene's index.html */
@@ -19,6 +20,8 @@ export type RenderOptions = {
   onProgress?: (frame: number, total: number) => void
   /** Abort this to stop the render. The half-written MP4 is deleted. */
   signal?: AbortSignal
+  /** Adds "Made with Wrenn" on the last second (watermark.ts) */
+  watermark?: boolean
 }
 
 // What the scene puts on window.WRENN
@@ -185,6 +188,7 @@ function createCaptureWindow(): BrowserWindow {
 // raising setFrameRate to 240 and grabbing the 'paint' event both gave stale frames.
 const SEEK_AND_PAINT = `(async (t) => {
   await window.seek(t);
+  if (window.__wrennMark) window.__wrennMark(t);
   await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 })`
 
@@ -239,7 +243,7 @@ type OpenScene = {
 // Opens sceneDir/index.html in a hidden capture window and waits until it's ready.
 // Used by both the video render and the look check stills, so a frame is always drawn the same way.
 // The caller destroys win when done. On an error the window is already gone.
-async function openScene(sceneDir: string, signal?: AbortSignal): Promise<OpenScene> {
+async function openScene(sceneDir: string, signal?: AbortSignal, watermark = false): Promise<OpenScene> {
   const indexFile = join(resolve(sceneDir), 'index.html')
   if (!existsSync(indexFile)) throw new Error(`No index.html in ${sceneDir}`)
   if (signal?.aborted) throw abortError()
@@ -275,6 +279,7 @@ async function openScene(sceneDir: string, signal?: AbortSignal): Promise<OpenSc
     win.setContentSize(info.width, info.height)
     contents.setZoomFactor(1)
     await waitForViewport(run, info)
+    if (watermark) await run(watermarkScript(info.duration))
 
     const frameAt = async (seconds: number, ...extra: Promise<never>[]): Promise<NativeImage> => {
       await run(`${SEEK_AND_PAINT}(${seconds})`, ...extra)
@@ -296,6 +301,8 @@ export type StillsOptions = {
   outDir: string
   /** Abort this to stop. */
   signal?: AbortSignal
+  /** Draw "Made with Wrenn" too (only the render CLI uses this, to test it) */
+  watermark?: boolean
 }
 
 // Saves still pictures of a scene as PNGs (for the look check: the AI looks at them).
@@ -311,10 +318,10 @@ export async function renderStills(options: StillsOptions): Promise<string[]> {
   }
 }
 
-async function stillsOnce({ sceneDir, times, outDir, signal }: StillsOptions): Promise<string[]> {
+async function stillsOnce({ sceneDir, times, outDir, signal, watermark }: StillsOptions): Promise<string[]> {
   const out = resolve(outDir)
   mkdirSync(out, { recursive: true })
-  const scene = await openScene(sceneDir, signal)
+  const scene = await openScene(sceneDir, signal, watermark)
   try {
     const files: string[] = []
     for (const seconds of times) {
@@ -332,11 +339,11 @@ async function stillsOnce({ sceneDir, times, outDir, signal }: StillsOptions): P
   }
 }
 
-async function renderOnce({ sceneDir, outFile, onProgress, signal }: RenderOptions): Promise<void> {
+async function renderOnce({ sceneDir, outFile, onProgress, signal, watermark }: RenderOptions): Promise<void> {
   const out = resolve(outFile)
   mkdirSync(dirname(out), { recursive: true })
 
-  const { win, info, frameAt } = await openScene(sceneDir, signal)
+  const { win, info, frameAt } = await openScene(sceneDir, signal, watermark)
   let ffmpeg: ReturnType<typeof startFfmpeg> | undefined
 
   try {

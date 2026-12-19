@@ -12,13 +12,14 @@ import { join } from 'path'
 import type { AiId, Settings } from '../preload'
 import { DEFAULT_MODEL, isAiId, isModelFor } from '../shared/models'
 
-// No AI saved yet: Claude, on its middle model. The look check starts on.
+// No AI saved yet: Claude, on its middle model. The look check and the watermark start on.
 const DEFAULTS: Settings = {
   setupDone: false,
   voiceoverKey: '',
   ai: 'claude',
   model: DEFAULT_MODEL.claude,
-  lookCheck: true
+  lookCheck: true,
+  watermark: true
 }
 
 // What actually goes into the file. The key is in one of the two key fields, never both.
@@ -27,6 +28,7 @@ type SettingsFile = {
   ai?: string
   model?: string
   lookCheck?: boolean
+  watermark?: boolean
   // base64 of the encrypted key (the normal case)
   voiceoverKeyEncrypted?: string
   // plain key, only when encryption isn't available on this computer
@@ -76,7 +78,8 @@ export async function getSettings(): Promise<Settings> {
         ai,
         model: isModelFor(ai, file.model) ? (file.model as string) : DEFAULT_MODEL[ai],
         // Missing in settings from before the look check: on
-        lookCheck: typeof file.lookCheck === 'boolean' ? file.lookCheck : DEFAULTS.lookCheck
+        lookCheck: typeof file.lookCheck === 'boolean' ? file.lookCheck : DEFAULTS.lookCheck,
+        watermark: typeof file.watermark === 'boolean' ? file.watermark : DEFAULTS.watermark
       }
     }
   } catch {
@@ -96,6 +99,7 @@ function cleanChanges(changes: unknown, current: Settings): Partial<Settings> {
   const input = changes as Record<string, unknown>
   if (typeof input.setupDone === 'boolean') clean.setupDone = input.setupDone
   if (typeof input.lookCheck === 'boolean') clean.lookCheck = input.lookCheck
+  if (typeof input.watermark === 'boolean') clean.watermark = input.watermark
   if (isAiId(input.ai)) clean.ai = input.ai
   // The AI after this save: the new one if this change picks one
   const ai = clean.ai ?? current.ai
@@ -120,7 +124,8 @@ async function writeFile(settings: Settings): Promise<void> {
     setupDone: settings.setupDone,
     ai: settings.ai,
     model: settings.model,
-    lookCheck: settings.lookCheck
+    lookCheck: settings.lookCheck,
+    watermark: settings.watermark
   }
   if (settings.voiceoverKey) {
     if (await safeStorage.isAsyncEncryptionAvailable()) {

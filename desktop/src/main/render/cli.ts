@@ -3,6 +3,7 @@
 // With --sound, Wrenn's own music for that vibe and the scene's sound.json are mixed in after.
 // Stills instead of a video (what the look check gives the AI):
 //   npm run render -- <sceneDir> <outDir> --stills 0,2.5,5
+// Add --watermark to either to draw "Made with Wrenn" on the last second.
 // Built by electron-vite as a second main entry (out/main/render-cli.js).
 
 import { app } from 'electron'
@@ -15,6 +16,8 @@ import { renderScene, renderStills } from './render'
 const [sceneDir, outFile, flag, value] = process.argv.slice(2)
 const soundVibe = flag === '--sound' ? value || 'playful' : undefined
 const stills = flag === '--stills' ? (value ?? '').split(',').map(Number) : undefined
+// --watermark anywhere: add "Made with Wrenn" on the last second
+const watermark = process.argv.includes('--watermark')
 
 if (!sceneDir || !outFile || stills?.some((t) => !Number.isFinite(t))) {
   console.error('Usage: npm run render -- <sceneDir> <outFile> [--sound <vibe>]')
@@ -31,7 +34,7 @@ app.whenReady().then(async () => {
 
   try {
     if (stills) {
-      const files = await renderStills({ sceneDir, times: stills, outDir: outFile })
+      const files = await renderStills({ sceneDir, times: stills, outDir: outFile, watermark })
       for (const file of files) console.log(file)
       app.exit(0)
       return
@@ -40,6 +43,7 @@ app.whenReady().then(async () => {
     await renderScene({
       sceneDir,
       outFile,
+      watermark,
       onProgress: (frame, total) => {
         // A line every 30 frames (and the last one) is enough to see it moving
         if (frame - lastLogged >= 30 || frame === total) {

@@ -39,6 +39,8 @@ export type Settings = {
   // Look check: before rendering, the AI looks at stills of its video and fixes what looks bad.
   // On by default. Off is faster and uses less of the user's plan.
   lookCheck: boolean
+  // "Made with Wrenn" on the last second of each video. On by default, the user can turn it off.
+  watermark: boolean
 }
 
 // Where the video's music comes from

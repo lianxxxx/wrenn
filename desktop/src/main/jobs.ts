@@ -98,6 +98,8 @@ type RunningJob = {
   // Look check on for this job (from Settings when it started), and whether it has run yet
   lookCheck: boolean
   lookChecked?: boolean
+  // "Made with Wrenn" on the last second (from Settings when it started)
+  watermark: boolean
   // A copy of the scene from before the look check, put back if the check goes wrong
   firstVersion?: string
   // For the progress bar (see eta.ts): the video length, the expected seconds per part,
@@ -742,6 +744,7 @@ async function renderJob(job: RunningJob, outFile: string): Promise<void> {
     sceneDir: join(job.dir, 'scene'),
     outFile,
     signal: job.abort.signal,
+    watermark: job.watermark,
     onProgress: (frame, total) => {
       const now = Date.now()
       if (now - lastSent >= PROGRESS_EVERY_MS || frame === total) {
@@ -923,7 +926,8 @@ export async function startJob(sender: WebContents, input: unknown): Promise<{ j
     partTimes: {},
     helper,
     model: settings.model,
-    lookCheck: settings.lookCheck
+    lookCheck: settings.lookCheck,
+    watermark: settings.watermark
   }
   jobs.set(id, job)
   try {
