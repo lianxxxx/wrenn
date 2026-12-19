@@ -2,10 +2,11 @@
 // Types the main process also uses come from the preload (the contract), so both sides agree.
 import type { EditLook, EditProbe, EditRequest, GrabbedFile, JobRequest, MusicChoice, SiteBrand, SiteGrab, SizeId, VideoInfo, VoiceChoice } from '../../preload'
 import { AUDIO_EXTS } from '../../shared/limits'
+import type { AudioClip, Timeline } from '../../shared/timeline'
 import { rulesFor } from '../../shared/templates'
 import { AI_VOICES, DEFAULT_AI_VOICE, type AiVoiceId } from '../../shared/voices'
 
-export type { CustomTemplate, EditEvent, EditLook, EditProbe, EditRequest, JobEvent, JobRequest, MusicChoice, NewCustomTemplate, Settings, VoiceChoice, SiteBrand, SiteGrab, SizeId, VideoInfo } from '../../preload'
+export type { CustomTemplate, EditEvent, EditLook, EditProbe, EditRequest, EditSounds, JobEvent, JobRequest, MusicChoice, NewCustomTemplate, Settings, VoiceChoice, SiteBrand, SiteGrab, SizeId, VideoInfo } from '../../preload'
 
 export type Size = {
   id: SizeId
@@ -181,47 +182,48 @@ export const emptyTemplateDraft: TemplateDraft = {
   siteUrl: ''
 }
 
-// Everything picked on the edit path. Wrenn's picks are the defaults, so most people
-// only add their video.
+// A sound clip in the editor: the clip, plus an address the preview can play
+// (a blob: address for files from this computer, wrenn-media:// for Wrenn's own sounds)
+export type EditorClip = AudioClip & { url: string }
+
+// The editor's timeline (see shared/timeline.ts), with playable sound clips
+export type EditorTimeline = Omit<Timeline, 'voice' | 'sound'> & { voice: EditorClip[]; sound: EditorClip[] }
+
+// Everything picked on the edit path: the video, then what the user does in the editor
 export type EditDraft = {
   video: File[]
   // What Wrenn read from the video (length, size, a still for each look). Missing until it's read.
   probe?: EditProbe
-  cutPauses: boolean
+  // Made when the video is read: the whole video as one piece, no sounds yet
+  timeline: EditorTimeline | null
   cleanAudio: boolean
-  music: 'wrenn' | 'own' | 'none'
-  vibe: VibeId
-  // Only used when music is "own": one song file
-  musicFile: File[]
-  // The user's own voiceover (optional)
-  voiceover: File[]
-  keepOriginalSound: boolean
   look: EditLook
   size: SizeId | 'keep'
 }
 
 export const emptyEditDraft: EditDraft = {
   video: [],
-  cutPauses: true,
+  timeline: null,
   cleanAudio: true,
-  music: 'wrenn',
-  vibe: 'calm',
-  musicFile: [],
-  voiceover: [],
-  keepOriginalSound: true,
   look: 'none',
   size: 'keep'
 }
 
+// The volume each track starts at. Music sits under the talking.
+export const startVolume = { video: 1, voice: 1, sound: 0.6 }
+
+// A fresh timeline for a video: the whole thing as one piece
+export function newTimeline(duration: number): EditorTimeline {
+  return { video: [{ id: newId(), start: 0, end: duration }], voice: [], sound: [], volume: { ...startVolume }, duck: true }
+}
+
+// Short ids for clips (only need to be different from each other)
+export function newId(): string {
+  return Math.random().toString(36).slice(2, 10)
+}
+
 // Video files the edit path takes (as a file input accept string)
 export const editVideoTypes = '.mp4,.mov,.webm,.m4v'
-
-// The music choices on the edit path (no ElevenLabs here yet)
-export const editMusicChoices: { id: EditDraft['music']; name: string; hint: string }[] = [
-  { id: 'wrenn', name: "Wrenn's music", hint: 'Free songs for your vibe' },
-  { id: 'own', name: 'Your own song', hint: 'A song on your computer' },
-  { id: 'none', name: 'No music', hint: 'Just your video' }
-]
 
 // The one-tap color looks. Same ids as main/edit/filters.ts.
 export const editLooks: { id: EditLook; name: string }[] = [
@@ -234,21 +236,22 @@ export const editLooks: { id: EditLook; name: string }[] = [
   { id: 'bw', name: 'B&W' }
 ]
 
-// What the edit screen sends to the main process
+// What the editor sends to the main process: the timeline without the preview addresses
 export function editRequest(draft: EditDraft): EditRequest {
-  const path = (files: File[]): string | undefined => (files[0] ? window.api.getPathForFile(files[0]) : undefined)
+  const path = (files: File[]): string => (files[0] ? window.api.getPathForFile(files[0]) : '')
+  const strip = ({ url: _url, ...clip }: EditorClip): AudioClip => clip
+  const t = draft.timeline
   return {
-    video: path(draft.video) ?? '',
-    cutPauses: draft.cutPauses,
+    video: path(draft.video),
+    // The editor has its own cuts and sounds, so Wrenn's automatic picks are off
+    cutPauses: false,
     cleanAudio: draft.cleanAudio,
-    music: draft.music,
-    vibe: draft.vibe,
-    musicFile: draft.music === 'own' ? path(draft.musicFile) : undefined,
-    voiceover: path(draft.voiceover),
-    // The switch only shows with a voiceover, so without one the sound always stays
-    keepOriginalSound: draft.voiceover.length > 0 ? draft.keepOriginalSound : true,
+    music: 'none',
+    vibe: 'calm',
+    keepOriginalSound: true,
     look: draft.look,
-    size: draft.size
+    size: draft.size,
+    timeline: t ? { ...t, voice: t.voice.map(strip), sound: t.sound.map(strip) } : undefined
   }
 }
 

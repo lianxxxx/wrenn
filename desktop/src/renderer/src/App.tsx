@@ -27,6 +27,7 @@ import { CustomTemplateForm } from './screens/CustomTemplateForm'
 import { Done } from './screens/Done'
 import { EditGenerating } from './screens/EditGenerating'
 import { EditUpload } from './screens/EditUpload'
+import { Editor } from './screens/Editor'
 import { Generating } from './screens/Generating'
 import { Home } from './screens/Home'
 import { Settings } from './screens/Settings'
@@ -46,6 +47,7 @@ type Screen =
   | 'template-upload'
   | 'template-custom'
   | 'edit-upload'
+  | 'edit-editor'
   | 'generating'
   | 'edit-generating'
   | 'done'
@@ -92,7 +94,7 @@ function App() {
   // True right after the user stops a video: the upload screen says "Stopped" once.
   // Cleared as soon as they go anywhere else (adjusted while rendering, like Generating does).
   const [stopped, setStopped] = useState(false)
-  if (stopped && screen !== 'template-upload' && screen !== 'edit-upload') setStopped(false)
+  if (stopped && screen !== 'template-upload' && screen !== 'edit-editor') setStopped(false)
 
   // A newer Wrenn is downloaded and ready (installed app only). Null until then.
   const [updateVersion, setUpdateVersion] = useState<string | null>(null)
@@ -313,14 +315,8 @@ function App() {
     try {
       const { jobId } = await window.api.startEdit(editRequest(editDraft))
       editIdRef.current = jobId
-      setEditSteps([
-        'reading',
-        ...(editDraft.cutPauses && editDraft.probe?.hasAudio !== false && (editDraft.voiceover.length === 0 || editDraft.keepOriginalSound)
-          ? (['cutting'] as const)
-          : []),
-        ...(editDraft.music !== 'none' ? (['music'] as const) : []),
-        'saving'
-      ])
+      // The editor already made the cuts and placed the sounds, so only these two steps
+      setEditSteps(['reading', 'saving'])
       setEditEvent({ jobId, stage: 'working', step: 'reading', progress: 0 })
       setScreen('edit-generating')
       const early = earlyEdit.current.get(jobId)
@@ -338,7 +334,7 @@ function App() {
     if (id) window.api.cancelEdit(id).catch(() => {})
     editIdRef.current = null
     setStopped(true)
-    setScreen('edit-upload')
+    setScreen('edit-editor')
   }
 
   async function saveSettings(changes: Partial<SettingsData>) {
@@ -515,10 +511,22 @@ function App() {
             <EditUpload
               draft={editDraft}
               onChange={updateEdit}
-              onBack={() => {
-                if (!editStarting) setScreen('home')
+              onBack={() => setScreen('home')}
+              onNext={() => {
+                setEditError('')
+                setScreen('edit-editor')
               }}
-              onMake={startEditJob}
+            />
+          )}
+
+          {screen === 'edit-editor' && editDraft.timeline && editDraft.probe && (
+            <Editor
+              draft={editDraft}
+              onChange={updateEdit}
+              onBack={() => {
+                if (!editStarting) setScreen('edit-upload')
+              }}
+              onExport={startEditJob}
               starting={editStarting}
               error={editError}
               stopped={stopped}
@@ -538,7 +546,7 @@ function App() {
               event={editEvent}
               steps={editSteps}
               onCancel={cancelEditJob}
-              onTryAgain={() => setScreen('edit-upload')}
+              onTryAgain={() => setScreen('edit-editor')}
             />
           )}
   

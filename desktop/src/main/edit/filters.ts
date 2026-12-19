@@ -10,7 +10,8 @@
 
 import type { EditLook } from '../../preload'
 import type { SizeId } from '../../preload'
-import type { Segment } from './parse'
+import type { AudioKind } from '../../shared/timeline'
+import { totalLength, type Segment } from './parse'
 
 export type { EditLook } from '../../preload'
 
@@ -95,90 +96,61 @@ export type EditCommand = {
   music?: { file: string; start: number; tempo: number }
 }
 
-/** The whole ffmpeg command line (without the ffmpeg program itself). */
-export function buildEditArgs(o: EditCommand): string[] {
-  const inputs = ['-i', o.input]
-  const graph: string[] = []
-  const useOriginal = o.hasAudio && o.keepOriginalSound
-
-  // 1. Cut: split, trim each piece, join them again
+// Step 1 and 2 of every edit: cut the video into the pieces to keep and join them, then size,
+// look and BT.709. Adds to graph, and returns the label of the video's own sound after the
+// cuts (undefined when it isn't used).
+function cutAndPicture(
+  graph: string[],
+  o: { segments: Segment[] | null; useOriginal: boolean; look: EditLook; size: SizeId | 'keep' }
+): string | undefined {
   let video = '[0:v]'
-  let original: string | undefined = useOriginal ? '[0:a]' : undefined
+  let original: string | undefined = o.useOriginal ? '[0:a]' : undefined
   if (o.segments && o.segments.length > 0) {
     const n = o.segments.length
     graph.push(`[0:v]split=${n}${o.segments.map((_, i) => `[sv${i}]`).join('')}`)
-    if (useOriginal) graph.push(`[0:a]asplit=${n}${o.segments.map((_, i) => `[sa${i}]`).join('')}`)
+    if (o.useOriginal) graph.push(`[0:a]asplit=${n}${o.segments.map((_, i) => `[sa${i}]`).join('')}`)
     const joined: string[] = []
     o.segments.forEach((s, i) => {
       graph.push(`[sv${i}]trim=start=${sec(s.start)}:end=${sec(s.end)},setpts=PTS-STARTPTS[cv${i}]`)
       joined.push(`[cv${i}]`)
-      if (useOriginal) {
+      if (o.useOriginal) {
         graph.push(`[sa${i}]atrim=start=${sec(s.start)}:end=${sec(s.end)},asetpts=PTS-STARTPTS[ca${i}]`)
         joined.push(`[ca${i}]`)
       }
     })
-    graph.push(`${joined.join('')}concat=n=${n}:v=1:a=${useOriginal ? 1 : 0}[cv]${useOriginal ? '[ca]' : ''}`)
+    graph.push(`${joined.join('')}concat=n=${n}:v=1:a=${o.useOriginal ? 1 : 0}[cv]${o.useOriginal ? '[ca]' : ''}`)
     video = '[cv]'
-    if (useOriginal) original = '[ca]'
+    if (o.useOriginal) original = '[ca]'
   }
 
-  // 2. Picture: size, look, then BT.709
   const look = lookFilter(o.look)
   graph.push(`${video}${reframeFilter(o.size)},${look ? `${look},` : ''}${BT709}[vout]`)
+  return original
+}
 
-  // 3. Sound
-  const clean = o.cleanAudio ? `${CLEAN},` : ''
-  let next = 1
-  const voices: string[] = []
-  if (original) {
-    const quieter = o.voiceover ? `,volume=${ORIGINAL_UNDER_VOICEOVER}` : ''
-    graph.push(`${original}${clean}${FORMAT}${quieter}[orig]`)
-    voices.push('[orig]')
-  }
-  if (o.voiceover) {
-    inputs.push('-i', o.voiceover)
-    graph.push(`[${next}:a]${clean}${FORMAT}[vo]`)
-    voices.push('[vo]')
-    next++
-  }
-  let voice: string | undefined
-  if (voices.length === 2) {
-    graph.push(`${voices.join('')}amix=inputs=2:duration=longest:normalize=0[voice]`)
-    voice = '[voice]'
-  } else {
-    voice = voices[0]
-  }
+// Several sounds into one (amix needs at least two)
+function mixAll(graph: string[], labels: string[], out: string): string | undefined {
+  if (labels.length === 0) return undefined
+  if (labels.length === 1) return labels[0]
+  graph.push(`${labels.join('')}amix=inputs=${labels.length}:duration=longest:normalize=0[${out}]`)
+  return `[${out}]`
+}
 
-  let sound = voice
-  if (o.music) {
-    // -stream_loop -1 repeats the song forever, atrim cuts it to the video length
-    inputs.push('-stream_loop', '-1', '-i', o.music.file)
-    const start = o.music.start > 0 ? `atrim=start=${sec(o.music.start)},asetpts=PTS-STARTPTS,` : ''
-    const tempo = o.music.tempo !== 1 ? `atempo=${o.music.tempo.toFixed(5)},` : ''
-    const volume = voice ? MUSIC_UNDER_VOICE : MUSIC_ALONE
-    const fadeOut = Math.max(0, o.duration - FADE_OUT)
-    graph.push(
-      `[${next}:a]${FORMAT},${start}${tempo}atrim=0:${sec(o.duration)},asetpts=PTS-STARTPTS,volume=${volume},` +
-        `afade=t=in:st=0:d=${FADE_IN},afade=t=out:st=${sec(fadeOut)}:d=${FADE_OUT}[music]`
-    )
-    next++
-    if (voice) {
-      // One copy of the voice goes in the mix, the other tells the music when to dip.
-      // Slower than the effects ducking in mix.ts: talking is long, so the music should
-      // stay down through a sentence and come back up gently.
-      graph.push(`${voice}asplit=2[vmix][vkey0]`)
-      graph.push('[vkey0]apad[vkey]')
-      graph.push('[music][vkey]sidechaincompress=threshold=0.02:ratio=6:attack=20:release=500[ducked]')
-      graph.push('[ducked][vmix]amix=inputs=2:duration=longest:normalize=0[mixed]')
-      sound = '[mixed]'
-    } else {
-      sound = '[music]'
-    }
-  }
+// The music dips while the voice talks. One copy of the voice goes in the mix, the other
+// tells the music when to dip. Slower than the effects ducking in mix.ts: talking is long, so
+// the music should stay down through a sentence and come back up gently.
+function duckUnder(graph: string[], voice: string, music: string): string {
+  graph.push(`${voice}asplit=2[vmix][vkey0]`)
+  graph.push('[vkey0]apad[vkey]')
+  graph.push(`${music}[vkey]sidechaincompress=threshold=0.02:ratio=6:attack=20:release=500[ducked]`)
+  graph.push('[ducked][vmix]amix=inputs=2:duration=longest:normalize=0[mixed]')
+  return '[mixed]'
+}
 
+// Everything after the filter graph: H.264 + AAC with the BT.709 tags, exactly "duration" long
+function outputArgs(inputs: string[], graph: string[], sound: string | undefined, duration: number, output: string): string[] {
   // Exactly as long as the picture, then a limiter (about -1 dB) so nothing clips
-  if (sound) graph.push(`${sound}apad,atrim=0:${sec(o.duration)},alimiter=limit=0.89:level=disabled[aout]`)
-
+  if (sound) graph.push(`${sound}apad,atrim=0:${sec(duration)},alimiter=limit=0.89:level=disabled[aout]`)
   return [
     '-y',
     '-hide_banner',
@@ -197,12 +169,148 @@ export function buildEditArgs(o: EditCommand): string[] {
     '-color_trc', 'bt709',
     '-color_range', 'tv',
     ...(sound ? ['-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2'] : []),
-    '-t', sec(o.duration),
+    '-t', sec(duration),
     '-movflags', '+faststart',
     // The file name ends in .part, so ffmpeg is told the format
     '-f', 'mp4',
-    o.output
+    output
   ]
+}
+
+/** The whole ffmpeg command line (without the ffmpeg program itself). */
+export function buildEditArgs(o: EditCommand): string[] {
+  const inputs = ['-i', o.input]
+  const graph: string[] = []
+  const useOriginal = o.hasAudio && o.keepOriginalSound
+
+  // 1 and 2. Cut, then picture: size, look, then BT.709
+  const original = cutAndPicture(graph, { segments: o.segments, useOriginal, look: o.look, size: o.size })
+
+  // 3. Sound
+  const clean = o.cleanAudio ? `${CLEAN},` : ''
+  let next = 1
+  const voices: string[] = []
+  if (original) {
+    const quieter = o.voiceover ? `,volume=${ORIGINAL_UNDER_VOICEOVER}` : ''
+    graph.push(`${original}${clean}${FORMAT}${quieter}[orig]`)
+    voices.push('[orig]')
+  }
+  if (o.voiceover) {
+    inputs.push('-i', o.voiceover)
+    graph.push(`[${next}:a]${clean}${FORMAT}[vo]`)
+    voices.push('[vo]')
+    next++
+  }
+  const voice = mixAll(graph, voices, 'voice')
+
+  let sound = voice
+  if (o.music) {
+    // -stream_loop -1 repeats the song forever, atrim cuts it to the video length
+    inputs.push('-stream_loop', '-1', '-i', o.music.file)
+    const start = o.music.start > 0 ? `atrim=start=${sec(o.music.start)},asetpts=PTS-STARTPTS,` : ''
+    const tempo = o.music.tempo !== 1 ? `atempo=${o.music.tempo.toFixed(5)},` : ''
+    const volume = voice ? MUSIC_UNDER_VOICE : MUSIC_ALONE
+    const fadeOut = Math.max(0, o.duration - FADE_OUT)
+    graph.push(
+      `[${next}:a]${FORMAT},${start}${tempo}atrim=0:${sec(o.duration)},asetpts=PTS-STARTPTS,volume=${volume},` +
+        `afade=t=in:st=0:d=${FADE_IN},afade=t=out:st=${sec(fadeOut)}:d=${FADE_OUT}[music]`
+    )
+    next++
+    sound = voice ? duckUnder(graph, voice, '[music]') : '[music]'
+  }
+
+  return outputArgs(inputs, graph, sound, o.duration, o.output)
+}
+
+/** A sound placed on the editor timeline (see shared/timeline.ts) */
+export type PlacedSound = { file: string; kind: AudioKind; at: number; start: number; end: number }
+
+export type TimelineCommand = {
+  input: string
+  output: string
+  hasAudio: boolean
+  /** The pieces of the video, in the order they play */
+  clips: Segment[]
+  cleanAudio: boolean
+  look: EditLook
+  size: SizeId | 'keep'
+  /** 0 to 2 for each track (1 = as the file is) */
+  volume: { video: number; voice: number; sound: number }
+  /** Music and effects dip under the voice */
+  duck: boolean
+  voice: PlacedSound[]
+  /** Music and sound effects */
+  sound: PlacedSound[]
+}
+
+// Music fades in and out over this much (or a third of the clip, if it's short)
+const CLIP_FADE = 0.6
+
+/** The ffmpeg command for the editor: the user's own cuts, voice clips and sounds, each at its time. */
+export function buildTimelineArgs(o: TimelineCommand): string[] {
+  const inputs = ['-i', o.input]
+  const graph: string[] = []
+  const duration = totalLength(o.clips)
+  const useOriginal = o.hasAudio && o.volume.video > 0
+
+  // 1 and 2. The user's pieces, then size, look and BT.709
+  const original = cutAndPicture(graph, { segments: o.clips, useOriginal, look: o.look, size: o.size })
+
+  // Only what plays before the end, cut short if it runs past it
+  const placed = (list: PlacedSound[]): PlacedSound[] =>
+    list
+      .filter((c) => c.at < duration - 0.01 && c.end > c.start)
+      .map((c) => ({ ...c, end: Math.min(c.end, c.start + (duration - c.at)) }))
+
+  const clean = o.cleanAudio ? `${CLEAN},` : ''
+  let next = 1
+  // all=1: the same wait on both stereo sides
+  const delay = (at: number): string => `adelay=${Math.round(at * 1000)}:all=1`
+
+  // 3. The video's own sound, then each voice clip at its time
+  const orig: string[] = []
+  if (original) {
+    graph.push(`${original}${clean}${FORMAT},volume=${o.volume.video.toFixed(3)}[orig]`)
+    orig.push('[orig]')
+  }
+  const voices: string[] = []
+  placed(o.voice).forEach((c, i) => {
+    inputs.push('-i', c.file)
+    graph.push(
+      `[${next}:a]atrim=start=${sec(c.start)}:end=${sec(c.end)},asetpts=PTS-STARTPTS,${clean}${FORMAT},` +
+        `volume=${o.volume.voice.toFixed(3)},${delay(c.at)}[vo${i}]`
+    )
+    voices.push(`[vo${i}]`)
+    next++
+  })
+  const voice = mixAll(graph, voices, 'voice')
+
+  // 4. Music and sound effects. Music fades in and out, effects play as they are.
+  const sounds: string[] = []
+  placed(o.sound).forEach((c, i) => {
+    inputs.push('-i', c.file)
+    const len = c.end - c.start
+    let fades = ''
+    if (c.kind === 'music') {
+      const fade = Math.min(CLIP_FADE, len / 3)
+      fades = `afade=t=in:st=0:d=${FADE_IN},afade=t=out:st=${sec(len - fade)}:d=${sec(fade)},`
+    }
+    graph.push(
+      `[${next}:a]${FORMAT},atrim=start=${sec(c.start)}:end=${sec(c.end)},asetpts=PTS-STARTPTS,` +
+        `volume=${o.volume.sound.toFixed(3)},${fades}${delay(c.at)}[sx${i}]`
+    )
+    sounds.push(`[sx${i}]`)
+    next++
+  })
+  const music = mixAll(graph, sounds, 'snd')
+
+  // The music dips only under the Voice track (like the preview), not under the video's own sound
+  const rest: string[] = []
+  if (voice && music && o.duck) rest.push(duckUnder(graph, voice, music))
+  else rest.push(...(voice ? [voice] : []), ...(music ? [music] : []))
+  const sound = mixAll(graph, [...orig, ...rest], 'all')
+
+  return outputArgs(inputs, graph, sound, duration, o.output)
 }
 
 /** One small still per look, all from the same frame (one decode, one output per look). */

@@ -85,6 +85,9 @@ mac:
     - zip
   icon: resources/icon.png
   category: public.app-category.video
+  # The editor can record a voiceover. Mac shows this line when it asks for the microphone.
+  extendInfo:
+    NSMicrophoneUsageDescription: Wrenn uses the microphone only when you record a voiceover.
   # Free "ad-hoc" signature, no Apple developer account. Macs with Apple chips won't open an
   # app with no signature at all (they say it's damaged). Apple still doesn't know the app,
   # so users see a warning the first time and click Open Anyway (README: Open Wrenn on a Mac).

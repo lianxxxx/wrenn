@@ -1,0 +1,678 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+  audioEnd,
+  clipsFromKeep,
+  deleteClip,
+  locate,
+  MAX_VIDEO_CLIPS,
+  playbackStep,
+  splitVideo,
+  timelineLength,
+  toTimeline
+} from '../../../shared/timeline'
+import { Button } from '../components/Button'
+import { StoppedNote } from '../components/CancelButton'
+import { ChoiceGroup } from '../components/ChoiceGroup'
+import { ScreenTitle } from '../components/ScreenTitle'
+import { Timeline, type Selection } from '../components/Timeline'
+import { Toggle } from '../components/Toggle'
+import {
+  cleanError,
+  editLooks,
+  newId,
+  sizes,
+  songTypes,
+  vibes,
+  type EditDraft,
+  type EditorClip,
+  type EditorTimeline,
+  type EditSounds
+} from '../data'
+import { clock, micError, readLength, startRecording, type Recorder } from '../editorMedia'
+
+type Props = {
+  draft: EditDraft
+  onChange: (changes: Partial<EditDraft>) => void
+  onBack: () => void
+  // "Save my video"
+  onExport: () => void
+  // True while the save is starting
+  starting?: boolean
+  // Why it couldn't start, in plain words
+  error?: string
+  // True right after the user stopped a save
+  stopped?: boolean
+}
+
+// Small pill buttons for the bar under the preview
+const TOOL =
+  'press inline-flex cursor-pointer items-center gap-xs rounded-pill border-2 border-navy px-md py-xs text-[0.9375rem] font-semibold text-navy disabled:cursor-not-allowed disabled:opacity-40'
+
+// A heading and its controls in the side panel
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="flex flex-col gap-sm border-t-2 border-line pt-md first:border-t-0 first:pt-0">
+      <h2 className="font-display text-xl leading-tight text-navy">{title}</h2>
+      {children}
+    </section>
+  )
+}
+
+// A volume slider, 0 to 100%
+function Volume({ label, value, onChange }: { label: string; value: number; onChange: (v: number) => void }) {
+  const percent = Math.round(value * 100)
+  return (
+    <label className="flex flex-col gap-xs">
+      <span className="flex justify-between text-[0.9375rem] font-semibold text-navy">
+        {label}
+        <span className="font-medium text-navy-body tabular-nums">{percent}%</span>
+      </span>
+      <input
+        type="range"
+        min={0}
+        max={100}
+        step={5}
+        value={percent}
+        aria-valuetext={`${percent}%`}
+        onChange={(e) => onChange(Number(e.target.value) / 100)}
+        className="w-full accent-teal"
+      />
+    </label>
+  )
+}
+
+// A hidden file input opened by a button
+function FileButton({ label, accept, onFile, disabled }: { label: string; accept: string; onFile: (f: File) => void; disabled?: boolean }) {
+  const input = useRef<HTMLInputElement>(null)
+  return (
+    <>
+      <button type="button" className={TOOL} onClick={() => input.current?.click()} disabled={disabled}>
+        {label}
+      </button>
+      <input
+        ref={input}
+        type="file"
+        accept={accept}
+        aria-label={label}
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0]
+          e.target.value = ''
+          if (file) onFile(file)
+        }}
+      />
+    </>
+  )
+}
+
+const selectClass =
+  'w-full rounded-sm border-2 border-line bg-card px-sm py-xs text-base text-navy outline-none focus:border-teal'
+
+// "Edit my video", step 2: a simple editor. Preview on top, the side panel next to it,
+// and the timeline under both. The preview plays the original file and jumps over the cut parts.
+export function Editor({ draft, onChange, onBack, onExport, starting = false, error = '', stopped = false }: Props) {
+  const timeline = draft.timeline as EditorTimeline
+  const probe = draft.probe!
+  const total = timelineLength(timeline.video)
+
+  const [time, setTime] = useState(0)
+  const [playing, setPlaying] = useState(false)
+  const [selected, setSelected] = useState<Selection | null>(null)
+  // What just happened, read out by screen readers too ("Split at 0:03.2")
+  const [status, setStatus] = useState('')
+  const [problem, setProblem] = useState('')
+  const [findingPauses, setFindingPauses] = useState(false)
+  const [sounds, setSounds] = useState<EditSounds | null>(null)
+  const [song, setSong] = useState('')
+  const [effect, setEffect] = useState('')
+  const [recording, setRecording] = useState<{ recorder: Recorder; at: number; started: number } | null>(null)
+  const [recordSeconds, setRecordSeconds] = useState(0)
+
+  const videoRef = useRef<HTMLVideoElement>(null)
+  const audioEls = useRef(new Map<string, HTMLAudioElement>())
+  // The piece the preview is in, and the newest values for the play loop
+  const pieceRef = useRef(0)
+  const latest = useRef({ timeline, time, playing })
+  latest.current = { timeline, time, playing }
+
+  // The user's video, played straight from their disk (no copy, no re-encode)
+  const videoUrl = useMemo(() => (draft.video[0] ? URL.createObjectURL(draft.video[0]) : ''), [draft.video])
+  useEffect(() => () => URL.revokeObjectURL(videoUrl), [videoUrl])
+
+  // Wrenn's songs and sound effects for the Music and sound section
+  useEffect(() => {
+    window.api
+      .editSounds()
+      .then((list) => {
+        setSounds(list)
+        setSong(list.songs[0]?.file ?? '')
+        setEffect(list.effects[0]?.file ?? '')
+      })
+      .catch(() => setSounds({ songs: [], effects: [] }))
+  }, [])
+
+  const setTimeline = useCallback(
+    (next: EditorTimeline) => onChange({ timeline: next }),
+    [onChange]
+  )
+
+  // Sounds play along with the video: each one plays while the playhead is over it
+  const syncAudio = useCallback((t: number, isPlaying: boolean) => {
+    const tl = latest.current.timeline
+    const voiceOn = tl.voice.some((c) => t >= c.at && t < audioEnd(c))
+    for (const clip of [...tl.voice, ...tl.sound]) {
+      const el = audioEls.current.get(clip.id)
+      if (!el) continue
+      const inside = t >= clip.at && t < audioEnd(clip)
+      if (isPlaying && inside) {
+        const want = clip.start + (t - clip.at)
+        if (el.paused || Math.abs(el.currentTime - want) > 0.3) el.currentTime = want
+        const level = clip.kind === 'voice' ? tl.volume.voice : tl.volume.sound * (tl.duck && voiceOn ? 0.4 : 1)
+        el.volume = Math.min(1, level)
+        if (el.paused) el.play().catch(() => {})
+      } else if (!el.paused) {
+        el.pause()
+      }
+    }
+  }, [])
+
+  // Move the playhead (and the preview) to a time on the timeline
+  const seek = useCallback(
+    (t: number) => {
+      const tl = latest.current.timeline
+      const end = timelineLength(tl.video)
+      const clamped = Math.min(end, Math.max(0, t))
+      const at = locate(tl.video, clamped)
+      if (at && videoRef.current) {
+        pieceRef.current = at.index
+        videoRef.current.currentTime = at.source
+      }
+      setTime(clamped)
+      syncAudio(clamped, latest.current.playing)
+    },
+    [syncAudio]
+  )
+
+  const pause = useCallback(() => {
+    videoRef.current?.pause()
+    setPlaying(false)
+    latest.current.playing = false
+    syncAudio(latest.current.time, false)
+  }, [syncAudio])
+
+  const play = useCallback(() => {
+    const v = videoRef.current
+    if (!v) return
+    const end = timelineLength(latest.current.timeline.video)
+    // From the start when at the end. Always seek first, so the preview is in the right piece.
+    seek(latest.current.time >= end - 0.05 ? 0 : latest.current.time)
+    v.play().catch(() => {})
+    setPlaying(true)
+    latest.current.playing = true
+  }, [seek])
+
+  const togglePlay = useCallback(() => (latest.current.playing ? pause() : play()), [pause, play])
+
+  // While playing: follow the video, jump over cut parts, keep the sounds in step
+  useEffect(() => {
+    if (!playing) return
+    let frame = 0
+    const tick = (): void => {
+      const v = videoRef.current
+      const tl = latest.current.timeline
+      if (v) {
+        const step = playbackStep(tl.video, pieceRef.current, v.currentTime)
+        // The file can say it's a bit longer than the picture really is: the player stops first
+        const lastPiece = pieceRef.current >= tl.video.length - 1
+        if ('ended' in step || (lastPiece && (v.ended || v.currentTime >= v.duration - 0.03))) {
+          pause()
+          setTime(timelineLength(tl.video))
+          return
+        }
+        if (step.seek !== undefined) {
+          pieceRef.current = step.index
+          v.currentTime = step.seek
+        }
+        const t = toTimeline(tl.video, pieceRef.current, step.seek ?? v.currentTime)
+        latest.current.time = t
+        setTime(t)
+        syncAudio(t, true)
+      }
+      frame = requestAnimationFrame(tick)
+    }
+    frame = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(frame)
+  }, [playing, pause, syncAudio])
+
+  // The video's own sound level follows its slider (the preview can't go over 100%)
+  useEffect(() => {
+    if (videoRef.current) videoRef.current.volume = Math.min(1, timeline.volume.video)
+  }, [timeline.volume.video])
+
+  // The pieces changed (split, trim, delete, Cut pauses): find the playhead's piece again,
+  // so the preview never plays from an old piece
+  useEffect(() => {
+    const at = locate(timeline.video, Math.min(latest.current.time, timelineLength(timeline.video)))
+    if (!at) return
+    pieceRef.current = at.index
+    if (videoRef.current) videoRef.current.currentTime = at.source
+  }, [timeline.video])
+
+  // A piece got shorter or was deleted: keep the playhead inside the video
+  useEffect(() => {
+    if (time > total) seek(total)
+  }, [time, total, seek])
+
+  function say(message: string) {
+    setProblem('')
+    setStatus(message)
+  }
+
+  function split() {
+    if (timeline.video.length >= MAX_VIDEO_CLIPS) {
+      say('That is as many pieces as Wrenn can save. Delete some first.')
+      return
+    }
+    const next = splitVideo(timeline.video, time, newId)
+    if (next === timeline.video) {
+      say('Move the playhead inside a piece to split it.')
+      return
+    }
+    setTimeline({ ...timeline, video: next })
+    say(`Split at ${clock(time)}.`)
+  }
+
+  function removeSelected() {
+    if (!selected) {
+      say('Pick a piece on the timeline first.')
+      return
+    }
+    if (selected.track === 'video') {
+      const next = deleteClip(timeline.video, selected.id)
+      if (next === timeline.video) {
+        say('The last piece stays. Trim it instead.')
+        return
+      }
+      setTimeline({ ...timeline, video: next })
+      say('Piece deleted.')
+    } else {
+      const gone = timeline[selected.track].find((c) => c.id === selected.id)
+      // A file from this computer or a recording: free its preview address
+      if (gone?.url.startsWith('blob:')) URL.revokeObjectURL(gone.url)
+      setTimeline({ ...timeline, [selected.track]: timeline[selected.track].filter((c) => c.id !== selected.id) })
+      say('Sound deleted.')
+    }
+    setSelected(null)
+  }
+
+  // Keyboard: Space plays and pauses, S splits, Delete removes the picked piece
+  const keys = useRef({ togglePlay, split, removeSelected, busy: false })
+  keys.current = { togglePlay, split, removeSelected, busy: starting || !!recording }
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      const el = e.target as HTMLElement
+      if (el.closest('input, textarea, select, [contenteditable="true"]')) return
+      if (e.ctrlKey || e.metaKey || e.altKey) return
+      // Not while saving starts or while recording
+      if (keys.current.busy) return
+      if (e.key === ' ') {
+        // A focused button keeps its own Space, unless it's part of the timeline
+        if (el.closest('button, a, [role="switch"]') && !el.closest('[data-timeline-key]')) return
+        e.preventDefault()
+        keys.current.togglePlay()
+      } else if (e.key === 's' || e.key === 'S') {
+        e.preventDefault()
+        keys.current.split()
+      } else if (e.key === 'Delete' || e.key === 'Backspace') {
+        e.preventDefault()
+        keys.current.removeSelected()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  // "Cut pauses": Wrenn's automatic cuts as a starting point the user can fix
+  async function cutPauses() {
+    setFindingPauses(true)
+    say('Finding pauses...')
+    try {
+      const keep = await window.api.editPauses(window.api.getPathForFile(draft.video[0]))
+      const cuts =
+        keep.length - 1 + (keep[0] && keep[0].start > 0.01 ? 1 : 0) + (keep.length && keep[keep.length - 1].end < probe.duration - 0.01 ? 1 : 0)
+      if (cuts === 0) {
+        say('No long pauses found.')
+        return
+      }
+      pause()
+      // Back to the start: the effect above moves the preview once the new pieces are in
+      latest.current.time = 0
+      setTime(0)
+      setTimeline({ ...latest.current.timeline, video: clipsFromKeep(keep, newId) })
+      setSelected(null)
+      say(`Cut ${cuts} ${cuts === 1 ? 'pause' : 'pauses'}. Fix any cut by hand on the timeline.`)
+    } catch (e) {
+      setProblem(cleanError(e))
+      setStatus('')
+    } finally {
+      setFindingPauses(false)
+    }
+  }
+
+  // Add a sound clip to the Voice or the Music and sound track
+  function addClip(track: 'voice' | 'sound', clip: Omit<EditorClip, 'id'>) {
+    const full = { ...clip, id: newId() }
+    const tl = latest.current.timeline
+    setTimeline({ ...tl, [track]: [...tl[track], full] })
+    setSelected({ track, id: full.id })
+  }
+
+  // A sound file from this computer, or one of Wrenn's, placed at "at"
+  async function placeFile(
+    track: 'voice' | 'sound',
+    kind: EditorClip['kind'],
+    file: string,
+    name: string,
+    url: string,
+    at: number,
+    fit: boolean
+  ) {
+    try {
+      const length = await readLength(url)
+      // Songs stop at the end of the video; effects and voices play whole
+      const end = fit ? Math.max(Math.min(length, total - at), Math.min(length, 0.5)) : length
+      addClip(track, { kind, file, name, url, at, start: 0, end, length })
+      say(`${name} added at ${clock(at)}.`)
+    } catch (e) {
+      if (url.startsWith('blob:')) URL.revokeObjectURL(url)
+      setProblem(cleanError(e))
+      setStatus('')
+    }
+  }
+
+  function addOwnFile(track: 'voice' | 'sound', file: File) {
+    const at = track === 'sound' && !timeline.sound.some((c) => c.kind === 'music') ? 0 : time
+    void placeFile(track, track === 'voice' ? 'voice' : 'music', window.api.getPathForFile(file), file.name, URL.createObjectURL(file), at, track === 'sound')
+  }
+
+  function addSong() {
+    const picked = sounds?.songs.find((s) => s.file === song)
+    if (!picked) return
+    const at = timeline.sound.some((c) => c.kind === 'music') ? time : 0
+    void placeFile('sound', 'music', picked.file, picked.name, picked.url, at, true)
+  }
+
+  function addEffect() {
+    const picked = sounds?.effects.find((s) => s.file === effect)
+    if (picked) void placeFile('sound', 'sfx', picked.file, picked.name, picked.url, time, false)
+  }
+
+  // Record a voiceover from the playhead. The video plays (muted) so you can talk over it.
+  async function toggleRecording() {
+    if (recording) {
+      const { recorder, at } = recording
+      setRecording(null)
+      pause()
+      if (videoRef.current) videoRef.current.muted = false
+      try {
+        const { blob, seconds } = await recorder.stop()
+        const path = await window.api.saveRecording(new Uint8Array(await blob.arrayBuffer()))
+        const count = latest.current.timeline.voice.filter((c) => c.name.startsWith('Recording')).length + 1
+        addClip('voice', { kind: 'voice', file: path, name: `Recording ${count}`, url: URL.createObjectURL(blob), at, start: 0, end: seconds, length: seconds })
+        say(`Recording ${count} added at ${clock(at)}.`)
+      } catch (e) {
+        setProblem(cleanError(e))
+        setStatus('')
+      }
+      return
+    }
+    try {
+      const recorder = await startRecording()
+      // At the end, play() starts over from 0, so the recording starts there too
+      setRecording({ recorder, at: time >= total - 0.05 ? 0 : time, started: performance.now() })
+      setRecordSeconds(0)
+      say('Recording. Press Stop when you are done.')
+      if (videoRef.current) videoRef.current.muted = true
+      play()
+    } catch (e) {
+      setProblem(micError(e))
+      setStatus('')
+    }
+  }
+
+  // The recording timer, and stop the microphone if the screen closes mid-recording
+  useEffect(() => {
+    if (!recording) return
+    const timer = setInterval(() => setRecordSeconds((performance.now() - recording.started) / 1000), 200)
+    return () => clearInterval(timer)
+  }, [recording])
+  const recordingRef = useRef(recording)
+  recordingRef.current = recording
+  useEffect(() => () => recordingRef.current?.recorder.cancel(), [])
+
+  const vol = (changes: Partial<EditorTimeline['volume']>) =>
+    setTimeline({ ...timeline, volume: { ...timeline.volume, ...changes } })
+
+  const stills = new Map(probe.looks.map((l) => [l.id, l.still]))
+  const sizeOptions = [
+    { id: 'keep' as const, name: 'As it is', hint: `${probe.width} x ${probe.height}` },
+    ...sizes.map((s) => ({ id: s.id, name: `${s.name} ${s.ratio}`, hint: s.hint }))
+  ]
+  const busy = starting || !!recording
+
+  return (
+    <div className="mx-auto w-full max-w-[1160px]">
+      <ScreenTitle title="Edit your video" sub="Cut it, add your voice and music, then save." onBack={onBack} />
+
+      {stopped && <StoppedNote />}
+
+      <div className="flex gap-lg">
+        {/* Preview and its controls */}
+        <div className="flex min-w-0 flex-1 flex-col gap-md">
+          <div className="flex h-[min(42vh,380px)] items-center justify-center overflow-hidden rounded-lg border-2 border-line bg-ink">
+            <video
+              ref={videoRef}
+              src={videoUrl}
+              preload="auto"
+              playsInline
+              aria-label="Preview of your video"
+              className="h-full w-full object-contain"
+              onClick={togglePlay}
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-sm" role="toolbar" aria-label="Editing tools">
+            <button
+              type="button"
+              className={`${TOOL} bg-navy text-cream`}
+              onClick={togglePlay}
+              aria-keyshortcuts="Space"
+              aria-label={playing ? 'Pause' : 'Play'}
+            >
+              {playing ? (
+                <svg viewBox="0 0 24 24" className="size-4" fill="currentColor" aria-hidden>
+                  <rect x="6" y="5" width="4" height="14" rx="1" />
+                  <rect x="14" y="5" width="4" height="14" rx="1" />
+                </svg>
+              ) : (
+                <svg viewBox="0 0 24 24" className="size-4" fill="currentColor" aria-hidden>
+                  <path d="M8 5.5v13a1 1 0 0 0 1.5.86l11-6.5a1 1 0 0 0 0-1.72l-11-6.5A1 1 0 0 0 8 5.5z" />
+                </svg>
+              )}
+              {playing ? 'Pause' : 'Play'}
+            </button>
+            <span className="min-w-[120px] text-[0.9375rem] font-semibold text-navy tabular-nums" aria-label={`At ${clock(time)} of ${clock(total)}`}>
+              {clock(time)} / {clock(total)}
+            </span>
+            <button type="button" className={TOOL} onClick={split} aria-keyshortcuts="S" disabled={busy}>
+              Split
+            </button>
+            <button type="button" className={TOOL} onClick={removeSelected} aria-keyshortcuts="Delete" disabled={!selected || busy}>
+              Delete
+            </button>
+            <button type="button" className={`${TOOL} ml-auto`} onClick={cutPauses} disabled={findingPauses || !probe.hasAudio || busy}>
+              {findingPauses ? 'Finding pauses...' : 'Cut pauses'}
+            </button>
+          </div>
+
+          {problem ? (
+            <p role="alert" className="min-h-6 text-[0.9375rem] font-semibold text-error">
+              {problem}
+            </p>
+          ) : (
+            <p aria-live="polite" className="min-h-6 text-[0.9375rem] text-navy-body">
+              {status || 'Space plays. S splits at the playhead. Delete removes the piece you picked.'}
+            </p>
+          )}
+        </div>
+
+        {/* Side panel: one column, scrolls on its own next to the preview */}
+        <aside className="relative w-[320px] shrink-0" aria-label="Editor options">
+          <div className="absolute inset-0 flex flex-col gap-lg overflow-y-auto rounded-lg border-2 border-line bg-card p-md">
+            <Section title="Voice">
+              <p className="text-[0.8125rem] font-medium text-navy-body">Starts at the playhead. Drag it on the timeline to move it.</p>
+              <div className="flex flex-wrap gap-sm">
+                <FileButton label="Upload a voiceover" accept={songTypes} onFile={(f) => addOwnFile('voice', f)} disabled={busy} />
+                <button type="button" className={`${TOOL} ${recording ? 'bg-red text-white border-red' : ''}`} onClick={toggleRecording} disabled={starting}>
+                  {recording ? `Stop ${clock(recordSeconds)}` : 'Record'}
+                </button>
+              </div>
+            </Section>
+
+            <Section title="Music and sound">
+              <label className="flex flex-col gap-xs">
+                <span className="text-[0.9375rem] font-semibold text-navy">Wrenn's music</span>
+                <select className={selectClass} value={song} onChange={(e) => setSong(e.target.value)} disabled={!sounds?.songs.length}>
+                  {vibes.map((v) => (
+                    <optgroup key={v.id} label={v.name}>
+                      {sounds?.songs
+                        .filter((s) => s.vibe === v.id)
+                        .map((s) => (
+                          <option key={s.file} value={s.file}>
+                            {s.name}
+                          </option>
+                        ))}
+                    </optgroup>
+                  ))}
+                </select>
+              </label>
+              <div className="flex flex-wrap gap-sm">
+                <button type="button" className={TOOL} onClick={addSong} disabled={!song || busy}>
+                  Add song
+                </button>
+                <FileButton label="Your own song" accept={songTypes} onFile={(f) => addOwnFile('sound', f)} disabled={busy} />
+              </div>
+              <label className="mt-sm flex flex-col gap-xs">
+                <span className="text-[0.9375rem] font-semibold text-navy">Sound effect</span>
+                <select className={selectClass} value={effect} onChange={(e) => setEffect(e.target.value)} disabled={!sounds?.effects.length}>
+                  {sounds?.effects.map((s) => (
+                    <option key={s.file} value={s.file}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div>
+                <button type="button" className={TOOL} onClick={addEffect} disabled={!effect || busy}>
+                  Add at playhead
+                </button>
+              </div>
+            </Section>
+
+            <Section title="Volume">
+              <Volume label="Video sound" value={timeline.volume.video} onChange={(video) => vol({ video })} />
+              <Volume label="Voice" value={timeline.volume.voice} onChange={(voice) => vol({ voice })} />
+              <Volume label="Music and sound" value={timeline.volume.sound} onChange={(sound) => vol({ sound })} />
+              <Toggle
+                label="Music dips under voice"
+                hint="Music and effects go quieter while someone talks."
+                checked={timeline.duck}
+                onChange={(duck) => setTimeline({ ...timeline, duck })}
+              />
+            </Section>
+
+            <Section title="Sound">
+              <Toggle
+                label="Clean up the sound"
+                hint="Less hum and hiss, and the same loudness all the way."
+                checked={draft.cleanAudio}
+                onChange={(cleanAudio) => onChange({ cleanAudio })}
+              />
+            </Section>
+
+            <Section title="Color">
+              <ChoiceGroup
+                legend="Color look"
+                name="edit-look"
+                columns="grid-cols-3"
+                value={draft.look}
+                onChange={(look) => onChange({ look })}
+                options={editLooks.map((look) => {
+                  const still = stills.get(look.id)
+                  return {
+                    ...look,
+                    visual: still ? (
+                      <img src={still} alt="" className="h-12 w-auto max-w-full rounded-sm border-2 border-line object-contain" />
+                    ) : (
+                      <span aria-hidden className="block h-12 w-full rounded-sm border-2 border-line" />
+                    )
+                  }
+                })}
+              />
+            </Section>
+
+            <Section title="Size">
+              <ChoiceGroup legend="Video size" name="edit-size" columns="grid-cols-1" value={draft.size} onChange={(size) => onChange({ size })} options={sizeOptions} />
+            </Section>
+
+            {/* Subtitles: the subtitles engine (main/subtitles/, branch feat/subtitles) plugs in here */}
+            <Section title="Subtitles">
+              <div data-slot="subtitles">
+                <p className="text-[0.8125rem] font-medium text-navy-body">Coming soon.</p>
+              </div>
+            </Section>
+          </div>
+        </aside>
+      </div>
+
+      <div className="mt-lg">
+        <Timeline
+          timeline={timeline}
+          fileLength={probe.duration}
+          time={time}
+          selected={selected}
+          onSelect={setSelected}
+          onSeek={(t) => seek(t)}
+          onChange={setTimeline}
+        />
+      </div>
+
+      {/* The sounds play along in the preview (hidden players, one per clip) */}
+      {[...timeline.voice, ...timeline.sound].map((clip) => (
+        <audio
+          key={clip.id}
+          src={clip.url}
+          preload="auto"
+          ref={(el) => {
+            if (el) audioEls.current.set(clip.id, el)
+            else audioEls.current.delete(clip.id)
+          }}
+        />
+      ))}
+
+      <div className="mt-xl flex items-center justify-end gap-md">
+        {error ? (
+          <p role="alert" className="text-[0.9375rem] font-semibold text-error">
+            {error}
+          </p>
+        ) : (
+          <p className="text-[0.9375rem] text-navy-body tabular-nums">Your video: {clock(total)}</p>
+        )}
+        <Button onClick={onExport} disabled={busy}>
+          {starting ? 'Starting...' : 'Save my video'}
+        </Button>
+      </div>
+    </div>
+  )
+}
+
