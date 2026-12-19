@@ -53,7 +53,7 @@ const TOOL_SHAPE =
 const TOOL = `${TOOL_SHAPE} border-navy text-navy`
 // The player bar's tools: quiet until hovered, with an icon and the key that does the same
 const BAR_TOOL =
-  'press inline-flex cursor-pointer items-center gap-xs rounded-md px-sm py-xs text-[0.9375rem] font-semibold text-navy transition-colors duration-150 hover:bg-sky-soft disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent dark:hover:bg-teal/25'
+  'press inline-flex cursor-pointer items-center gap-xs rounded-pill px-sm py-xs text-[0.9375rem] font-semibold text-navy transition-colors duration-150 hover:bg-sky-soft disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent dark:hover:bg-teal/25'
 const KEY = 'font-sans rounded-sm border-2 border-line px-1 text-[0.75rem] leading-tight font-semibold text-navy-body'
 // Red: Stop while recording
 const TOOL_RECORDING = `${TOOL_SHAPE} border-red bg-red text-white`
@@ -678,7 +678,7 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
           </div>
 
           {/* The player bar: play and time on the left, the cutting tools after, each with its key */}
-          <div className="flex flex-wrap items-center gap-xs rounded-lg border-2 border-line bg-card p-xs" role="toolbar" aria-label="Editing tools" data-editor-keys>
+          <div className="flex flex-wrap items-center gap-sm" role="toolbar" aria-label="Editing tools" data-editor-keys>
             <button
               type="button"
               className="press inline-flex shrink-0 cursor-pointer items-center gap-xs rounded-pill border-2 border-navy bg-navy px-md py-xs text-[0.9375rem] font-semibold text-cream"
@@ -707,7 +707,8 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
                 At {clock(time)} of {clock(total)}
               </span>
             </span>
-            <span aria-hidden className="mx-xs h-6 w-0.5 rounded-full bg-line" />
+            {/* The cutting tools, together in one rounded box */}
+            <div className="flex min-w-0 flex-1 items-center gap-xs rounded-pill border-2 border-line bg-card px-xs py-0.5">
             <button type="button" className={BAR_TOOL} onClick={split} aria-keyshortcuts="S" disabled={busy}>
               <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><circle cx="6" cy="6" r="3" /><circle cx="6" cy="18" r="3" /><path d="M20 4L8.1 15.9M14.5 14.5L20 20M8.1 8.1L12 12" /></svg>
               Split
@@ -722,6 +723,7 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
               <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M12 3l1.8 4.2L18 9l-4.2 1.8L12 15l-1.8-4.2L6 9l4.2-1.8zM19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z" /></svg>
               {findingPauses ? 'Finding pauses...' : 'Cut pauses'}
             </button>
+            </div>
           </div>
 
           {/* What just happened (or what went wrong), only when there's something to say */}
