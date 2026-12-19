@@ -5,7 +5,7 @@
 // so the same file gives the same subtitles on every computer.
 
 import type { SubtitleSettings } from '../../shared/subtitles'
-import type { Line } from './lines'
+import { LINE_RULES, type Line, type LineRules } from './lines'
 
 /** The font shipped with Wrenn (resources/fonts/Figtree-Bold.ttf). libass finds it by this name. */
 export const SUBTITLE_FONT = 'Figtree'
@@ -38,6 +38,16 @@ export function subtitleBand(width: number, height: number, position: SubtitleSe
   const air = Math.round(size * 0.5)
   const bottom = height - bottomMargin(width, height, position)
   return { top: bottom - Math.round(size * 1.25) * 2 - air, bottom: bottom + air }
+}
+
+/**
+ * Line rules for a video size: as many letters as fit on one row between the side margins
+ * (Figtree Bold is about 0.55 of its size wide per letter), never more than 32.
+ * A tall 1080x1920 video fits about 18, a wide one the full 32.
+ */
+export function lineRulesFor(width: number, height: number): LineRules {
+  const room = width * 0.8
+  return { ...LINE_RULES, maxChars: Math.min(LINE_RULES.maxChars, Math.floor(room / (fontSize(height) * 0.55))) }
 }
 
 /** #rrggbb to the .ass color &HAABBGGRR (alpha 00 = solid, FF = see-through) */

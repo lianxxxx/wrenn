@@ -9,7 +9,7 @@ import { dirname, join } from 'path'
 
 import type { SubtitleSettings } from '../../shared/subtitles'
 import { runFfmpeg } from '../edit/probe'
-import { writeAss } from './ass'
+import { lineRulesFor, writeAss } from './ass'
 import { burnArgs } from './burn'
 import { buildLines, type Word } from './lines'
 
@@ -36,7 +36,7 @@ export async function writeSubtitleFile(
   words: Word[],
   look: Pick<SubtitleSettings, 'style' | 'color' | 'position'> & { width: number; height: number }
 ): Promise<number> {
-  const lines = buildLines(words)
+  const lines = buildLines(words, lineRulesFor(look.width, look.height))
   await writeFile(file, writeAss(lines, look), 'utf8')
   return lines.length
 }

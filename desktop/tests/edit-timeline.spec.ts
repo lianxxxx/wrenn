@@ -299,8 +299,9 @@ test('the editor: split at the playhead, delete a piece, save, and it opens on D
   await subtitles.click()
   await expect(subtitles).toHaveAttribute('aria-checked', 'false')
 
-  // Square, then save
-  await page.getByRole('radio', { name: /Square/ }).check({ force: true })
+  // Square, then save (click its card: the side panel scrolled while the subtitles were open)
+  await page.locator('label').filter({ hasText: 'Square' }).click()
+  await expect(page.getByRole('radio', { name: /Square/ })).toBeChecked()
   await page.getByRole('button', { name: 'Save my video' }).click()
   await expect(page.getByRole('heading', { name: 'Your video is ready' })).toBeVisible({ timeout: 60_000 })
   await expect(page.getByText(/my clip edit .*\.mp4/)).toBeVisible()

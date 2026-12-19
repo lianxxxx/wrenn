@@ -6,7 +6,7 @@ import { execFileSync, spawnSync } from 'child_process'
 import { mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { assColor, assFilter, assText, assTime, bottomMargin, filterPath, fontSize, isLight, subtitleBand, writeAss } from '../src/main/subtitles/ass'
+import { assColor, assFilter, assText, assTime, bottomMargin, filterPath, fontSize, isLight, lineRulesFor, subtitleBand, writeAss } from '../src/main/subtitles/ass'
 import { burnArgs } from '../src/main/subtitles/burn'
 import { buildTimelineArgs } from '../src/main/edit/filters'
 import { buildLines, placeWords, type Word } from '../src/main/subtitles/lines'
@@ -119,6 +119,9 @@ test.describe('the .ass file', () => {
     expect(bottomMargin(1080, 1920, 'low')).toBe(422)
     expect(bottomMargin(1920, 1080, 'low')).toBe(108)
     expect(bottomMargin(1080, 1920, 'middle')).toBe(730)
+    // As many letters as fit on one row: about 18 on a tall video, 32 on a wide one
+    expect(lineRulesFor(1080, 1920).maxChars).toBe(18)
+    expect(lineRulesFor(1920, 1080).maxChars).toBe(32)
     // The band the template keeps free: two lines of text plus some air
     expect(subtitleBand(1080, 1920, 'low')).toEqual({ top: 1498 - 216 - 43, bottom: 1498 + 43 })
   })

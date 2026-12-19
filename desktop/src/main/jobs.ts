@@ -40,7 +40,7 @@ import { elevenLabsVoiceId } from '../shared/voices'
 import { parseSubtitleSettings, type SubtitleSettings } from '../shared/subtitles'
 import { SIZE_PX } from './edit/filters'
 import { burnSubtitles, ensureModel, MODEL_MB, modelReady, transcribe } from './subtitles'
-import { subtitleBand, writeAss } from './subtitles/ass'
+import { lineRulesFor, subtitleBand, writeAss } from './subtitles/ass'
 import { buildLines, type Line } from './subtitles/lines'
 
 const isWindows = process.platform === 'win32'
@@ -498,7 +498,8 @@ async function listenToTalk(job: RunningJob, request: CheckedRequest): Promise<v
   const seconds = Math.max(1, Math.floor(Math.min(Number(request.length), heard.duration, lastWord + 1.5) * 10) / 10)
   const words = heard.words.filter((w) => w.start < seconds - 0.2).map((w) => ({ ...w, end: Math.min(w.end, seconds) }))
   if (words.length === 0) throw new Error("Wrenn couldn't hear any talk in your file. Try another video or recording.")
-  const lines = buildLines(words).map((l) => ({ ...l, end: Math.min(l.end, seconds) }))
+  const { width: w, height: h } = SIZE_PX[job.size]
+  const lines = buildLines(words, lineRulesFor(w, h)).map((l) => ({ ...l, end: Math.min(l.end, seconds) }))
   talk.lines = lines
   job.duration = seconds
 
