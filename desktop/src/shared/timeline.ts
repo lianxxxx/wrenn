@@ -131,6 +131,8 @@ export function clipsFromKeep(keep: { start: number; end: number }[], makeId: ()
 export function playbackStep(video: VideoClip[], index: number, source: number): { index: number; seek?: number } | { ended: true } {
   const c = video[index]
   if (!c) return { ended: true }
+  // Before the piece (it was just trimmed, or the player slipped back): go to its start
+  if (source < c.start - 0.1) return { index, seek: c.start }
   // A frame early, so the cut part doesn't flash
   if (source < c.end - 0.03) return { index }
   const next = video[index + 1]
@@ -138,17 +140,17 @@ export function playbackStep(video: VideoClip[], index: number, source: number):
 }
 
 /** Where a sound clip ends on the timeline */
-export function audioEnd(c: AudioClip): number {
+export function audioEnd(c: { at: number; start: number; end: number }): number {
   return ms(c.at + clipLength(c))
 }
 
 /** Drag a sound clip along the timeline (never before the start) */
-export function moveAudio(c: AudioClip, at: number): AudioClip {
+export function moveAudio<T extends AudioClip>(c: T, at: number): T {
   return { ...c, at: ms(Math.max(0, at)) }
 }
 
 /** Drag one end of a sound clip. Trimming the start keeps the rest of the sound where it was. */
-export function trimAudio(c: AudioClip, edge: 'start' | 'end', delta: number): AudioClip {
+export function trimAudio<T extends AudioClip>(c: T, edge: 'start' | 'end', delta: number): T {
   if (edge === 'end') return { ...c, end: ms(clamp(c.end + delta, c.start + MIN_CLIP, c.length)) }
   // Not before the file's start, not before 0 on the timeline, not shorter than MIN_CLIP
   const d = clamp(delta, Math.max(-c.start, -c.at), c.end - MIN_CLIP - c.start)

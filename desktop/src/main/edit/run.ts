@@ -19,11 +19,14 @@ import { AUDIO_EXTS } from '../../shared/limits'
 import { isUsableSong, wrennSong } from '../audio'
 import { beatPlan } from '../audio/beats'
 import { addVideo, outputDir, SIZES } from '../library'
-import { buildEditArgs, LOOKS } from './filters'
+import { parseTimeline, timelineLength, type Timeline } from '../../shared/timeline'
+import { buildEditArgs, buildTimelineArgs, LOOKS } from './filters'
 import { abortError, findPauses, probeVideo, runFfmpeg } from './probe'
 import { keepSegments, nearestSize, totalLength, type Segment, type VideoProbe } from './parse'
 
 export const VIDEO_EXTS = ['.mp4', '.mov', '.webm', '.m4v']
+// Voice clips can also be recordings from the editor (WebM sound, see sounds.ts)
+const VOICE_EXTS = [...AUDIO_EXTS, '.webm']
 const VIBES = ['playful', 'clean', 'bold', 'calm'] as const
 // After the cuts, a video shorter than this is almost surely a wrong guess: keep it whole
 const MIN_CUT_LENGTH = 1
@@ -33,7 +36,7 @@ const AFTER_READING = 0.03
 const AFTER_CUTTING = 0.1
 const AFTER_MUSIC = 0.15
 
-type Checked = EditRequest & { probe: VideoProbe }
+type Checked = Omit<EditRequest, 'timeline'> & { probe: VideoProbe; timeline?: Timeline }
 
 type RunningEdit = {
   id: string
@@ -71,7 +74,17 @@ export async function checkEditRequest(input: unknown): Promise<Checked> {
   if (!size) throw new Error('Pick the size again.')
 
   const probe = await probeVideo(video)
+
+  // The editor's timeline: shapes and numbers first, then every sound file on the disk
+  let timeline: Timeline | undefined
+  if (r.timeline !== undefined) {
+    timeline = parseTimeline(r.timeline, probe.duration)
+    for (const clip of timeline.voice) clip.file = checkFile(clip.file, VOICE_EXTS, 'voiceover')
+    for (const clip of timeline.sound) clip.file = checkFile(clip.file, AUDIO_EXTS, 'sound')
+  }
+
   return {
+    timeline,
     video,
     cutPauses: r.cutPauses !== false,
     cleanAudio: r.cleanAudio !== false,
@@ -143,6 +156,44 @@ function progressReader(duration: number, onProgress: (part: number) => void): (
   }
 }
 
+// The one big ffmpeg run, then the file is renamed to .mp4 and added to "Your videos".
+// from: where the bar is when saving starts.
+async function save(
+  edit: RunningEdit,
+  args: string[],
+  duration: number,
+  from: number,
+  partFile: string,
+  finalFile: string,
+  note?: string
+): Promise<void> {
+  const r = edit.request
+  const signal = edit.controller.signal
+  let lastSent = 0
+  await runFfmpeg(args, {
+    signal,
+    onStdout: progressReader(duration, (part) => {
+      // About 4 updates a second is plenty for the bar
+      const now = Date.now()
+      if (now - lastSent < 250) return
+      lastSent = now
+      send(edit, { stage: 'working', step: 'saving', progress: from + (1 - from) * part })
+    })
+  })
+
+  // Cancel came right as ffmpeg finished: don't save it
+  if (signal.aborted) throw abortError()
+  await rename(partFile, finalFile)
+  const video = await addVideo({
+    filePath: finalFile,
+    kind: 'edit',
+    size: r.size === 'keep' ? nearestSize(r.probe.width, r.probe.height) : r.size,
+    title: basename(r.video, extname(r.video)),
+    createdAt: new Date()
+  })
+  send(edit, { stage: 'done', video, message: note })
+}
+
 async function runEdit(edit: RunningEdit): Promise<void> {
   const r = edit.request
   const signal = edit.controller.signal
@@ -152,6 +203,28 @@ async function runEdit(edit: RunningEdit): Promise<void> {
 
   try {
     send(edit, { stage: 'working', step: 'reading', progress: AFTER_READING })
+
+    // From the editor: the user already made every choice, so straight to saving
+    if (r.timeline) {
+      const t = r.timeline
+      const duration = timelineLength(t.video)
+      send(edit, { stage: 'working', step: 'saving', progress: AFTER_READING })
+      const args = buildTimelineArgs({
+        input: r.video,
+        output: partFile,
+        hasAudio: r.probe.hasAudio,
+        clips: t.video,
+        cleanAudio: r.cleanAudio,
+        look: r.look,
+        size: r.size,
+        volume: t.volume,
+        duck: t.duck,
+        voice: t.voice,
+        sound: t.sound
+      })
+      await save(edit, args, duration, AFTER_READING, partFile, finalFile)
+      return
+    }
 
     // Pauses (only when there's sound to listen to)
     let segments: Segment[] | null = null
@@ -193,29 +266,7 @@ async function runEdit(edit: RunningEdit): Promise<void> {
       voiceover: r.voiceover,
       music
     })
-    let lastSent = 0
-    await runFfmpeg(args, {
-      signal,
-      onStdout: progressReader(duration, (part) => {
-        // About 4 updates a second is plenty for the bar
-        const now = Date.now()
-        if (now - lastSent < 250) return
-        lastSent = now
-        send(edit, { stage: 'working', step: 'saving', progress: AFTER_MUSIC + (1 - AFTER_MUSIC) * part })
-      })
-    })
-
-    // Cancel came right as ffmpeg finished: don't save it
-    if (signal.aborted) throw abortError()
-    await rename(partFile, finalFile)
-    const video = await addVideo({
-      filePath: finalFile,
-      kind: 'edit',
-      size: r.size === 'keep' ? nearestSize(r.probe.width, r.probe.height) : r.size,
-      title: basename(r.video, extname(r.video)),
-      createdAt: new Date()
-    })
-    send(edit, { stage: 'done', video, message: note })
+    await save(edit, args, duration, AFTER_MUSIC, partFile, finalFile, note)
   } catch (error) {
     await rm(partFile, { force: true, maxRetries: 5, retryDelay: 100 }).catch(() => {})
     if (signal.aborted) {
@@ -237,6 +288,19 @@ export async function startEdit(sender: WebContents, input: unknown): Promise<{ 
   // Not awaited: the screen follows along with edit-event
   void runEdit(edit)
   return { jobId: edit.id }
+}
+
+/**
+ * The editor's "Cut pauses" button: the parts of the video to keep (seconds in the file).
+ * The whole video when it has no sound, no pauses, or the cuts would leave almost nothing.
+ */
+export async function pausesFor(input: unknown): Promise<Segment[]> {
+  const video = checkFile(input, VIDEO_EXTS, 'video')
+  const probe = await probeVideo(video)
+  const whole = [{ start: 0, end: probe.duration }]
+  if (!probe.hasAudio) return whole
+  const keep = keepSegments(await findPauses(video, probe.duration), probe.duration)
+  return totalLength(keep) >= MIN_CUT_LENGTH ? keep : whole
 }
 
 export function cancelEdit(jobId: unknown): void {

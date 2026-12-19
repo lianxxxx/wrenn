@@ -1,0 +1,64 @@
+// Edit my video: the sounds the editor can add, and voice recordings from the microphone.
+//
+// - Wrenn's own songs (by vibe) and sound effects, with a wrenn-media://sound/... address so
+//   the editor can play them (media.ts serves them).
+// - A recording made in the editor is sent here as bytes and saved in a job folder
+//   (cleaned up after a week like the other job folders, see jobs.ts).
+
+import { app } from 'electron'
+import { randomBytes } from 'crypto'
+import { mkdir, writeFile } from 'fs/promises'
+import { basename, join } from 'path'
+
+import type { EditSounds } from '../../preload'
+import { listSfx, listSongs, SFX_TYPES } from '../audio/sounds'
+
+const VIBES = ['playful', 'clean', 'bold', 'calm'] as const
+// A long voiceover is a few MB a minute, so this is over an hour
+const MAX_RECORDING = 200 * 1024 * 1024
+
+// "city-lights-at-night-ondrosik.mp3" -> "City lights at night ondrosik"
+function niceName(file: string): string {
+  const words = basename(file).replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim()
+  return words.charAt(0).toUpperCase() + words.slice(1)
+}
+
+/** Wrenn's songs for each vibe and its sound effects, with an address the editor can play */
+export async function listEditSounds(): Promise<EditSounds> {
+  const songs: EditSounds['songs'] = []
+  for (const vibe of VIBES) {
+    for (const file of await listSongs(vibe)) {
+      songs.push({ vibe, name: niceName(file), file, url: `wrenn-media://sound/music/${vibe}/${encodeURIComponent(basename(file))}` })
+    }
+  }
+  const effects: EditSounds['effects'] = []
+  const byType = await listSfx()
+  for (const type of SFX_TYPES) {
+    for (const sfx of byType.get(type) ?? []) {
+      effects.push({ type, name: niceName(sfx.path), file: sfx.path, url: `wrenn-media://sound/sfx/${encodeURIComponent(basename(sfx.path))}` })
+    }
+  }
+  return { songs, effects }
+}
+
+// One folder for this run of Wrenn, named like a job id so the weekly clean-up finds it
+let folder: string | null = null
+async function recordingsDir(): Promise<string> {
+  if (!folder) folder = join(app.getPath('userData'), 'jobs', `${Date.now()}-${randomBytes(3).toString('hex')}`)
+  await mkdir(folder, { recursive: true })
+  return folder
+}
+
+/** Saves a microphone recording (WebM sound from the editor). Resolves to its path on disk. */
+export async function saveRecording(data: unknown): Promise<string> {
+  if (!(data instanceof Uint8Array) || data.length < 4 || data.length > MAX_RECORDING) {
+    throw new Error("Wrenn couldn't save that recording. Try again.")
+  }
+  // Every WebM file starts with these 4 bytes
+  if (data[0] !== 0x1a || data[1] !== 0x45 || data[2] !== 0xdf || data[3] !== 0xa3) {
+    throw new Error("Wrenn couldn't save that recording. Try again.")
+  }
+  const file = join(await recordingsDir(), `voice-${randomBytes(4).toString('hex')}.webm`)
+  await writeFile(file, data)
+  return file
+}

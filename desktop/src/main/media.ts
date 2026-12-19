@@ -2,7 +2,8 @@
 //
 // The page can't open files from disk directly (that would be unsafe), so it asks for
 // wrenn-media://video/<file name> and we answer with that file from Videos\Wrenn.
-// Only .mp4 files sitting directly in that folder are served. Nothing else on the disk.
+// Only .mp4 files sitting directly in that folder are served, plus the songs and sound effects
+// that ship with Wrenn (wrenn-media://sound/..., for the editor). Nothing else on the disk.
 //
 // Video players ask for pieces of the file ("Range" requests) when you jump around,
 // so we answer those with just that piece (status 206). That's what makes seeking work.
@@ -10,9 +11,10 @@
 import { protocol } from 'electron'
 import { createReadStream } from 'fs'
 import { stat } from 'fs/promises'
-import { dirname, resolve } from 'path'
+import { dirname, extname, resolve } from 'path'
 import { Readable } from 'stream'
 
+import { soundsDir } from './audio/sounds'
 import { outputDir } from './library'
 
 const SCHEME = 'wrenn-media'
@@ -25,16 +27,7 @@ export function registerMediaScheme(): void {
 }
 
 // Turn "wrenn-media://video/<name>" into a full path inside Videos\Wrenn, or null if it's not allowed
-function fileFromUrl(url: string): string | null {
-  let name: string
-  try {
-    const parsed = new URL(url)
-    if (parsed.host !== 'video') return null
-    name = decodeURIComponent(parsed.pathname.slice(1))
-  } catch {
-    return null
-  }
-
+function videoFromName(name: string): string | null {
   // Just a plain file name: no folders, no "..", only .mp4
   if (!name || name.includes('/') || name.includes('\\') || name.includes('..')) return null
   if (!name.toLowerCase().endsWith('.mp4')) return null
@@ -44,6 +37,48 @@ function fileFromUrl(url: string): string | null {
   const file = resolve(folder, name)
   if (dirname(file).toLowerCase() !== folder.toLowerCase()) return null
   return file
+}
+
+// Content types for the sounds the editor plays
+const AUDIO_TYPES: Record<string, string> = {
+  '.mp3': 'audio/mpeg',
+  '.wav': 'audio/wav',
+  '.m4a': 'audio/mp4',
+  '.aac': 'audio/aac',
+  '.ogg': 'audio/ogg',
+  '.flac': 'audio/flac'
+}
+
+// "wrenn-media://sound/music/<vibe>/<name>" or "wrenn-media://sound/sfx/<name>": one of the sounds
+// that ship with Wrenn (the editor plays them). Nothing else in the sounds folder is served.
+function soundFromPath(parts: string[]): string | null {
+  if (parts.some((p) => !p || p.includes('\\') || p.includes('..'))) return null
+  const ok = (parts.length === 3 && parts[0] === 'music' && /^[a-z]+$/.test(parts[1])) || (parts.length === 2 && parts[0] === 'sfx')
+  if (!ok || !AUDIO_TYPES[extname(parts[parts.length - 1]).toLowerCase()]) return null
+  const base = resolve(soundsDir(), parts[0])
+  const file = resolve(base, ...parts.slice(1))
+  const expected = parts.length === 3 ? resolve(base, parts[1]) : base
+  if (dirname(file).toLowerCase() !== expected.toLowerCase()) return null
+  return file
+}
+
+// The file and its content type for an address, or null if it's not allowed
+function fileFromUrl(url: string): { file: string; type: string } | null {
+  try {
+    const parsed = new URL(url)
+    const parts = parsed.pathname.slice(1).split('/').map(decodeURIComponent)
+    if (parsed.host === 'video' && parts.length === 1) {
+      const file = videoFromName(parts[0])
+      return file ? { file, type: 'video/mp4' } : null
+    }
+    if (parsed.host === 'sound') {
+      const file = soundFromPath(parts)
+      return file ? { file, type: AUDIO_TYPES[extname(file).toLowerCase()] } : null
+    }
+  } catch {
+    return null
+  }
+  return null
 }
 
 // Reads "bytes=100-199", "bytes=100-" or "bytes=-500" into start and end (end included).
@@ -76,14 +111,15 @@ export function registerMediaHandler(): void {
   protocol.handle(SCHEME, async (request) => {
     if (request.method !== 'GET' && request.method !== 'HEAD') return new Response(null, { status: 405 })
 
-    const file = fileFromUrl(request.url)
-    if (!file) return new Response(null, { status: 404 })
+    const found = fileFromUrl(request.url)
+    if (!found) return new Response(null, { status: 404 })
+    const { file, type } = found
 
     const info = await stat(file).catch(() => null)
     if (!info || !info.isFile()) return new Response(null, { status: 404 })
 
     const size = info.size
-    const headers = { 'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes' }
+    const headers = { 'Content-Type': type, 'Accept-Ranges': 'bytes' }
     const range = request.headers.get('range')
 
     // No range asked: send the whole file

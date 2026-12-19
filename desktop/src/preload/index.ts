@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 
 import type { AiId, FreeModel, FreeProvider } from '../shared/models'
+import type { Timeline } from '../shared/timeline'
 import type { AiVoiceId } from '../shared/voices'
 
 // Which AI makes the videos ("claude" or "codex"). Defined with the model lists in shared/models.ts.
@@ -198,6 +199,15 @@ export type EditRequest = {
   keepOriginalSound: boolean
   look: EditLook
   size: SizeId | 'keep'
+  // The editor's timeline (see shared/timeline.ts). When it's there, Wrenn uses it instead of
+  // cutPauses, music and voiceover: the user's own cuts, voice clips and sounds.
+  timeline?: Timeline
+}
+
+// What the editor can add to the Music and sound track. file is the real path, url plays it.
+export type EditSounds = {
+  songs: { vibe: 'playful' | 'clean' | 'bold' | 'calm'; name: string; file: string; url: string }[]
+  effects: { type: string; name: string; file: string; url: string }[]
 }
 
 // Sent while a video is being edited. step: where it is (the screen shows these as a list).
@@ -273,6 +283,13 @@ const api = {
   probeEdit: (video: string): Promise<EditProbe> => ipcRenderer.invoke('edit-probe', video),
   startEdit: (request: EditRequest): Promise<{ jobId: string }> => ipcRenderer.invoke('start-edit', request),
   cancelEdit: (jobId: string): Promise<void> => ipcRenderer.invoke('cancel-edit', jobId),
+  // The editor: the parts to keep when the pauses are cut (seconds in the video), Wrenn's
+  // songs and sound effects, saving a microphone recording (resolves to its path), and asking
+  // for the microphone (false when the computer says no)
+  editPauses: (video: string): Promise<{ start: number; end: number }[]> => ipcRenderer.invoke('edit-pauses', video),
+  editSounds: (): Promise<EditSounds> => ipcRenderer.invoke('edit-sounds'),
+  saveRecording: (data: Uint8Array): Promise<string> => ipcRenderer.invoke('save-recording', data),
+  askMicrophone: (): Promise<boolean> => ipcRenderer.invoke('ask-microphone'),
   onEditEvent: (callback: (event: EditEvent) => void): (() => void) => {
     const listener = (_: unknown, event: EditEvent): void => callback(event)
     ipcRenderer.on('edit-event', listener)

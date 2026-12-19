@@ -1,4 +1,4 @@
-import { app, shell, BrowserWindow, ipcMain } from 'electron'
+import { app, shell, BrowserWindow, ipcMain, session, systemPreferences } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import { helperFor } from './ai'
@@ -12,7 +12,8 @@ import { registerMediaHandler, registerMediaScheme } from './media'
 import { getSettings, saveSettings } from './settings'
 import { cleanOldGrabs, grabSite } from './siteGrab'
 import { probeWithLooks } from './edit/probe'
-import { cancelEdit, checkFile, cleanPartFiles, startEdit, stopAllEdits, VIDEO_EXTS } from './edit/run'
+import { cancelEdit, checkFile, cleanPartFiles, pausesFor, startEdit, stopAllEdits, VIDEO_EXTS } from './edit/run'
+import { listEditSounds, saveRecording } from './edit/sounds'
 import { startUpdateChecks } from './updates'
 
 // Test-only: Playwright tests point settings at a temp folder, so they never touch real settings
@@ -91,6 +92,15 @@ ipcMain.handle('cancel-job', (_event, jobId: unknown) => cancelJob(jobId))
 ipcMain.handle('edit-probe', async (_event, video: unknown) => probeWithLooks(checkFile(video, VIDEO_EXTS, 'video')))
 ipcMain.handle('start-edit', (event, request: unknown) => startEdit(event.sender, request))
 ipcMain.handle('cancel-edit', (_event, jobId: unknown) => cancelEdit(jobId))
+// The editor (see edit/sounds.ts): "Cut pauses", Wrenn's songs and effects, and voice recordings
+ipcMain.handle('edit-pauses', (_event, video: unknown) => pausesFor(video))
+ipcMain.handle('edit-sounds', () => listEditSounds())
+ipcMain.handle('save-recording', (_event, data: unknown) => saveRecording(data))
+// Mac asks the user once before an app can use the microphone. Windows asks in its own settings.
+ipcMain.handle('ask-microphone', async () => {
+  if (process.platform !== 'darwin') return true
+  return systemPreferences.askForMediaAccess('microphone')
+})
 
 function createWindow(): void {
   const mainWindow = new BrowserWindow({
@@ -151,6 +161,17 @@ app.whenReady().then(() => {
 
   // Serve finished videos to the screens at wrenn-media://video/<file name> (see media.ts)
   registerMediaHandler()
+
+  // The editor records a voiceover with the microphone. Only sound is allowed: never the camera
+  // or the screen. Everything else keeps Electron's normal answer.
+  session.defaultSession.setPermissionRequestHandler((_wc, permission, callback, details) => {
+    if (permission === 'media') {
+      const types = 'mediaTypes' in details ? (details.mediaTypes ?? []) : []
+      callback(types.length > 0 && types.every((t) => t === 'audio'))
+      return
+    }
+    callback(true)
+  })
 
   // Delete job folders older than a week (in the background, never blocks the app)
   void cleanOldJobs()

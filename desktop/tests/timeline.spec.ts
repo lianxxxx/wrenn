@@ -95,6 +95,8 @@ test.describe('video track', () => {
     // The video played on into the cut part: jump
     expect(playbackStep(two, 0, 5)).toEqual({ index: 1, seek: 6 })
     expect(playbackStep(two, 1, 10)).toEqual({ ended: true })
+    // Before the piece starts (it was trimmed): go to its start
+    expect(playbackStep(two, 1, 4.5)).toEqual({ index: 1, seek: 6 })
   })
 })
 
