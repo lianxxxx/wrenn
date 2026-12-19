@@ -39,6 +39,8 @@ import { CUSTOM_BASE, isCustomTemplateId, rulesFor } from '../shared/templates'
 import { elevenLabsVoiceId } from '../shared/voices'
 import { parseSubtitleSettings, type SubtitleSettings } from '../shared/subtitles'
 import { SIZE_PX } from './edit/filters'
+import { playableVideo } from './edit/probe'
+import { isNetworkPath } from './edit/run'
 import { burnSubtitles, ensureModel, MODEL_MB, modelReady, transcribe } from './subtitles'
 import { lineRulesFor, subtitleBand, writeAss } from './subtitles/ass'
 import { buildLines, type Line } from './subtitles/lines'
@@ -244,6 +246,7 @@ async function checkRequest(input: unknown): Promise<CheckedRequest> {
   if (rules.needs === 'talk') {
     const f = r.talkFile
     if (typeof f !== 'string' || !isAbsolute(f)) throw new Error('Add a video of you talking, or a voice recording.')
+    if (isNetworkPath(f)) throw new Error(`Wrenn can't use "${basename(f)}" from a network folder. Copy it to this computer first.`)
     const name = basename(f)
     if (![...VIDEO_EXTS, ...AUDIO_EXTS].includes(extname(f).toLowerCase())) {
       throw new Error(`"${name}" isn't a video or recording Wrenn can use. Use an MP4, MOV, MP3, WAV or M4A file.`)
@@ -441,7 +444,13 @@ async function makeJobFolder(
     const folder = VIDEO_EXTS.includes(ext) ? assetsDir : join(dir, 'voice')
     await mkdir(folder, { recursive: true })
     talkFile = join(folder, `talk${ext}`)
-    await copyFile(request.talkFile, talkFile)
+    // A video the capture window can't play (an iPhone's HEVC .mov) becomes an H.264 MP4.
+    // Only the part that can be in the video (the length picked) is made.
+    const playable = VIDEO_EXTS.includes(ext)
+      ? await playableVideo(request.talkFile, join(folder, 'talk.mp4'), { maxSeconds: Number(request.length) + 1 })
+      : request.talkFile
+    if (playable === request.talkFile) await copyFile(request.talkFile, talkFile)
+    else talkFile = playable
   }
 
   const brief = {
@@ -1093,6 +1102,8 @@ export async function startJob(sender: WebContents, input: unknown): Promise<{ j
             : "Wrenn couldn't write down your talk. Try again, or try another file."
         send(job, { stage: 'failed', message })
         finish(job)
+        // Like a job whose AI couldn't start: don't leave the folder behind
+        await rm(dir, { recursive: true, force: true }).catch(() => undefined)
       }
     })()
     return { jobId: id }

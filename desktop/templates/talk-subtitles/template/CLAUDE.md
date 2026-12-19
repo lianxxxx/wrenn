@@ -63,13 +63,15 @@ Plan from `transcript.json` before writing code. Write a shot list as a comment 
 
 ## Step 4: Rules (anti-slop)
 
-- **Corners stay empty.** Nothing within 6% of any corner. Text stays inside `C.safe`.
+- **Corners stay empty.** Nothing within 6% of any corner. Text stays inside `C.safe`. The one exception is the talking video itself: it fills the whole frame on purpose. Everything on top of it (logo, key words, screenshots) still keeps out of the corners.
 - **The subtitle band stays empty** (`subtitles.band`). Check every shot.
 - **Readable on mute.** Key words at least `C.u * 9`. Short words, high contrast (`Wrenn.contrast(a, b)` 4.5 or more).
 - **Easing on everything**, no linear moves. Exits quicker than entrances.
 - **Hidden until its moment.** Anything that appears later starts with `autoAlpha: 0`. Check frame 0.
 - **No generic transitions**: no crossfades between shots, no spinning, no glitch, no zoom blur.
 - **No stock emoji, clip art or fake UI.** Only the user's real video, screenshots, logo, words and colors.
+
+**Safe area check:** if you can open the page in a browser, run `await Wrenn.checkSafeArea()` in the console; it lists anything in a corner or text outside the safe box. It skips the full-frame talking video (`../assets/talk.*`), so anything it lists is a real problem. Opening `scene/index.html#debug` shows the safe box. Don't install anything to do this.
 
 ## Step 5: Technical contract (must follow exactly)
 
@@ -81,7 +83,7 @@ Wrenn renders the page frame by frame. `Wrenn.install({ timeline: tl, duration }
   const C = Wrenn.canvas(VIDEO.size);
   const tl = gsap.timeline({ paused: true });
   await Wrenn.fontsReady();
-  const rec = await Wrenn.loadVideo("../assets/talk.mp4"); // only when talk.kind is "video"
+  const rec = await Wrenn.loadVideo("../assets/talk.mp4"); // only when talk.kind is "video": "../" + talk.file
   // ...place it to cover the frame, build the shots, add every tween to tl...
   Wrenn.syncVideo(rec, { start: 0, from: 0 });
   Wrenn.install({ timeline: tl, duration: VIDEO.duration });
@@ -102,13 +104,13 @@ Write `scene/sound.json`: `{ "hits": [ { "t": 0.4, "type": "pop" } ] }`. Types: 
 
 ## Rules for this folder
 
-- Only create or edit files inside `scene/`. Don't change `scene/vendor/`, `scene/fonts/` or `scene/wrenn.js`. Never change `assets/`, `brief.json` or `transcript.json`.
+- Only create or edit files inside `scene/`, plus `done.json` at the end (the one file you write outside `scene/`). Don't change `scene/vendor/`, `scene/fonts/` or `scene/wrenn.js`. Never change `assets/`, `brief.json` or `transcript.json`.
 - Never use the network. Everything you need is here.
 - Don't try to render the MP4 or add subtitles. Wrenn does that.
 
 ## When you're finished
 
-Check `scene/sound.json` is valid JSON. Then write `done.json` in this folder (next to `brief.json`):
+Check `scene/sound.json` is valid JSON. Then write `done.json` in this folder (next to `brief.json`, the one file you write outside `scene/`):
 
 - It worked: `{"ok": true}`
 - You couldn't make it: `{"ok": false, "reason": "short plain reason the user can understand"}`

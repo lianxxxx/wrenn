@@ -1,8 +1,14 @@
 // Edit my video: the small pure pieces that read ffmpeg's text and build ffmpeg's command.
-// No window and no ffmpeg run here, so these are fast.
+// No window. Only the last few (a talk video made playable) run ffmpeg, the rest are fast.
 
 import { expect, test } from '@playwright/test'
-import { keepSegments, nearestSize, parseProbe, parseSilences, totalLength } from '../src/main/edit/parse'
+import { execFileSync, spawnSync } from 'child_process'
+import { existsSync, mkdtempSync, rmSync } from 'fs'
+import { tmpdir } from 'os'
+import { join } from 'path'
+import { keepSegments, nearestSize, parseProbe, parseSilences, parseVideoFormat, playsInChromium, totalLength } from '../src/main/edit/parse'
+import { playableVideo } from '../src/main/edit/probe'
+import { FFMPEG as FFMPEG_BIN } from './helpers'
 import { buildEditArgs, buildTimelineArgs, LOOKS, lookFilter, reframeFilter, stillArgs } from '../src/main/edit/filters'
 
 test.describe('reading ffmpeg', () => {
@@ -314,5 +320,42 @@ test.describe('the ffmpeg command from the editor timeline', () => {
   test('no sound anywhere: no audio map', () => {
     const args = buildTimelineArgs({ ...base, hasAudio: false })
     expect(args).not.toContain('[aout]')
+  })
+})
+
+// "Talk + subtitles": a talk video the capture window can't play is made into H.264 first
+test.describe('a talk video the capture window can play', () => {
+  let dir: string
+  test.beforeEach(() => (dir = mkdtempSync(join(tmpdir(), 'wrenn-playable-'))))
+  test.afterEach(() => rmSync(dir, { recursive: true, force: true }))
+
+  test('the picture format is read from ffmpeg', () => {
+    expect(parseVideoFormat('  Stream #0:0[0x1]: Video: hevc (Main) (hvc1 / 0x31637668), yuv420p(tv, bt709), 1920x1080')).toEqual({ codec: 'hevc', pixelFormat: 'yuv420p' })
+    expect(playsInChromium({ codec: 'h264', pixelFormat: 'yuv420p' })).toBe(true)
+    expect(playsInChromium({ codec: 'h264', pixelFormat: 'yuv420p10le' })).toBe(false)
+    expect(playsInChromium({ codec: 'hevc', pixelFormat: 'yuv420p' })).toBe(false)
+    expect(playsInChromium(null)).toBe(false)
+  })
+
+  test('an HEVC .mov (like an iPhone video) becomes an H.264 MP4 with BT.709 tags, sound kept', async () => {
+    const mov = join(dir, 'IMG_0001.mov')
+    execFileSync(FFMPEG_BIN, [
+      '-v', 'error', '-f', 'lavfi', '-i', 'testsrc=s=320x568:r=30:d=4', '-f', 'lavfi', '-i', 'sine=f=440:d=4',
+      '-c:v', 'libx265', '-pix_fmt', 'yuv420p', '-tag:v', 'hvc1', '-x265-params', 'log-level=error', '-c:a', 'aac', mov
+    ])
+    const out = join(dir, 'talk.mp4')
+    expect(await playableVideo(mov, out, { maxSeconds: 2 })).toBe(out)
+    const log = spawnSync(FFMPEG_BIN, ['-hide_banner', '-i', out], { encoding: 'utf8' }).stderr
+    expect(log).toMatch(/Video: h264 .*yuv420p\(tv, bt709/)
+    expect(log).toMatch(/Audio: aac/)
+    // Only the part that can be in the video
+    expect(parseProbe(log)!.duration).toBeLessThan(2.2)
+  })
+
+  test('an H.264 video is used as it is', async () => {
+    const mp4 = join(dir, 'ok.mp4')
+    execFileSync(FFMPEG_BIN, ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc=s=320x240:d=1', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', mp4])
+    expect(await playableVideo(mp4, join(dir, 'talk.mp4'))).toBe(mp4)
+    expect(existsSync(join(dir, 'talk.mp4'))).toBe(false)
   })
 })
