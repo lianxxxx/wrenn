@@ -6,12 +6,14 @@ type Props = {
   // e.g. "Step 1 of 3"
   step?: string
   onBack?: () => void
+  // Less space under it, for screens that need the whole window (the editor)
+  compact?: boolean
 }
 
 // Top of each screen: a Back link, where you are, then the big title.
-export function ScreenTitle({ title, sub, step, onBack }: Props) {
+export function ScreenTitle({ title, sub, step, onBack, compact = false }: Props) {
   return (
-    <div className="mb-xl">
+    <div className={compact ? 'mb-md' : 'mb-xl'}>
       {(onBack || step) && (
         <div className="mb-md flex items-center gap-md text-[0.9375rem] font-semibold text-navy-body">
           {onBack && (

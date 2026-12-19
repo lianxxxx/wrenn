@@ -299,7 +299,8 @@ test('the editor: split at the playhead, delete a piece, save, and it opens on D
   await subtitles.click()
   await expect(subtitles).toHaveAttribute('aria-checked', 'false')
 
-  // Square, then save (click its card: the side panel scrolled while the subtitles were open)
+  // Square (under More), then save (click its card: the side panel scrolled while the subtitles were open)
+  await page.getByText('More', { exact: true }).click()
   await page.locator('label').filter({ hasText: 'Square' }).click()
   await expect(page.getByRole('radio', { name: /Square/ })).toBeChecked()
   await page.getByRole('button', { name: 'Save my video' }).click()
@@ -311,6 +312,67 @@ test('the editor: split at the playhead, delete a piece, save, and it opens on D
   expect(log).toMatch(/1080x1080/)
   expect(seconds(log)).toBeGreaterThan(2.8)
   expect(seconds(log)).toBeLessThan(3.3)
+})
+
+test('the editor fits a 1280x720 window, zooms in, and keeps S and Delete out of the side panel', async () => {
+  test.slow()
+  // 40 seconds, so the pieces are small enough to need the zoom
+  const video = makeTalkingVideo(join(dirs.root, 'my clip.mp4'), 40)
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1280, 720))
+  await page.getByRole('button', { name: /Edit my video/ }).click()
+  await page.locator('input[type="file"][accept=".mp4,.mov,.webm,.m4v"]').setInputFiles(video)
+  await expect(page.getByText('40 s, 640 x 360')).toBeVisible()
+  await page.getByRole('button', { name: 'Open the editor' }).click()
+  await expect(page.getByRole('heading', { name: 'Edit your video' })).toBeVisible()
+
+  // Preview, timeline and Save all on one screen, no scrolling
+  const height = await page.evaluate(() => window.innerHeight)
+  for (const part of [page.getByRole('button', { name: 'Save my video' }), page.getByLabel('Preview of your video'), page.getByRole('group', { name: 'Timeline' })]) {
+    const box = (await part.boundingBox())!
+    expect(box.y).toBeGreaterThanOrEqual(0)
+    expect(box.y + box.height).toBeLessThanOrEqual(height)
+  }
+  expect((await page.getByLabel('Preview of your video').boundingBox())!.height).toBeGreaterThan(140)
+  // Voice, Music and Subtitles show, the rest waits under More
+  await expect(page.getByRole('heading', { name: 'Voice' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Subtitles' })).toBeVisible()
+  await expect(page.getByRole('slider', { name: 'Video sound' })).toBeHidden()
+  await page.getByText('More', { exact: true }).click()
+  await expect(page.getByRole('slider', { name: 'Video sound' })).toBeVisible()
+
+  // Split in the middle from the page, then pick the second piece
+  const ruler = page.getByTestId('ruler')
+  const box = (await ruler.boundingBox())!
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+  await page.keyboard.press('s')
+  await expect(page.getByRole('button', { name: /Video piece \d of 2/ })).toHaveCount(2)
+  await page.getByRole('button', { name: /Video piece 2 of 2/ }).click()
+
+  // In the side panel, S and Delete do nothing to the video
+  await page.getByRole('button', { name: 'Upload a voiceover' }).focus()
+  await page.keyboard.press('Delete')
+  await page.keyboard.press('s')
+  await expect(page.getByRole('button', { name: /Video piece \d of 2/ })).toHaveCount(2)
+  // From the tools bar they work
+  await page.getByRole('button', { name: 'Split' }).focus()
+  await page.keyboard.press('Delete')
+  await expect(page.getByRole('button', { name: /Video piece 1 of 1/ })).toBeVisible()
+
+  // Zoom: in makes the pieces wider and the timeline scrolls sideways, the playhead stays in view
+  const lane = page.getByRole('group', { name: 'Timeline' })
+  const zoomOut = page.getByRole('button', { name: 'Zoom out' })
+  await expect(zoomOut).toBeDisabled()
+  const before = (await page.getByRole('button', { name: /Video piece 1 of 1/ }).boundingBox())!.width
+  await page.getByRole('button', { name: 'Zoom in' }).click()
+  await page.getByRole('button', { name: 'Zoom in' }).click()
+  const scroll = await lane.evaluate((el) => ({ width: el.scrollWidth, visible: el.clientWidth }))
+  expect(scroll.width).toBeGreaterThan(scroll.visible * 3)
+  const after = (await page.getByRole('button', { name: /Video piece 1 of 1/ }).boundingBox())!.width
+  expect(after).toBeGreaterThan(before * 2)
+  await expect(zoomOut).toBeEnabled()
+  await zoomOut.click()
+  await zoomOut.click()
+  await expect(zoomOut).toBeDisabled()
 })
 
 // The whole subtitles path with the real speech model: Windows' own voice talks over a plain

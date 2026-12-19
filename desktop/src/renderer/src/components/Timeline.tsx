@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import {
   audioEnd,
   clipLength,
@@ -37,6 +37,14 @@ const COLORS: Record<EditorClip['kind'] | 'video', string> = {
   music: 'bg-orange',
   sfx: 'bg-lemon'
 }
+
+// Zoom: 1 shows the whole video. Each step doubles it, up to about 200px a second.
+const ZOOMS = [1, 2, 4, 8, 16, 32, 64]
+const MAX_PPS = 200
+
+// The small - and + buttons above the track names
+const ZOOM_BUTTON =
+  'press flex size-7 cursor-pointer items-center justify-center rounded-full border-2 border-navy text-navy disabled:cursor-not-allowed disabled:opacity-40'
 
 // A ruler step that leaves at least 64px between labels
 function rulerStep(pxPerSecond: number): number {
@@ -79,8 +87,11 @@ function arrowStep(e: KeyboardEvent): number {
 // Click a clip to pick it, drag its ends to trim, drag a sound to move it, click the empty
 // part of a track (or the ruler) to move the playhead.
 export function Timeline({ timeline, fileLength, time, selected, onSelect, onSeek, onChange }: Props) {
+  // laneRef: the part you see (it scrolls sideways when zoomed in). contentRef: the whole timeline.
   const laneRef = useRef<HTMLDivElement>(null)
+  const contentRef = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(600)
+  const [zoom, setZoom] = useState(1)
   // While dragging, the scale stays put (or the clips would slide under the pointer)
   const frozenView = useRef<number | null>(null)
 
@@ -96,7 +107,9 @@ export function Timeline({ timeline, fileLength, time, selected, onSelect, onSee
   const total = timelineLength(timeline.video)
   const lastSound = Math.max(0, ...[...timeline.voice, ...timeline.sound].map(audioEnd))
   const view = frozenView.current ?? Math.max(1, total, lastSound)
-  const pps = width / view
+  const pps = (width / view) * zoom
+  const canZoomIn = zoom < ZOOMS[ZOOMS.length - 1] && pps < MAX_PPS
+  const canZoomOut = zoom > 1
   const starts = clipStarts(timeline.video)
   const step = rulerStep(pps)
   const ticks: number[] = []
@@ -111,9 +124,33 @@ export function Timeline({ timeline, fileLength, time, selected, onSelect, onSee
     frozenView.current = null
   }
 
+  // Zooming keeps the playhead where it was on screen (or in the middle if it was out of view)
+  const before = useRef({ pps, scroll: 0 })
+  function changeZoom(next: number) {
+    before.current = { pps, scroll: laneRef.current?.scrollLeft ?? 0 }
+    setZoom(next)
+  }
+  useLayoutEffect(() => {
+    const lane = laneRef.current
+    if (!lane) return
+    const { pps: oldPps, scroll } = before.current
+    const onScreen = time * oldPps - scroll
+    const keep = onScreen >= 0 && onScreen <= lane.clientWidth ? onScreen : lane.clientWidth / 2
+    lane.scrollLeft = Math.max(0, time * pps - keep)
+    // Only after a zoom, not on every playhead move (so time and pps are left out on purpose)
+  }, [zoom])
+
+  // Zoomed in and playing: when the playhead runs off the edge, turn the page
+  useEffect(() => {
+    const lane = laneRef.current
+    if (!lane || zoom === 1 || frozenView.current !== null) return
+    const x = time * pps
+    if (x < lane.scrollLeft || x > lane.scrollLeft + lane.clientWidth - 16) lane.scrollLeft = Math.max(0, x - lane.clientWidth * 0.1)
+  }, [time, pps, zoom])
+
   // Time under the pointer
   function timeAt(clientX: number): number {
-    const rect = laneRef.current?.getBoundingClientRect()
+    const rect = contentRef.current?.getBoundingClientRect()
     if (!rect) return 0
     return Math.min(total, Math.max(0, (clientX - rect.left) / pps))
   }
@@ -200,7 +237,7 @@ export function Timeline({ timeline, fileLength, time, selected, onSelect, onSee
   function audioTrack(track: 'voice' | 'sound', empty: string) {
     const clips = timeline[track]
     return (
-      <div className="relative h-12 border-t-2 border-line" onPointerDown={scrub} data-track={track}>
+      <div className="relative h-10 border-t-2 border-line" onPointerDown={scrub} data-track={track}>
         {clips.length === 0 && (
           <span className="pointer-events-none absolute top-1/2 left-sm -translate-y-1/2 text-[0.8125rem] font-medium text-navy-body">
             {empty}
@@ -222,7 +259,7 @@ export function Timeline({ timeline, fileLength, time, selected, onSelect, onSee
                 onPointerDown={(e) => audioDrag(e, track, clip)}
                 onFocus={() => onSelect({ track, id: clip.id })}
                 onKeyDown={(e) => nudgeAudio(e, track, clip)}
-                className={`absolute top-1 bottom-1 flex cursor-grab touch-none items-center overflow-hidden rounded-sm border-2 outline-none focus-visible:border-teal ${COLORS[clip.kind]} ${on ? 'border-navy' : 'border-transparent'}`}
+                className={`absolute top-1 bottom-1 flex cursor-grab touch-none items-center overflow-hidden rounded-sm border-2 focus-visible:z-[5] focus-visible:outline-offset-0 ${COLORS[clip.kind]} ${on ? 'border-navy' : 'border-transparent'}`}
                 style={{ left, width }}
               >
                 <span className="pointer-events-none truncate px-md text-[0.8125rem] font-semibold text-ink">{clip.name}</span>
@@ -249,99 +286,115 @@ export function Timeline({ timeline, fileLength, time, selected, onSelect, onSee
     <div className="rounded-lg border-2 border-line bg-card p-md">
       <div className="flex">
         {/* Track names */}
-        <div className="w-[128px] shrink-0 pr-md text-[0.9375rem] font-semibold text-navy" aria-hidden>
-          <div className="h-7" />
-          <div className="flex h-16 items-center">Video</div>
-          <div className="flex h-12 items-center">Voice</div>
-          <div className="flex h-12 items-center leading-tight">Music and sound</div>
+        <div className="w-[128px] shrink-0 pr-md text-[0.9375rem] font-semibold text-navy">
+          {/* Zoom, so short pieces don't turn into slivers on a long video */}
+          <div className="flex h-7 items-start gap-xs">
+            <button type="button" className={ZOOM_BUTTON} onClick={() => changeZoom(ZOOMS[ZOOMS.indexOf(zoom) - 1])} disabled={!canZoomOut} aria-label="Zoom out" title="Zoom out">
+              <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden>
+                <path d="M6 12h12" />
+              </svg>
+            </button>
+            <button type="button" className={ZOOM_BUTTON} onClick={() => changeZoom(ZOOMS[ZOOMS.indexOf(zoom) + 1])} disabled={!canZoomIn} aria-label="Zoom in" title="Zoom in">
+              <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden>
+                <path d="M6 12h12M12 6v12" />
+              </svg>
+            </button>
+          </div>
+          <div aria-hidden>
+            <div className="flex h-14 items-center">Video</div>
+            <div className="flex h-10 items-center">Voice</div>
+            <div className="flex h-10 items-center leading-tight">Music and sound</div>
+          </div>
         </div>
 
-        <div ref={laneRef} className="relative min-w-0 flex-1 overflow-hidden select-none" role="group" aria-label="Timeline">
-          {/* Ruler: click or drag to move the playhead */}
-          <div className="relative h-7 cursor-pointer touch-none" onPointerDown={scrub} data-testid="ruler">
-            {ticks.map((t) => (
-              <span
-                key={t}
-                className="pointer-events-none absolute top-0 border-l-2 border-line pl-xs text-[0.75rem] font-medium text-navy-body tabular-nums"
-                style={{ left: t * pps }}
-              >
-                {clock(t).replace(/\.0$/, '')}
-              </span>
-            ))}
-          </div>
+        <div ref={laneRef} className="min-w-0 flex-1 overflow-x-auto overflow-y-hidden select-none" role="group" aria-label="Timeline">
+          <div ref={contentRef} className="relative overflow-hidden" style={{ width: Math.max(width, view * pps) }}>
+            {/* Ruler: click or drag to move the playhead */}
+            <div className="relative h-7 cursor-pointer touch-none" onPointerDown={scrub} data-testid="ruler">
+              {ticks.map((t) => (
+                <span
+                  key={t}
+                  className="pointer-events-none absolute top-0 border-l-2 border-line pl-xs text-[0.8125rem] font-medium whitespace-nowrap text-navy-body tabular-nums"
+                  style={{ left: t * pps }}
+                >
+                  {clock(t).replace(/\.0$/, '')}
+                </span>
+              ))}
+            </div>
 
-          {/* Video: the pieces, one after the other */}
-          <div className="relative h-16" onPointerDown={scrub} data-track="video">
-            {timeline.video.map((clip, i) => {
-              const on = selected?.track === 'video' && selected.id === clip.id
-              const len = clipLength(clip)
-              const left = starts[i] * pps
-              const width = Math.max(6, len * pps)
-              return (
-                <Fragment key={clip.id}>
-                  <div
-                    role="button"
-                    tabIndex={0}
-                    data-timeline-key
-                    aria-pressed={on}
-                    aria-label={`Video piece ${i + 1} of ${timeline.video.length}, ${spoken(len)} long. Arrow keys move the playhead.`}
-                    onPointerDown={(e) => {
-                      e.stopPropagation()
-                      onSelect({ track: 'video', id: clip.id })
-                      onSeek(timeAt(e.clientX))
-                    }}
-                    onFocus={() => onSelect({ track: 'video', id: clip.id })}
-                    onKeyDown={(e) => {
-                      // Move the playhead from the keyboard, so S can split at an exact spot
-                      const d = arrowStep(e)
-                      if (!d) return
-                      e.preventDefault()
-                      onSeek(Math.min(total, Math.max(0, time + d)))
-                    }}
-                    className={`absolute top-1 bottom-1 flex cursor-pointer items-center overflow-hidden rounded-sm border-2 outline-none focus-visible:border-teal ${COLORS.video} ${on ? 'border-navy' : 'border-card'}`}
-                    style={{ left, width }}
-                  >
-                    <span className="pointer-events-none truncate px-md text-[0.8125rem] font-semibold text-ink tabular-nums">
-                      {clock(len)}
-                    </span>
-                  </div>
-                  {handles({
-                    left,
-                    width,
-                    on,
-                    name: `video piece ${i + 1}`,
-                    max: fileLength,
-                    start: clip.start,
-                    end: clip.end,
-                    onDown: (e, edge) => trimVideoDrag(e, clip.id, edge),
-                    onKey: (e, edge) => {
-                      const d = arrowStep(e)
-                      if (!d) return
-                      e.preventDefault()
-                      e.stopPropagation()
-                      onChange({ ...timeline, video: trimVideo(timeline.video, clip.id, edge, d, fileLength) })
-                    }
-                  })}
-                </Fragment>
-              )
-            })}
-          </div>
+            {/* Video: the pieces, one after the other */}
+            <div className="relative h-14" onPointerDown={scrub} data-track="video">
+              {timeline.video.map((clip, i) => {
+                const on = selected?.track === 'video' && selected.id === clip.id
+                const len = clipLength(clip)
+                const left = starts[i] * pps
+                const width = Math.max(6, len * pps)
+                return (
+                  <Fragment key={clip.id}>
+                    <div
+                      role="button"
+                      tabIndex={0}
+                      data-timeline-key
+                      aria-pressed={on}
+                      aria-label={`Video piece ${i + 1} of ${timeline.video.length}, ${spoken(len)} long. Arrow keys move the playhead.`}
+                      onPointerDown={(e) => {
+                        e.stopPropagation()
+                        onSelect({ track: 'video', id: clip.id })
+                        onSeek(timeAt(e.clientX))
+                      }}
+                      onFocus={() => onSelect({ track: 'video', id: clip.id })}
+                      onKeyDown={(e) => {
+                        // Move the playhead from the keyboard, so S can split at an exact spot
+                        const d = arrowStep(e)
+                        if (!d) return
+                        e.preventDefault()
+                        onSeek(Math.min(total, Math.max(0, time + d)))
+                      }}
+                      className={`absolute top-1 bottom-1 flex cursor-pointer items-center overflow-hidden rounded-sm border-2 focus-visible:z-[5] focus-visible:outline-offset-0 ${COLORS.video} ${on ? 'border-navy' : 'border-card'}`}
+                      style={{ left, width }}
+                    >
+                      <span className="pointer-events-none truncate px-md text-[0.8125rem] font-semibold text-ink tabular-nums">
+                        {clock(len)}
+                      </span>
+                    </div>
+                    {handles({
+                      left,
+                      width,
+                      on,
+                      name: `video piece ${i + 1}`,
+                      max: fileLength,
+                      start: clip.start,
+                      end: clip.end,
+                      onDown: (e, edge) => trimVideoDrag(e, clip.id, edge),
+                      onKey: (e, edge) => {
+                        const d = arrowStep(e)
+                        if (!d) return
+                        e.preventDefault()
+                        e.stopPropagation()
+                        onChange({ ...timeline, video: trimVideo(timeline.video, clip.id, edge, d, fileLength) })
+                      }
+                    })}
+                  </Fragment>
+                )
+              })}
+            </div>
 
-          {audioTrack('voice', 'No voice yet')}
-          {audioTrack('sound', 'No music or sound yet')}
+            {audioTrack('voice', 'No voice yet')}
+            {audioTrack('sound', 'No music or sound yet')}
 
-          {/* Past the end of the video: sounds there are cut off when saving */}
-          {total < view && (
-            <div
-              aria-hidden
-              className="pointer-events-none absolute top-7 bottom-0 bg-navy/[0.06]"
-              style={{ left: total * pps, right: 0 }}
-            />
-          )}
+            {/* Past the end of the video: sounds there are cut off when saving */}
+            {total < view && (
+              <div
+                aria-hidden
+                className="pointer-events-none absolute top-7 bottom-0 bg-navy/[0.06]"
+                style={{ left: total * pps, right: 0 }}
+              />
+            )}
 
-          {/* The playhead */}
-          <div aria-hidden className="pointer-events-none absolute top-0 bottom-0 z-20 w-0.5 bg-red" style={{ left: Math.min(time, view) * pps }}>
-            <span className="absolute -top-0.5 -left-[5px] size-3 rounded-full bg-red" />
+            {/* The playhead */}
+            <div aria-hidden className="pointer-events-none absolute top-0 bottom-0 z-20 w-0.5 bg-red" style={{ left: Math.min(time, view) * pps }}>
+              <span className="absolute -top-0.5 -left-[5px] size-3 rounded-full bg-red" />
+            </div>
           </div>
         </div>
       </div>

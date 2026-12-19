@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   audioEnd,
   clipsFromKeep,
@@ -45,9 +45,16 @@ type Props = {
   stopped?: boolean
 }
 
-// Small pill buttons for the bar under the preview
-const TOOL =
-  'press inline-flex cursor-pointer items-center gap-xs rounded-pill border-2 border-navy px-md py-xs text-[0.9375rem] font-semibold text-navy disabled:cursor-not-allowed disabled:opacity-40'
+// Small pill buttons for the bar under the preview and the side panel. The shape is shared,
+// each look sets its own border and text color once (so a button never gets two of them).
+const TOOL_SHAPE =
+  'press inline-flex cursor-pointer items-center gap-xs rounded-pill border-2 px-md py-xs text-[0.9375rem] font-semibold disabled:cursor-not-allowed disabled:opacity-40'
+// Outline: most buttons
+const TOOL = `${TOOL_SHAPE} border-navy text-navy`
+// Filled: Play, the main button of the bar
+const TOOL_FILLED = `${TOOL_SHAPE} border-navy bg-navy text-cream`
+// Red: Stop while recording
+const TOOL_RECORDING = `${TOOL_SHAPE} border-red bg-red text-white`
 
 // A heading and its controls in the side panel
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -56,6 +63,32 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
       <h2 className="font-display text-xl leading-tight text-navy">{title}</h2>
       {children}
     </section>
+  )
+}
+
+// A smaller heading inside "More"
+function SubSection({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="flex flex-col gap-sm">
+      <h3 className="text-[0.9375rem] font-semibold text-navy">{title}</h3>
+      {children}
+    </section>
+  )
+}
+
+// The tools you need less often, folded away until you open them
+function More({ children }: { children: ReactNode }) {
+  return (
+    <details className="group border-t-2 border-line pt-md">
+      <summary className="flex cursor-pointer list-none items-center justify-between rounded-sm font-display text-xl leading-tight text-navy [&::-webkit-details-marker]:hidden">
+        More
+        <svg viewBox="0 0 24 24" className="size-5 transition-transform duration-150 group-open:rotate-180" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <path d="M6 9l6 6 6-6" />
+        </svg>
+      </summary>
+      <p className="mt-xs text-[0.8125rem] font-medium text-navy-body">Volume, clean sound, color and size.</p>
+      <div className="mt-md flex flex-col gap-lg">{children}</div>
+    </details>
   )
 }
 
@@ -130,6 +163,7 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
   const [recordSeconds, setRecordSeconds] = useState(0)
 
   const videoRef = useRef<HTMLVideoElement>(null)
+  const rootRef = useRef<HTMLDivElement>(null)
   const audioEls = useRef(new Map<string, HTMLAudioElement>())
   // The piece the preview is in, and the newest values for the play loop
   const pieceRef = useRef(0)
@@ -306,7 +340,9 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
     setSelected(null)
   }
 
-  // Keyboard: Space plays and pauses, S splits, Delete removes the picked piece
+  // Keyboard: Space plays and pauses, S splits, Delete removes the picked piece.
+  // S and Delete only work from the timeline, the tools bar or the page itself, never while
+  // you're in the side panel (a Delete there must not take out a piece of your video).
   const keys = useRef({ togglePlay, split, removeSelected, busy: false })
   keys.current = { togglePlay, split, removeSelected, busy: starting || !!recording }
   useEffect(() => {
@@ -316,11 +352,15 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
       if (e.ctrlKey || e.metaKey || e.altKey) return
       // Not while saving starts or while recording
       if (keys.current.busy) return
+      const onPage = el === document.body || el.tagName === 'MAIN' || el === rootRef.current || el === videoRef.current
+      const inTools = !!el.closest('[data-editor-keys]')
       if (e.key === ' ') {
         // A focused button keeps its own Space, unless it's part of the timeline
-        if (el.closest('button, a, [role="switch"]') && !el.closest('[data-timeline-key]')) return
+        if (el.closest('button, a, summary, [role="switch"]') && !el.closest('[data-timeline-key]')) return
         e.preventDefault()
         keys.current.togglePlay()
+      } else if (!onPage && !inTools) {
+        return
       } else if (e.key === 's' || e.key === 'S') {
         e.preventDefault()
         keys.current.split()
@@ -461,16 +501,46 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
   ]
   const busy = starting || !!recording
 
+  // The editor fills the window, like a video app: the preview gets the height that's left
+  // after the title, the tools and the timeline, so everything (and Save) is on one screen.
+  const [fitHeight, setFitHeight] = useState<number>()
+  useLayoutEffect(() => {
+    function fit() {
+      const el = rootRef.current
+      if (!el) return
+      const top = el.getBoundingClientRect().top + window.scrollY
+      // 16px for the space under the screen. Small windows scroll instead of squashing it.
+      setFitHeight(Math.max(560, Math.floor(window.innerHeight - top - 16)))
+    }
+    fit()
+    window.addEventListener('resize', fit)
+    return () => window.removeEventListener('resize', fit)
+  }, [])
+
   return (
-    <div className="mx-auto w-full max-w-[1160px]">
-      <ScreenTitle title="Edit your video" sub="Cut it, add your voice and music, then save." onBack={onBack} />
+    <div ref={rootRef} className="mx-auto flex w-full max-w-[1160px] flex-col" style={{ height: fitHeight }}>
+      <div className="flex items-end justify-between gap-md">
+        <ScreenTitle title="Edit your video" onBack={onBack} compact />
+        {/* Save sits top right, where video apps keep it */}
+        <div className="mb-md flex shrink-0 items-center gap-md">
+          <p className="text-[0.9375rem] text-navy-body tabular-nums">Your video: {clock(total)}</p>
+          <Button onClick={onExport} disabled={busy}>
+            {starting ? 'Starting...' : 'Save my video'}
+          </Button>
+        </div>
+      </div>
 
       {stopped && <StoppedNote />}
+      {error && (
+        <p role="alert" className="mb-sm text-[0.9375rem] font-semibold text-error">
+          {error}
+        </p>
+      )}
 
-      <div className="flex gap-lg">
+      <div className="flex min-h-0 flex-1 gap-lg">
         {/* Preview and its controls */}
-        <div className="flex min-w-0 flex-1 flex-col gap-md">
-          <div className="flex h-[min(42vh,380px)] items-center justify-center overflow-hidden rounded-lg border-2 border-line bg-ink">
+        <div className="flex min-w-0 flex-1 flex-col gap-sm">
+          <div className="flex min-h-[140px] flex-1 items-center justify-center overflow-hidden rounded-lg border-2 border-line bg-ink">
             <video
               ref={videoRef}
               src={videoUrl}
@@ -482,10 +552,10 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
             />
           </div>
 
-          <div className="flex flex-wrap items-center gap-sm" role="toolbar" aria-label="Editing tools">
+          <div className="flex flex-wrap items-center gap-sm" role="toolbar" aria-label="Editing tools" data-editor-keys>
             <button
               type="button"
-              className={`${TOOL} bg-navy text-cream`}
+              className={TOOL_FILLED}
               onClick={togglePlay}
               aria-keyshortcuts="Space"
               aria-label={playing ? 'Pause' : 'Play'}
@@ -502,8 +572,13 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
               )}
               {playing ? 'Pause' : 'Play'}
             </button>
-            <span className="min-w-[120px] text-[0.9375rem] font-semibold text-navy tabular-nums" aria-label={`At ${clock(time)} of ${clock(total)}`}>
-              {clock(time)} / {clock(total)}
+            <span className="min-w-[120px] text-[0.9375rem] font-semibold text-navy tabular-nums">
+              <span aria-hidden>
+                {clock(time)} / {clock(total)}
+              </span>
+              <span className="sr-only">
+                At {clock(time)} of {clock(total)}
+              </span>
             </span>
             <button type="button" className={TOOL} onClick={split} aria-keyshortcuts="S" disabled={busy}>
               Split
@@ -534,7 +609,7 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
               <p className="text-[0.8125rem] font-medium text-navy-body">Starts at the playhead. Drag it on the timeline to move it.</p>
               <div className="flex flex-wrap gap-sm">
                 <FileButton label="Upload a voiceover" accept={songTypes} onFile={(f) => addOwnFile('voice', f)} disabled={busy} />
-                <button type="button" className={`${TOOL} ${recording ? 'bg-red text-white border-red' : ''}`} onClick={toggleRecording} disabled={starting}>
+                <button type="button" className={recording ? TOOL_RECORDING : TOOL} onClick={toggleRecording} disabled={starting}>
                   {recording ? `Stop ${clock(recordSeconds)}` : 'Record'}
                 </button>
               </div>
@@ -580,63 +655,65 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
               </div>
             </Section>
 
-            <Section title="Volume">
-              <Volume label="Video sound" value={timeline.volume.video} onChange={(video) => vol({ video })} />
-              <Volume label="Voice" value={timeline.volume.voice} onChange={(voice) => vol({ voice })} />
-              <Volume label="Music and sound" value={timeline.volume.sound} onChange={(sound) => vol({ sound })} />
-              <Toggle
-                label="Music dips under voice"
-                hint="Music and effects go quieter while someone talks."
-                checked={timeline.duck}
-                onChange={(duck) => setTimeline({ ...timeline, duck })}
-              />
-            </Section>
-
-            <Section title="Sound">
-              <Toggle
-                label="Clean up the sound"
-                hint="Less hum and hiss, and the same loudness all the way."
-                checked={draft.cleanAudio}
-                onChange={(cleanAudio) => onChange({ cleanAudio })}
-              />
-            </Section>
-
-            <Section title="Color">
-              <ChoiceGroup
-                legend="Color look"
-                name="edit-look"
-                columns="grid-cols-3"
-                value={draft.look}
-                onChange={(look) => onChange({ look })}
-                options={editLooks.map((look) => {
-                  const still = stills.get(look.id)
-                  return {
-                    ...look,
-                    visual: still ? (
-                      <img src={still} alt="" className="h-12 w-auto max-w-full rounded-sm border-2 border-line object-contain" />
-                    ) : (
-                      <span aria-hidden className="block h-12 w-full rounded-sm border-2 border-line" />
-                    )
-                  }
-                })}
-              />
-            </Section>
-
-            <Section title="Size">
-              <ChoiceGroup legend="Video size" name="edit-size" columns="grid-cols-1" value={draft.size} onChange={(size) => onChange({ size })} options={sizeOptions} />
-            </Section>
-
             {/* Subtitles: written down and burned in when the video is saved (main/subtitles/) */}
             <Section title="Subtitles">
               <div data-slot="subtitles">
                 <SubtitleOptions value={draft.subtitles} onChange={(subtitles) => onChange({ subtitles })} />
               </div>
             </Section>
+
+            <More>
+              <SubSection title="Volume">
+                <Volume label="Video sound" value={timeline.volume.video} onChange={(video) => vol({ video })} />
+                <Volume label="Voice" value={timeline.volume.voice} onChange={(voice) => vol({ voice })} />
+                <Volume label="Music and sound" value={timeline.volume.sound} onChange={(sound) => vol({ sound })} />
+                <Toggle
+                  label="Music dips under voice"
+                  hint="Music and effects go quieter while someone talks."
+                  checked={timeline.duck}
+                  onChange={(duck) => setTimeline({ ...timeline, duck })}
+                />
+              </SubSection>
+
+              <SubSection title="Clean sound">
+                <Toggle
+                  label="Clean up the sound"
+                  hint="Less hum and hiss, and the same loudness all the way."
+                  checked={draft.cleanAudio}
+                  onChange={(cleanAudio) => onChange({ cleanAudio })}
+                />
+              </SubSection>
+
+              <SubSection title="Color">
+                <ChoiceGroup
+                  legend="Color look"
+                  name="edit-look"
+                  columns="grid-cols-2"
+                  value={draft.look}
+                  onChange={(look) => onChange({ look })}
+                  options={editLooks.map((look) => {
+                    const still = stills.get(look.id)
+                    return {
+                      ...look,
+                      visual: still ? (
+                        <img src={still} alt="" className="h-12 w-auto max-w-full rounded-sm border-2 border-line object-contain" />
+                      ) : (
+                        <span aria-hidden className="block h-12 w-full rounded-sm border-2 border-line" />
+                      )
+                    }
+                  })}
+                />
+              </SubSection>
+
+              <SubSection title="Size">
+                <ChoiceGroup legend="Video size" name="edit-size" columns="grid-cols-1" value={draft.size} onChange={(size) => onChange({ size })} options={sizeOptions} />
+              </SubSection>
+            </More>
           </div>
         </aside>
       </div>
 
-      <div className="mt-lg">
+      <div className="mt-md shrink-0" data-editor-keys>
         <Timeline
           timeline={timeline}
           fileLength={probe.duration}
@@ -660,19 +737,6 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
           }}
         />
       ))}
-
-      <div className="mt-xl flex items-center justify-end gap-md">
-        {error ? (
-          <p role="alert" className="text-[0.9375rem] font-semibold text-error">
-            {error}
-          </p>
-        ) : (
-          <p className="text-[0.9375rem] text-navy-body tabular-nums">Your video: {clock(total)}</p>
-        )}
-        <Button onClick={onExport} disabled={busy}>
-          {starting ? 'Starting...' : 'Save my video'}
-        </Button>
-      </div>
     </div>
   )
 }
