@@ -27,6 +27,7 @@ import {
   type TemplateDraft,
   type VideoInfo
 } from './data'
+import { changesEdit, useEditHistory } from './editHistory'
 import { CustomTemplateForm } from './screens/CustomTemplateForm'
 import { Done } from './screens/Done'
 import { EditGenerating } from './screens/EditGenerating'
@@ -116,7 +117,17 @@ function App() {
   // "Grab from my site" finished. Uses the newest draft, since the grab takes a while.
   const applySiteGrab = (grab: SiteGrab) => setTemplateDraft((d) => applyGrab(d, grab))
   // Stays the same function between renders, so the editor's effects don't run again for nothing
-  const updateEdit = useCallback((changes: Partial<EditDraft>) => setEditDraft((d) => ({ ...d, ...changes })), [])
+  // Undo and redo in the editor (editHistory.ts). A new video starts with no steps.
+  const editHistory = useEditHistory(editDraft, setEditDraft)
+  const { record: recordEdit, reset: resetEditHistory } = editHistory
+  const updateEdit = useCallback(
+    (changes: Partial<EditDraft>) => {
+      if ('videoPath' in changes) resetEditHistory()
+      else if (changesEdit(changes)) recordEdit()
+      setEditDraft((d) => ({ ...d, ...changes }))
+    },
+    [recordEdit, resetEditHistory]
+  )
 
   // The edit is saved to edit-draft.json, so closing the app doesn't lose it (see main/editDraft.ts).
   // Read once when the app opens. Until then nothing is saved, so the empty start can't wipe it.
@@ -400,6 +411,7 @@ function App() {
   // It plays from its Your videos address. The original file is never changed: saving makes a new video.
   async function editVideo(video: VideoInfo) {
     const probe = await window.api.probeEdit(video.filePath)
+    resetEditHistory()
     setEditDraft({
       ...emptyEditDraft,
       video: [new File([], video.fileName)],
@@ -415,6 +427,7 @@ function App() {
   function startOver() {
     setTemplateDraft(emptyTemplateDraft)
     setEditDraft(emptyEditDraft)
+    resetEditHistory()
     setStartError('')
     setEditError('')
     setScreen('home')
@@ -590,6 +603,10 @@ function App() {
               onExport={startEditJob}
               watermark={settings.watermark}
               onChangeWatermark={(watermark) => saveSettings({ watermark })}
+              onUndo={editHistory.undo}
+              onRedo={editHistory.redo}
+              canUndo={editHistory.canUndo}
+              canRedo={editHistory.canRedo}
               starting={editStarting}
               error={editError}
               stopped={stopped}

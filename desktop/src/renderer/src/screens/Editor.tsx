@@ -47,6 +47,11 @@ type Props = {
   // The Wrenn logo on the last second: the same setting as on the Settings page
   watermark: boolean
   onChangeWatermark: (on: boolean) => Promise<void>
+  // Undo and redo (see editHistory.ts)
+  onUndo: () => void
+  onRedo: () => void
+  canUndo: boolean
+  canRedo: boolean
 }
 
 // Small pill buttons for the bar under the preview and the side panel. The shape is shared,
@@ -205,7 +210,7 @@ const selectClass =
 
 // "Edit my video", step 2: a simple editor. Preview on top, the side panel next to it,
 // and the timeline under both. The preview plays the original file and jumps over the cut parts.
-export function Editor({ draft, onChange, onBack, onExport, starting = false, error = '', stopped = false, watermark, onChangeWatermark }: Props) {
+export function Editor({ draft, onChange, onBack, onExport, starting = false, error = '', stopped = false, watermark, onChangeWatermark, onUndo, onRedo, canUndo, canRedo }: Props) {
   const timeline = draft.timeline as EditorTimeline
   const probe = draft.probe!
   const total = timelineLength(timeline.video)
@@ -436,9 +441,7 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
       setTimeline({ ...timeline, video: next })
       say('Piece deleted.')
     } else {
-      const gone = timeline[selected.track].find((c) => c.id === selected.id)
-      // A file from this computer or a recording: free its preview address
-      if (gone?.url.startsWith('blob:')) URL.revokeObjectURL(gone.url)
+      // Its preview address stays alive: Undo can bring the sound back
       setTimeline({ ...timeline, [selected.track]: timeline[selected.track].filter((c) => c.id !== selected.id) })
       say('Sound deleted.')
     }
@@ -448,15 +451,39 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
   // Keyboard: Space plays and pauses, S splits, Delete removes the picked piece.
   // S and Delete only work from the timeline, the tools bar or the page itself, never while
   // you're in the side panel (a Delete there must not take out a piece of your video).
-  const keys = useRef({ togglePlay, split, removeSelected, busy: false })
-  keys.current = { togglePlay, split, removeSelected, busy: starting || !!recording }
+  // Undo and redo: the picked piece may be gone after, so nothing stays picked
+  function undo() {
+    setSelected(null)
+    onUndo()
+    say('Undone.')
+  }
+  function redo() {
+    setSelected(null)
+    onRedo()
+    say('Redone.')
+  }
+
+  const keys = useRef({ togglePlay, split, removeSelected, undo, redo, busy: false })
+  keys.current = { togglePlay, split, removeSelected, undo, redo, busy: starting || !!recording }
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       const el = e.target as HTMLElement
       if (el.closest('input, textarea, select, [contenteditable="true"]')) return
-      if (e.ctrlKey || e.metaKey || e.altKey) return
       // Not while saving starts or while recording
       if (keys.current.busy) return
+      // Ctrl+Z undoes, Ctrl+Shift+Z or Ctrl+Y redoes (Cmd on a Mac). Anywhere but a text box.
+      if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+        const key = e.key.toLowerCase()
+        if (key === 'z' && !e.shiftKey) {
+          e.preventDefault()
+          keys.current.undo()
+        } else if ((key === 'z' && e.shiftKey) || key === 'y') {
+          e.preventDefault()
+          keys.current.redo()
+        }
+        return
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey) return
       const onPage = el === document.body || el.tagName === 'MAIN' || el === rootRef.current || el === videoRef.current
       const inTools = !!el.closest('[data-editor-keys]')
       if (e.key === ' ') {
@@ -743,6 +770,14 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
             </span>
             {/* The cutting tools, together on the right */}
             <div className="ml-auto flex items-center gap-sm">
+            <button type="button" className={BAR_TOOL} onClick={undo} aria-keyshortcuts="Control+Z" title="Undo (Ctrl+Z)" disabled={!canUndo || busy}>
+              <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M9 14L4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" /></svg>
+              Undo
+            </button>
+            <button type="button" className={BAR_TOOL} onClick={redo} aria-keyshortcuts="Control+Shift+Z Control+Y" title="Redo (Ctrl+Shift+Z)" disabled={!canRedo || busy}>
+              <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M15 14l5-5-5-5" /><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" /></svg>
+              Redo
+            </button>
             <button type="button" className={BAR_TOOL} onClick={split} aria-keyshortcuts="S" disabled={busy}>
               <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><circle cx="6" cy="6" r="3" /><circle cx="6" cy="18" r="3" /><path d="M20 4L8.1 15.9M14.5 14.5L20 20M8.1 8.1L12 12" /></svg>
               Split
