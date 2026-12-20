@@ -1,6 +1,7 @@
+import { useState } from 'react'
 import { BlobWord } from '../components/BlobWord'
 import { Button } from '../components/Button'
-import { getSize, videoTitle, type VideoInfo } from '../data'
+import { cleanError, getSize, videoTitle, type VideoInfo } from '../data'
 
 type Props = {
   video: VideoInfo
@@ -10,12 +11,28 @@ type Props = {
   note?: string
   onAnother: () => void
   onHome: () => void
+  // Opens this video in the editor (template videos only). Rejects with a plain message.
+  onEdit: () => Promise<void>
 }
 
 // One finished video: right after it's made, or opened again from Home.
 // It plays from the wrenn-media:// address the main process gives each video.
-export function Done({ video, isNew, note, onAnother, onHome }: Props) {
+export function Done({ video, isNew, note, onAnother, onHome, onEdit }: Props) {
   const size = getSize(video.size)
+  // Reading the video for the editor takes a second (it makes the look stills too)
+  const [opening, setOpening] = useState(false)
+  const [editError, setEditError] = useState('')
+
+  async function edit(): Promise<void> {
+    setEditError('')
+    setOpening(true)
+    try {
+      await onEdit()
+    } catch (e) {
+      setEditError(cleanError(e))
+      setOpening(false)
+    }
+  }
   const wide = size.width > size.height
 
   return (
@@ -54,6 +71,12 @@ export function Done({ video, isNew, note, onAnother, onHome }: Props) {
         </p>
         <div className="mt-xl flex flex-wrap gap-md">
           <Button onClick={() => window.api.openOutputFolder()}>Open folder</Button>
+          {/* Template videos only: an edited video is already an edit */}
+          {video.kind === 'template' && (
+            <Button variant="ghost" onClick={edit} disabled={opening}>
+              {opening ? 'Opening...' : 'Edit this video'}
+            </Button>
+          )}
           {isNew ? (
             <Button variant="ghost" onClick={onAnother}>
               Make another
@@ -64,6 +87,11 @@ export function Done({ video, isNew, note, onAnother, onHome }: Props) {
             </Button>
           )}
         </div>
+        {editError && (
+          <p role="alert" className="mt-sm text-[0.9375rem] font-semibold text-error">
+            {editError}
+          </p>
+        )}
       </div>
     </div>
   )

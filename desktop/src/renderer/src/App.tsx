@@ -13,6 +13,7 @@ import {
   draftVoice,
   emptyEditDraft,
   editRequest,
+  newTimeline,
   restoreEditDraft,
   savedEditDraft,
   emptyTemplateDraft,
@@ -394,6 +395,22 @@ function App() {
     else setScreen(id)
   }
 
+  // "Edit this video" on a template video: it becomes the new edit (any other edit is replaced).
+  // It plays from its Your videos address. The original file is never changed: saving makes a new video.
+  async function editVideo(video: VideoInfo) {
+    const probe = await window.api.probeEdit(video.filePath)
+    setEditDraft({
+      ...emptyEditDraft,
+      video: [new File([], video.fileName)],
+      videoPath: video.filePath,
+      videoUrl: video.url,
+      probe,
+      timeline: newTimeline(probe.duration)
+    })
+    setEditError('')
+    setScreen('edit-editor')
+  }
+
   function startOver() {
     setTemplateDraft(emptyTemplateDraft)
     setEditDraft(emptyEditDraft)
@@ -600,6 +617,7 @@ function App() {
               note={openVideo.note}
               onAnother={startOver}
               onHome={() => setScreen('videos')}
+              onEdit={() => editVideo(openVideo.video)}
             />
           )}
   
