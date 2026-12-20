@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { BlobWord } from '../components/BlobWord'
+import { Segmented } from '../components/SubtitleOptions'
 import { Button } from '../components/Button'
 import { cleanError, getSize, videoTitle, type VideoInfo } from '../data'
 
@@ -13,11 +14,15 @@ type Props = {
   onHome: () => void
   // Opens this video in the editor (template videos only). Rejects with a plain message.
   onEdit: () => Promise<void>
+  // Right after an edit: the original video, so one tap shows before and after
+  before?: string
 }
 
 // One finished video: right after it's made, or opened again from Home.
 // It plays from the wrenn-media:// address the main process gives each video.
-export function Done({ video, isNew, note, onAnother, onHome, onEdit }: Props) {
+export function Done({ video, isNew, note, onAnother, onHome, onEdit, before }: Props) {
+  const [showing, setShowing] = useState<'after' | 'before'>('after')
+  const original = showing === 'before' && !!before
   const size = getSize(video.size)
   // Reading the video for the editor takes a second (it makes the look stills too)
   const [opening, setOpening] = useState(false)
@@ -38,22 +43,37 @@ export function Done({ video, isNew, note, onAnother, onHome, onEdit }: Props) {
   return (
     <div className="mx-auto flex w-full max-w-[896px] items-center gap-xl">
       {/* Product frames keep fixed colors in both themes (DESIGN.md) */}
-      <div className="flex w-[420px] shrink-0 justify-center">
+      <div className="flex w-[420px] shrink-0 flex-col items-center gap-sm">
         <video
+          // A new address for the other video starts it from the top
+          key={original ? 'before' : 'after'}
           // #t=1.5 shows a frame from 1.5s before play, so the box isn't blank navy
-          src={`${video.url}#t=1.5`}
+          src={original ? before : `${video.url}#t=1.5`}
           preload="metadata"
           controls
           playsInline
-          className="rounded-md border-2 border-[#023047] bg-[#023047] object-cover"
+          // The original can be another shape: shown whole, not cropped
+          className={`rounded-md border-2 border-[#023047] bg-[#023047] ${original ? 'object-contain' : 'object-cover'}`}
           // Wide videos fill the width, tall and square ones fill the height
           style={{
             aspectRatio: `${size.width} / ${size.height}`,
             width: wide ? '100%' : 'auto',
             height: wide ? 'auto' : '440px'
           }}
-          aria-label={`Your video, ${size.name} ${size.ratio}`}
+          aria-label={original ? 'The original video' : `Your video, ${size.name} ${size.ratio}`}
         />
+        {before && (
+          <Segmented
+            legend="Show"
+            name="before-after"
+            value={showing}
+            onChange={setShowing}
+            options={[
+              { id: 'after', name: 'Your edit' },
+              { id: 'before', name: 'Original' }
+            ]}
+          />
+        )}
       </div>
 
       <div>

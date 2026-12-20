@@ -14,6 +14,7 @@ import {
   emptyEditDraft,
   editRequest,
   newTimeline,
+  draftFileUrl,
   restoreEditDraft,
   savedEditDraft,
   emptyTemplateDraft,
@@ -85,7 +86,8 @@ function App() {
   const [customTemplates, setCustomTemplates] = useState<CustomTemplate[]>([])
   // The video the Done screen shows, and whether it was just made
   // note: a short message about the sound, if it didn't go as picked
-  const [openVideo, setOpenVideo] = useState<{ video: VideoInfo; isNew: boolean; note?: string } | null>(null)
+  // before: the original video, right after an edit (Done can switch to it)
+  const [openVideo, setOpenVideo] = useState<{ video: VideoInfo; isNew: boolean; note?: string; before?: string } | null>(null)
 
   // The template job being made right now
   const [jobEvent, setJobEvent] = useState<JobEvent | null>(null)
@@ -331,11 +333,17 @@ function App() {
   // The newest event of an edit that started before startEdit answered with its id
   const earlyEdit = useRef(new Map<string, EditEvent>())
 
+  // The edit's own video, for Before and after on Done. It plays from wrenn-media://file/, which
+  // serves the saved edit's files (the preview's blob: address is gone once the editor closes).
+  const latestEdit = useRef(editDraft)
+  latestEdit.current = editDraft
   const applyEditEvent = useCallback(
     (event: EditEvent) => {
       if (event.stage === 'done' && event.video) {
         editIdRef.current = null
-        setOpenVideo({ video: event.video, isNew: true, note: event.message })
+        const source = latestEdit.current
+        const before = source.videoUrl || (source.videoPath ? draftFileUrl(source.videoPath) : undefined)
+        setOpenVideo({ video: event.video, isNew: true, note: event.message, before })
         setScreen('done')
         refreshVideos()
       } else if (event.stage === 'cancelled') {
@@ -635,6 +643,7 @@ function App() {
               video={openVideo.video}
               isNew={openVideo.isNew}
               note={openVideo.note}
+              before={openVideo.before}
               onAnother={startOver}
               onHome={() => setScreen('videos')}
               onEdit={() => editVideo(openVideo.video)}
