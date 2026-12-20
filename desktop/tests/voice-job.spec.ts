@@ -151,6 +151,8 @@ test('AI voice from the screens: Recording the voice shows, ElevenLabs (fake) re
   await page.getByRole('button', { name: /Feature walkthrough/ }).click()
   await page.getByRole('group', { name: 'Voiceover' }).getByText('AI voice').click()
   await page.getByRole('group', { name: 'Voice', exact: true }).getByText('George').click()
+  // Subtitles are on to start with: off here, so the test never downloads the speech model
+  await page.getByRole('switch', { name: 'Add subtitles' }).click()
   await page.getByRole('button', { name: 'Next' }).click()
   await page.getByLabel('Brand name').fill('Voice Test')
   await page.locator('input[type="file"][accept="image/*"]').first().setInputFiles(picture)
