@@ -162,6 +162,8 @@ export type TemplateDraft = {
   voice: VoiceChoice
   // Only used when voice is "own": one recording
   voiceFile: File[]
+  // With a voiceover: show what it says as subtitles (on to start with, most people watch on mute)
+  voiceSubtitles: boolean
   // Only used when voice is "ai"
   aiVoice: AiVoiceId
   // The address typed in "Grab from my site", and the colors and fonts it found
@@ -191,6 +193,7 @@ export const emptyTemplateDraft: TemplateDraft = {
   musicFile: [],
   voice: 'none',
   voiceFile: [],
+  voiceSubtitles: true,
   aiVoice: DEFAULT_AI_VOICE,
   siteUrl: '',
   talkFile: [],
@@ -395,10 +398,11 @@ export function draftMusic(draft: TemplateDraft): Pick<JobRequest, 'music' | 'mu
 }
 
 // The voice choice for startJob. The recording's real path only goes along with "Your own voice".
-export function draftVoice(draft: TemplateDraft): Pick<JobRequest, 'voice' | 'voiceFile' | 'aiVoice'> {
+export function draftVoice(draft: TemplateDraft): Pick<JobRequest, 'voice' | 'voiceFile' | 'aiVoice' | 'voiceSubtitles'> {
   const recording = draft.voiceFile[0]
-  if (draft.voice === 'own' && recording) return { voice: 'own', voiceFile: window.api.getPathForFile(recording) }
-  if (draft.voice === 'ai') return { voice: 'ai', aiVoice: draft.aiVoice }
+  const voiceSubtitles = draft.voiceSubtitles
+  if (draft.voice === 'own' && recording) return { voice: 'own', voiceFile: window.api.getPathForFile(recording), voiceSubtitles }
+  if (draft.voice === 'ai') return { voice: 'ai', aiVoice: draft.aiVoice, voiceSubtitles }
   return { voice: 'none' }
 }
 

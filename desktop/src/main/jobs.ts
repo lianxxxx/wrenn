@@ -37,11 +37,11 @@ import { expectedTimes, recordRun } from './timings'
 import { AUDIO_EXTS, MAX_ABOUT, MAX_EXTRA, MAX_SITE_URL } from '../shared/limits'
 import { CUSTOM_BASE, isCustomTemplateId, rulesFor } from '../shared/templates'
 import { elevenLabsVoiceId } from '../shared/voices'
-import { parseSubtitleSettings, type SubtitleSettings } from '../shared/subtitles'
+import { DEFAULT_SUBTITLES, parseSubtitleSettings, type SubtitleSettings } from '../shared/subtitles'
 import { SIZE_PX } from './edit/filters'
 import { playableVideo } from './edit/probe'
 import { isNetworkPath } from './edit/run'
-import { burnSubtitles, ensureModel, MODEL_MB, modelReady, transcribe } from './subtitles'
+import { burnSubtitles, ensureModel, MODEL_MB, modelReady, transcribe, writeSubtitleFile } from './subtitles'
 import { lineRulesFor, subtitleBand, writeAss } from './subtitles/ass'
 import { buildLines, type Line } from './subtitles/lines'
 
@@ -97,6 +97,8 @@ type RunningJob = {
   voice: CheckedRequest['voice']
   ownVoiceFile?: string
   aiVoice?: CheckedRequest['aiVoice']
+  // Subtitles of the voiceover, burned in after the render
+  voiceSubtitles?: boolean
   // "Talk + subtitles": the talk copied into the job folder, video or voice only, and how the
   // subtitles look. lines are filled in once Wrenn wrote down the talk.
   talk?: { file: string; kind: 'video' | 'audio'; subtitles: SubtitleSettings; lines?: Line[] }
@@ -311,6 +313,8 @@ async function checkRequest(input: unknown): Promise<CheckedRequest> {
     site,
     custom,
     ...voice,
+    // Only with a voiceover to write down
+    voiceSubtitles: r.voiceSubtitles === true && voice.voice !== 'none',
     ...talk
   }
 }
@@ -464,12 +468,15 @@ async function makeJobFolder(
     // From "Grab from my site": the colors and fonts the user's website really uses
     ...(request.site ? { site: request.site } : {}),
     // The voiceover, so the AI can time the video to it ("voiceover": kind and seconds)
-    ...voice.brief
+    ...voice.brief,
+    // Subtitles of the voiceover: the AI keeps this band of the frame free for them
+    ...(request.voiceSubtitles ? { subtitles: { position: VOICE_SUBTITLES.position, band: subtitleBand(SIZE_PX[request.size].width, SIZE_PX[request.size].height, VOICE_SUBTITLES.position) } } : {})
   }
   await writeFile(join(dir, 'brief.json'), JSON.stringify(brief, null, 2) + '\n', 'utf8')
   if (request.site) await appendFile(join(dir, 'CLAUDE.md'), siteSection(), 'utf8')
   if (request.custom) await appendFile(join(dir, 'CLAUDE.md'), customBriefSection(request.custom), 'utf8')
   if (request.extra) await appendFile(join(dir, 'CLAUDE.md'), extraSection(request.extra), 'utf8')
+  if (request.voiceSubtitles) await appendFile(join(dir, 'CLAUDE.md'), VOICE_SUBTITLES_SECTION, 'utf8')
   // Codex (ChatGPT) only reads AGENTS.md, not CLAUDE.md. So it gets the same finished text,
   // copied last so every addition above is in both.
   await copyFile(join(dir, 'CLAUDE.md'), join(dir, 'AGENTS.md'))
@@ -548,6 +555,47 @@ async function addTalkSubtitles(job: RunningJob, videoFile: string): Promise<str
   } catch (error) {
     if (job.abort.signal.aborted) throw error
     console.error(`Subtitles failed for job ${job.id}, keeping the video without them:`, error)
+    await rm(burned, { force: true }).catch(() => undefined)
+    return "Wrenn couldn't add the subtitles this time."
+  }
+}
+
+// Subtitles of a voiceover (own or AI) on any template: how they look, and the note for the AI
+const VOICE_SUBTITLES: SubtitleSettings = { ...DEFAULT_SUBTITLES, on: true }
+const VOICE_SUBTITLES_SECTION = `
+
+## Subtitles of the voiceover
+
+Wrenn writes down the voiceover and burns it in as subtitles after the render. \`brief.json\` has \`subtitles.band\`: \`{ top, bottom }\` in pixels from the top of the frame. Keep that band free in every shot: no text, no logo, no key part of a screenshot in it.
+`
+
+// Writes down the voiceover and burns it in as subtitles (in place). The speech model comes
+// first, the first time only. The video is never lost over subtitles: if anything goes wrong it
+// keeps none and the note says so. Throws only on cancel.
+async function addVoiceSubtitles(job: RunningJob, videoFile: string, voiceFile: string): Promise<string | undefined> {
+  const signal = job.abort.signal
+  const assFile = join(job.dir, 'voice-subtitles.ass')
+  const burned = join(job.dir, 'video-voice-subtitles.mp4')
+  try {
+    if (!(await modelReady())) {
+      const getting = `Getting the speech model ready, one time only, about ${MODEL_MB} MB`
+      send(job, { stage: 'adding-subtitles', message: getting })
+      await ensureModel(() => {}, signal)
+    }
+    send(job, { stage: 'adding-subtitles', message: 'Adding the subtitles' })
+    const heard = await transcribe(voiceFile, signal)
+    // Only what's heard before the video ends (the mix cuts the voice there too)
+    const length = (await videoDuration(videoFile)) ?? job.duration
+    const words = heard.words.filter((w) => w.start < length - 0.2).map((w) => ({ ...w, end: Math.min(w.end, length) }))
+    const lines = await writeSubtitleFile(assFile, words, { ...VOICE_SUBTITLES, ...SIZE_PX[job.size] })
+    if (lines === 0) return "Wrenn didn't hear any words in the voiceover, so there are no subtitles."
+    await burnSubtitles({ input: videoFile, output: burned, assFile, signal })
+    await rm(videoFile, { force: true })
+    await rename(burned, videoFile)
+    return undefined
+  } catch (error) {
+    if (signal.aborted) throw error
+    console.error(`Voice subtitles failed for job ${job.id}, keeping the video without them:`, error)
     await rm(burned, { force: true }).catch(() => undefined)
     return "Wrenn couldn't add the subtitles this time."
   }
@@ -980,8 +1028,10 @@ async function checkForDone(job: RunningJob): Promise<void> {
     const subtitlesNote = await addTalkSubtitles(job, tempFile)
     if (job.abort.signal.aborted) throw new Error('Cancelled')
     const voice = await jobVoice(job, tempFile)
+    const voiceSubtitlesNote = voice.file && job.voiceSubtitles && !job.talk ? await addVoiceSubtitles(job, tempFile, voice.file) : undefined
+    if (job.abort.signal.aborted) throw new Error('Cancelled')
     const soundNote =
-      [subtitlesNote, voice.note, await addJobSound(job, tempFile, voice.file)].filter(Boolean).join(' ') || undefined
+      [subtitlesNote, voiceSubtitlesNote, voice.note, await addJobSound(job, tempFile, voice.file)].filter(Boolean).join(' ') || undefined
     // A cancel during the sound stops everything (addJobSound doesn't throw for it)
     if (job.abort.signal.aborted) throw new Error('Cancelled')
 
@@ -1060,6 +1110,7 @@ export async function startJob(sender: WebContents, input: unknown): Promise<{ j
     voice: request.voice ?? 'none',
     ownVoiceFile: copied.ownVoiceFile,
     aiVoice: request.aiVoice,
+    voiceSubtitles: request.voiceSubtitles,
     talk:
       copied.talkFile && request.subtitles
         ? {

@@ -144,6 +144,8 @@ export type JobRequest = {
   voiceFile?: string
   // Only when voice is "ai": which voice reads it (see shared/voices.ts)
   aiVoice?: AiVoiceId
+  // With a voiceover (own or AI): write down what it says and burn it in as subtitles
+  voiceSubtitles?: boolean
   // "Talk + subtitles" only: real path of the user's talking video or voice recording,
   // how the subtitles look, and "Add a little motion"
   talkFile?: string

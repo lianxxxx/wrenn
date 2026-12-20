@@ -1,4 +1,5 @@
 import { Button } from '../components/Button'
+import { Toggle } from '../components/Toggle'
 import { ChoiceGroup } from '../components/ChoiceGroup'
 import { FileDrop } from '../components/FileDrop'
 import { ScreenTitle } from '../components/ScreenTitle'
@@ -84,6 +85,15 @@ export function TemplateOptions({ draft, onChange, hasElevenLabsKey, onOpenSetti
               typeHint="an MP3, WAV or M4A song"
               files={draft.musicFile}
               onFiles={(musicFile) => onChange({ musicFile })}
+            />
+          )}
+
+          {draft.voice !== 'none' && (
+            <Toggle
+              label="Add subtitles"
+              hint="Wrenn writes down the voiceover and shows it as text, for people watching on mute."
+              checked={draft.voiceSubtitles}
+              onChange={(voiceSubtitles) => onChange({ voiceSubtitles })}
             />
           )}
 
