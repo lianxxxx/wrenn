@@ -35,7 +35,7 @@ function Preview({ value, still }: { value: SubtitleSettings; still?: string }) 
 }
 
 // Two or three options in one pill, like a switch with words. Real radio buttons underneath.
-function Segmented<T extends string>({
+export function Segmented<T extends string>({
   legend,
   name,
   value,

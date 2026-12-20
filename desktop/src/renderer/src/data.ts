@@ -217,7 +217,7 @@ export type EditorTimeline = Omit<Timeline, 'voice' | 'sound'> & { voice: Editor
 
 // Everything picked on the edit path: the video, then what the user does in the editor
 // The editor's side panel tabs
-export type EditorTab = 'voice' | 'music' | 'subtitles' | 'more'
+export type EditorTab = 'voice' | 'music' | 'text' | 'subtitles' | 'more'
 
 export type EditDraft = {
   // What the upload box shows. After the app reopens, it's a stand-in File with only the name.
@@ -297,7 +297,7 @@ export const startVolume = { video: 1, voice: 1, sound: 0.6 }
 
 // A fresh timeline for a video: the whole thing as one piece
 export function newTimeline(duration: number): EditorTimeline {
-  return { video: [{ id: newId(), start: 0, end: duration }], voice: [], sound: [], volume: { ...startVolume }, duck: true }
+  return { video: [{ id: newId(), start: 0, end: duration }], voice: [], sound: [], volume: { ...startVolume }, duck: true, text: [] }
 }
 
 // Short ids for clips (only need to be different from each other)
@@ -335,7 +335,8 @@ export function editRequest(draft: EditDraft): EditRequest {
     // All 4 sizes: the main process saves each one (the size here is only a placeholder)
     size: draft.size === 'all' ? 'reels' : draft.size,
     ...(draft.size === 'all' ? { allSizes: true } : {}),
-    timeline: t ? { ...t, voice: t.voice.map(strip), sound: t.sound.map(strip) } : undefined,
+    // Empty text can't be saved, so it's left out
+    timeline: t ? { ...t, voice: t.voice.map(strip), sound: t.sound.map(strip), text: (t.text ?? []).filter((c) => c.text.trim()) } : undefined,
     subtitles: draft.subtitles
   }
 }

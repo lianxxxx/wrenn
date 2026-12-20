@@ -11,7 +11,7 @@
 import type { WebContents } from 'electron'
 import { randomBytes } from 'crypto'
 import { existsSync, statSync } from 'fs'
-import { mkdtemp, readdir, rename, rm } from 'fs/promises'
+import { mkdtemp, readdir, rename, rm, writeFile } from 'fs/promises'
 import { tmpdir } from 'os'
 import { basename, extname, isAbsolute, join } from 'path'
 
@@ -26,6 +26,7 @@ import { parseSubtitleSettings, type SubtitleSettings } from '../../shared/subti
 import { clipStarts, parseTimeline, timelineLength, type Timeline } from '../../shared/timeline'
 import { ensureModel, modelReady, placeWords, subtitleFontsDir, transcribe, writeSubtitleFile, type Word } from '../subtitles'
 import { buildEditArgs, buildTimelineArgs, LOOKS, SIZE_PX } from './filters'
+import { writeTextAss } from './textAss'
 import { abortError, findPauses, probeVideo, runFfmpeg } from './probe'
 import { keepSegments, nearestSize, totalLength, type Segment, type VideoProbe } from './parse'
 
@@ -325,6 +326,8 @@ async function runEdit(edit: RunningEdit): Promise<void> {
       // "All 4 sizes": the same edit saved once for each size, one after another
       const sizes: (SizeId | 'keep')[] = r.allSizes ? SIZES : [r.size]
       const subs = r.subtitles.on ? await editSubtitles(edit, t, sizes) : {}
+      // The text on screen: one .ass file for each size, in a temp folder deleted below
+      const texts = t.text?.length ? await mkdtemp(join(tmpdir(), 'wrenn-text-')) : undefined
       const from = r.subtitles.on ? AFTER_SUBTITLES : AFTER_READING
       // The subtitles' temp folder goes away whatever happens next
       try {
@@ -333,6 +336,12 @@ async function runEdit(edit: RunningEdit): Promise<void> {
         for (const [i, size] of sizes.entries()) {
           const target = i === 0 && !r.allSizes ? finalFile : join(outputDir(), editFileName(r.video, r.allSizes ? size : undefined))
           partFile = `${target}.part`
+          let text: { assFile: string; fontsDir: string } | undefined
+          if (texts && t.text) {
+            const assFile = join(texts, `text-${i}.ass`)
+            await writeFile(assFile, writeTextAss(t.text, frameFor(r, size)), 'utf8')
+            text = { assFile, fontsDir: subtitleFontsDir() }
+          }
           const args = buildTimelineArgs({
             input: r.video,
             output: partFile,
@@ -346,6 +355,7 @@ async function runEdit(edit: RunningEdit): Promise<void> {
             voice: t.voice,
             sound: t.sound,
             subtitles: subs.assFiles ? { assFile: subs.assFiles[i], fontsDir: subtitleFontsDir() } : undefined,
+            text,
             mark: edit.marked ? { file: watermarkFile(), frame: frameFor(r, size) } : undefined
           })
           const step = (1 - from) / sizes.length
@@ -355,6 +365,7 @@ async function runEdit(edit: RunningEdit): Promise<void> {
         send(edit, { stage: 'done', video: saved[0], message: [subs.note, also].filter(Boolean).join(' ') || undefined })
       } finally {
         if (subs.dir) await rm(subs.dir, { recursive: true, force: true }).catch(() => {})
+        if (texts) await rm(texts, { recursive: true, force: true }).catch(() => {})
       }
       return
     }

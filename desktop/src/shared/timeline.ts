@@ -6,6 +6,7 @@
 //   the file (start to end, in seconds of the file). Cutting something out = a gap between pieces.
 // - voice: voiceover clips (uploaded or recorded), placed at a time on the timeline.
 // - sound: music and sound effects, placed the same way.
+// Plus text on screen: words shown from one time to another (times on the timeline).
 
 /** A piece of the video file, from start to end (seconds in the file) */
 export type VideoClip = { id: string; start: number; end: number }
@@ -29,6 +30,21 @@ export type AudioClip = {
   length: number
 }
 
+/** Text on screen, from at to end (seconds on the timeline). Never in a corner. */
+export type TextClip = {
+  id: string
+  text: string
+  at: number
+  end: number
+  position: TextPosition
+  style: 'plain' | 'box'
+  color: string
+}
+export type TextPosition = 'top' | 'middle' | 'bottom'
+export const TEXT_POSITIONS: TextPosition[] = ['top', 'middle', 'bottom']
+export const MAX_TEXT_CLIPS = 30
+export const MAX_TEXT_CHARS = 120
+
 export type Timeline = {
   video: VideoClip[]
   voice: AudioClip[]
@@ -37,6 +53,8 @@ export type Timeline = {
   volume: { video: number; voice: number; sound: number }
   /** Music and effects go quieter while someone talks */
   duck: boolean
+  /** Text on screen. Older saved edits don't have it. */
+  text?: TextClip[]
 }
 
 /** Pieces shorter than this can't be made (by split or trim) */
@@ -203,6 +221,25 @@ function audio(v: unknown, kinds: AudioKind[]): AudioClip {
   }
 }
 
+function textClip(v: unknown): TextClip {
+  if (!v || typeof v !== 'object') throw new Error(OFF)
+  const r = v as Record<string, unknown>
+  const at = num(r.at, 0, DAY)
+  const position = TEXT_POSITIONS.find((p) => p === r.position)
+  if (!position || (r.style !== 'plain' && r.style !== 'box') || typeof r.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(r.color)) {
+    throw new Error(OFF)
+  }
+  return {
+    id: text(r.id, 100),
+    text: text(r.text, MAX_TEXT_CHARS),
+    at,
+    end: num(r.end, at + MIN_CLIP / 2, DAY),
+    position,
+    style: r.style,
+    color: r.color.toLowerCase()
+  }
+}
+
 /** A clean copy of the timeline the screen sent, or an error with a plain message */
 export function parseTimeline(input: unknown, fileLength: number): Timeline {
   if (!input || typeof input !== 'object') throw new Error(OFF)
@@ -223,6 +260,7 @@ export function parseTimeline(input: unknown, fileLength: number): Timeline {
     voice,
     sound,
     volume: { video: num(vol.video, 0, MAX_VOLUME), voice: num(vol.voice, 0, MAX_VOLUME), sound: num(vol.sound, 0, MAX_VOLUME) },
-    duck: r.duck !== false
+    duck: r.duck !== false,
+    text: r.text === undefined ? [] : list(r.text, MAX_TEXT_CLIPS).map(textClip)
   }
 }

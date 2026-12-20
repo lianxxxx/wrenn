@@ -16,6 +16,7 @@ import { ChoiceGroup } from '../components/ChoiceGroup'
 import { ScreenTitle } from '../components/ScreenTitle'
 import { SubtitleOptions } from '../components/SubtitleOptions'
 import { Timeline, type Selection } from '../components/Timeline'
+import { TextPanel } from '../components/TextPanel'
 import { Toggle } from '../components/Toggle'
 import {
   cleanError,
@@ -99,6 +100,15 @@ const PANEL_TABS: { id: PanelTab; name: string; icon: ReactNode }[] = [
         <path d="M9 18V5l11-2v13" />
         <circle cx="6" cy="18" r="3" />
         <circle cx="17" cy="16" r="3" />
+      </svg>
+    )
+  },
+  {
+    id: 'text',
+    name: 'Text',
+    icon: (
+      <svg viewBox="0 0 24 24" className={ICON} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        <path d="M5 6V4h14v2M12 4v16M9 20h6" />
       </svg>
     )
   },
@@ -688,6 +698,33 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
               className="h-full w-full object-contain"
               onClick={togglePlay}
             />
+            {/* The text on screen, roughly where the saved video shows it */}
+            <div aria-hidden className="pointer-events-none absolute inset-0 [container-type:size]">
+              {(timeline.text ?? [])
+                .filter((c) => time >= c.at && time < c.end && c.text.trim())
+                .map((c) => (
+                  <span
+                    key={c.id}
+                    className="absolute inset-x-[10%] text-center font-bold leading-tight"
+                    style={{
+                      fontSize: '6.5cqmin',
+                      color: c.color,
+                      ...(c.position === 'top' ? { top: '12%' } : c.position === 'bottom' ? { bottom: '18%' } : { top: '50%', transform: 'translateY(-50%)' })
+                    }}
+                  >
+                    <span
+                      className="rounded-sm px-[0.3em] [box-decoration-break:clone]"
+                      style={
+                        c.style === 'box'
+                          ? { background: c.color === '#111111' ? 'rgba(255,255,255,0.82)' : 'rgba(17,17,17,0.82)' }
+                          : { textShadow: c.color === '#111111' ? '0 0 2px #fff, 0 0 2px #fff' : '0 0 2px #000, 0 0 2px #000' }
+                      }
+                    >
+                      {c.text}
+                    </span>
+                  </span>
+                ))}
+            </div>
             <p aria-live="polite" className="pointer-events-none absolute inset-x-0 top-sm flex justify-center">
               {status && !problem && (
                 <span className="rounded-pill bg-[#023047]/75 px-md py-xs text-[0.8125rem] font-semibold text-white">{status}</span>
@@ -806,7 +843,7 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
 
         {/* Side panel: tabs on top, one column under them, scrolls on its own */}
         <aside className="flex w-[360px] shrink-0 flex-col overflow-hidden rounded-lg border-2 border-line bg-card" aria-label="Editor options">
-          <div role="tablist" aria-label="Editor tools" className="grid shrink-0 grid-cols-4 gap-xs border-b-2 border-line p-sm">
+          <div role="tablist" aria-label="Editor tools" className="grid shrink-0 grid-cols-5 gap-xs border-b-2 border-line p-sm">
             {PANEL_TABS.map((t) => (
               <button
                 key={t.id}
@@ -882,6 +919,18 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
                   <SubtitleOptions value={draft.subtitles} onChange={(subtitles) => onChange({ subtitles })} still={stills.get('none')} />
                 </div>
               )}
+              {tab === 'text' && (
+                <div role="tabpanel" id="panel-text" aria-labelledby="tab-text">
+                  <TextPanel
+                    clips={timeline.text ?? []}
+                    time={time}
+                    total={total}
+                    onChange={(text) => setTimeline({ ...latest.current.timeline, text })}
+                    disabled={busy}
+                  />
+                </div>
+              )}
+
               {tab === 'more' && (
                 <div role="tabpanel" id="panel-more" aria-labelledby="tab-more" className="flex flex-col gap-lg">
                   <SubSection title="Volume">

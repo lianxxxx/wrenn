@@ -273,6 +273,8 @@ export type TimelineCommand = {
   sound: PlacedSound[]
   /** Subtitles to burn in: the .ass file (subtitles/ass.ts) and the folder with its font */
   subtitles?: { assFile: string; fontsDir: string }
+  /** The editor's text on screen: its .ass file (edit/textAss.ts) and the folder with its font */
+  text?: { assFile: string; fontsDir: string }
   /** The Wrenn logo on the last second, when the watermark is on: its picture and the video's final size */
   mark?: { file: string; frame: { width: number; height: number } }
 }
@@ -288,7 +290,9 @@ export function buildTimelineArgs(o: TimelineCommand): string[] {
   const useOriginal = o.hasAudio && o.volume.video > 0
 
   // 1 and 2. The user's pieces, then size, look and BT.709
-  const overlay = o.subtitles ? assFilter(o.subtitles.assFile, o.subtitles.fontsDir) : undefined
+  // Subtitles, then the text on screen (drawn over them if they meet)
+  const burns = [o.subtitles, o.text].filter((b) => b !== undefined).map((b) => assFilter(b.assFile, b.fontsDir))
+  const overlay = burns.length ? burns.join(',') : undefined
   const mark = o.mark ? { ...o.mark, duration } : undefined
   const original = cutAndPicture(graph, { segments: o.clips, useOriginal, look: o.look, size: o.size, overlay, mark })
 
