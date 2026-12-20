@@ -139,8 +139,8 @@ function cutAndPicture(
   return original
 }
 
-/** The Wrenn logo (render/watermark.ts): its picture and the video's length after the cuts */
-export type Mark = { file: string; duration: number }
+/** The Wrenn logo (render/watermark.ts): its picture, the video's size and its length after the cuts */
+export type Mark = { file: string; frame: { width: number; height: number }; duration: number }
 
 /**
  * Lays the logo pill over a video: centered, low in the frame, fading in for the last second.
@@ -148,13 +148,13 @@ export type Mark = { file: string; duration: number }
  */
 export function markFilter(mark: Mark, input: string, output: string): string[] {
   const start = Math.max(0, mark.duration - MARK_SECONDS)
+  const height = Math.max(2, Math.round((Math.min(mark.frame.width, mark.frame.height) * MARK_HEIGHT) / 2) * 2)
   return [
-    // The picture is one frame: loop it, then fade it in from see-through
-    `movie=${filterPath(mark.file)},loop=-1:1:0,setpts=N/FRAME_RATE/TB,format=rgba,` +
-      `fade=t=in:st=${sec(start)}:d=${FADE_SECONDS}:alpha=1[wmraw]`,
-    // Sized from the video it goes on (shorter side), keeping the pill's shape
-    `[wmraw]${input}scale2ref=w=oh*mdar:h=trunc(min(main_w\\,main_h)*${MARK_HEIGHT}/2)*2[wm][base]`,
-    `[base][wm]overlay=x=(W-w)/2:y=H*${1 - MARK_BOTTOM}-h:shortest=1:enable='gte(t,${sec(start)})'${output}`
+    // The picture is one frame: loop it, size it from the video's shorter side (keeping the
+    // pill's shape), then fade it in from see-through
+    `movie=${filterPath(mark.file)},loop=-1:1:0,setpts=N/FRAME_RATE/TB,scale=-2:${height},format=rgba,` +
+      `fade=t=in:st=${sec(start)}:d=${FADE_SECONDS}:alpha=1[wm]`,
+    `${input}[wm]overlay=x=(W-w)/2:y=H*${1 - MARK_BOTTOM}-h:shortest=1:enable='gte(t,${sec(start)})'${output}`
   ]
 }
 
@@ -273,8 +273,8 @@ export type TimelineCommand = {
   sound: PlacedSound[]
   /** Subtitles to burn in: the .ass file (subtitles/ass.ts) and the folder with its font */
   subtitles?: { assFile: string; fontsDir: string }
-  /** The Wrenn logo picture on the last second, when the watermark is on */
-  markFile?: string
+  /** The Wrenn logo on the last second, when the watermark is on: its picture and the video's final size */
+  mark?: { file: string; frame: { width: number; height: number } }
 }
 
 // Music fades in and out over this much (or a third of the clip, if it's short)
@@ -289,7 +289,7 @@ export function buildTimelineArgs(o: TimelineCommand): string[] {
 
   // 1 and 2. The user's pieces, then size, look and BT.709
   const overlay = o.subtitles ? assFilter(o.subtitles.assFile, o.subtitles.fontsDir) : undefined
-  const mark = o.markFile ? { file: o.markFile, duration } : undefined
+  const mark = o.mark ? { ...o.mark, duration } : undefined
   const original = cutAndPicture(graph, { segments: o.clips, useOriginal, look: o.look, size: o.size, overlay, mark })
 
   // Only what plays before the end, cut short if it runs past it

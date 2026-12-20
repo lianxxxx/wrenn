@@ -19,7 +19,7 @@ import type { EditEvent, EditLook, EditRequest, SizeId } from '../../preload'
 import { AUDIO_EXTS } from '../../shared/limits'
 import { isUsableSong, wrennSong } from '../audio'
 import { beatPlan } from '../audio/beats'
-import { addVideo, isWrennVideo, outputDir, SIZES } from '../library'
+import { addVideo, hasWrennMark, outputDir, SIZES } from '../library'
 import { watermarkFile } from '../render/watermark'
 import { getSettings } from '../settings'
 import { parseSubtitleSettings, type SubtitleSettings } from '../../shared/subtitles'
@@ -51,6 +51,8 @@ type RunningEdit = {
   sender: WebContents
   controller: AbortController
   request: Checked
+  // True when the saved video gets the Wrenn logo (written in its sidecar)
+  marked?: boolean
 }
 
 const edits = new Map<string, RunningEdit>()
@@ -63,7 +65,7 @@ async function wantsMark(video: string, pieces: { end: number }[], sourceLength:
   if (!(await getSettings()).watermark) return false
   const last = pieces[pieces.length - 1]
   const keepsEnding = !!last && last.end >= sourceLength - 0.05
-  return !(keepsEnding && (await isWrennVideo(video)))
+  return !(keepsEnding && (await hasWrennMark(video)))
 }
 
 /** Network paths (\\server\share) are turned down: opening one would make Windows sign in to that server */
@@ -214,7 +216,8 @@ async function save(
     kind: 'edit',
     size: r.size === 'keep' ? nearestSize(r.probe.width, r.probe.height) : r.size,
     title: basename(r.video, extname(r.video)),
-    createdAt: new Date()
+    createdAt: new Date(),
+    watermark: !!edit.marked
   })
   send(edit, { stage: 'done', video, message: note })
 }
@@ -301,6 +304,7 @@ async function runEdit(edit: RunningEdit): Promise<void> {
     if (r.timeline) {
       const t = r.timeline
       const duration = timelineLength(t.video)
+      edit.marked = await wantsMark(r.video, t.video, r.probe.duration)
       const subs = r.subtitles.on ? await editSubtitles(edit, t) : {}
       const from = r.subtitles.on ? AFTER_SUBTITLES : AFTER_READING
       // The subtitles' temp folder goes away whatever happens next
@@ -319,7 +323,7 @@ async function runEdit(edit: RunningEdit): Promise<void> {
           voice: t.voice,
           sound: t.sound,
           subtitles: subs.assFile ? { assFile: subs.assFile, fontsDir: subtitleFontsDir() } : undefined,
-          markFile: (await wantsMark(r.video, t.video, r.probe.duration)) ? watermarkFile() : undefined
+          mark: edit.marked ? { file: watermarkFile(), frame: r.size === 'keep' ? { width: even(r.probe.width), height: even(r.probe.height) } : SIZE_PX[r.size] } : undefined
         })
         await save(edit, args, duration, from, partFile, finalFile, subs.note)
       } finally {

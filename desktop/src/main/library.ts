@@ -18,6 +18,8 @@ type Sidecar = {
   createdAt: string
   // The brand name, shown as the video's title. Older videos don't have one.
   title?: string
+  // True when the Wrenn logo was put on its last second. Older videos don't say.
+  watermark?: boolean
 }
 
 // Where Wrenn saves videos. Makes the folder if it isn't there yet.
@@ -53,12 +55,14 @@ export async function addVideo(info: {
   size: SizeId
   title?: string
   createdAt: Date
+  watermark: boolean
 }): Promise<VideoInfo> {
   const data: Sidecar = {
     kind: info.kind,
     size: info.size,
     createdAt: info.createdAt.toISOString(),
-    title: info.title?.trim() || undefined
+    title: info.title?.trim() || undefined,
+    watermark: info.watermark
   }
   await fs.writeFile(sidecarPath(info.filePath), JSON.stringify(data, null, 2), 'utf8')
   return toVideoInfo(info.filePath, data)
@@ -81,9 +85,13 @@ async function readSidecar(videoPath: string): Promise<Partial<Sidecar> | null> 
   }
 }
 
-/** True for a video Wrenn made (it has a sidecar). It may already end with the Wrenn logo. */
-export async function isWrennVideo(videoPath: string): Promise<boolean> {
-  return (await readSidecar(videoPath)) !== null
+/**
+ * True when this is a video Wrenn made with its logo on the last second. Older videos don't say,
+ * and the logo (then a label) was on by default, so they count as having it.
+ */
+export async function hasWrennMark(videoPath: string): Promise<boolean> {
+  const sidecar = await readSidecar(videoPath)
+  return sidecar !== null && sidecar.watermark !== false
 }
 
 // Every .mp4 directly inside the output folder, newest first

@@ -76,6 +76,19 @@ function logoSpot(file: string, at: number): number {
   return far
 }
 
+// How wide the logo pill is (in pixels) on the row through its middle, at this time
+function pillWidth(file: string, at: number, height: number): number {
+  const raw = join(dirs.root, `row-${Math.random().toString(36).slice(2)}.rgb`)
+  // The pill is 8% of the shorter side tall, its bottom at 86% of the height
+  const row = Math.round((height * 0.86 - Math.min(640, height) * 0.04) / 2) * 2
+  ffmpeg(['-y', '-ss', String(at), '-i', file, '-frames:v', '1', '-vf', `crop=iw:2:0:${row}`, '-f', 'rawvideo', '-pix_fmt', 'rgb24', raw])
+  const bytes = readFileSync(raw)
+  let wide = 0
+  // Any pixel that is not the plain gray (cream pill, navy letters, the colored tail)
+  for (let i = 0; i < bytes.length / 2; i += 3) if ([0, 1, 2].some((c) => Math.abs(bytes[i + c] - 128) > 40)) wide++
+  return wide
+}
+
 test('the More tab switch is the Settings switch', async () => {
   test.slow()
   await start(true)
@@ -103,6 +116,8 @@ test('switch on: the logo shows on the last second only', async () => {
   const out = result.video!.filePath
   expect(logoSpot(out, 1), 'nothing before the last second').toBeLessThan(20)
   expect(logoSpot(out, 3.9), 'the logo at the end').toBeGreaterThan(500)
+  // Keeps its own shape (about 2.6 times as wide as tall: 360 * 0.08 = 28 px tall)
+  expect(pillWidth(out, 3.9, 360)).toBeGreaterThan(55)
 })
 
 test('switch off: no logo', async () => {

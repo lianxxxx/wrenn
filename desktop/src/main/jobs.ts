@@ -992,7 +992,8 @@ async function checkForDone(job: RunningJob): Promise<void> {
       kind: 'template',
       size: job.size,
       title: job.brandName,
-      createdAt: new Date()
+      createdAt: new Date(),
+      watermark: job.watermark
     })
     saveTimings(job)
     send(job, { stage: 'done', video, message: soundNote })

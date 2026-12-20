@@ -56,8 +56,9 @@ function clipsOf(draft: Draft): Clip[] {
 function allow(draft: Draft | null): void {
   const next = new Set<string>()
   if (draft) {
-    next.add(key(draft.videoPath))
-    for (const clip of clipsOf(draft)) if (typeof clip?.file === 'string' && clip.file) next.add(key(clip.file))
+    // Only real files on this computer: never a network path (opening one makes Windows sign in there)
+    if (isLocalFile(draft.videoPath)) next.add(key(draft.videoPath))
+    for (const clip of clipsOf(draft)) if (isLocalFile(clip?.file)) next.add(key(clip.file))
   }
   allowed = next
 }

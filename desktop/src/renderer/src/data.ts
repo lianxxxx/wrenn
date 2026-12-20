@@ -275,6 +275,7 @@ export function restoreEditDraft(saved: unknown): EditDraft | null {
   if (!saved || typeof saved !== 'object') return null
   const s = saved as Partial<EditDraft> & { videoName?: string }
   if (typeof s.videoPath !== 'string' || !s.videoPath || !s.probe || !s.timeline) return null
+  if (!Array.isArray(s.timeline.video) || !Array.isArray(s.timeline.voice) || !Array.isArray(s.timeline.sound)) return null
   const playable = (c: EditorClip): EditorClip => ({ ...c, url: c.url || draftFileUrl(c.file) })
   const name = s.videoName || s.videoPath.split(/[\\/]/).pop() || 'video.mp4'
   return {

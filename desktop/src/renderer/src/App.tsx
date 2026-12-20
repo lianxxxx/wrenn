@@ -139,12 +139,13 @@ function App() {
       alive = false
     }
   }, [])
-  // Saved a short moment after the last change. No video or no timeline yet: nothing to keep.
+  // Saved a short moment after the last change. No video: nothing to keep. A video that is
+  // still being read (no timeline yet) leaves the saved edit alone until it's ready.
   useEffect(() => {
     if (!editLoaded) return
     const timer = setTimeout(() => {
-      if (editDraft.videoPath && editDraft.timeline) window.api.saveEditDraft(savedEditDraft(editDraft)).catch(() => {})
-      else window.api.clearEditDraft().catch(() => {})
+      if (!editDraft.videoPath) window.api.clearEditDraft().catch(() => {})
+      else if (editDraft.timeline) window.api.saveEditDraft(savedEditDraft(editDraft)).catch(() => {})
     }, 300)
     return () => clearTimeout(timer)
   }, [editDraft, editLoaded])
