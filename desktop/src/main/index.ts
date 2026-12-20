@@ -7,6 +7,7 @@ import { checkKey as checkFreeKey, freeModels } from './ai/free'
 import { isAiId, isFreeProvider } from '../shared/models'
 import { deleteCustomTemplate, listCustomTemplates, saveCustomTemplate } from './customTemplates'
 import { cancelJob, cleanOldJobs, openClaudeInJob, startJob, stopAllJobs } from './jobs'
+import { clearEditDraft, loadEditDraft, saveEditDraft } from './editDraft'
 import { outputDir, listVideos } from './library'
 import { registerMediaHandler, registerMediaScheme } from './media'
 import { getSettings, saveSettings } from './settings'
@@ -72,6 +73,11 @@ ipcMain.handle('open-output-folder', () => shell.openPath(outputDir()))
 // Settings saved on this computer (see settings.ts)
 ipcMain.handle('get-settings', () => getSettings())
 ipcMain.handle('save-settings', (_event, changes: unknown) => saveSettings(changes))
+
+// The editor's saved work (see editDraft.ts)
+ipcMain.handle('load-edit-draft', () => loadEditDraft())
+ipcMain.handle('save-edit-draft', (_event, draft: unknown) => saveEditDraft(draft))
+ipcMain.handle('clear-edit-draft', () => clearEditDraft())
 
 // Every video in Videos\Wrenn, newest first (see library.ts)
 ipcMain.handle('list-videos', () => listVideos())

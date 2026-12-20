@@ -3,7 +3,7 @@ import { Button } from '../components/Button'
 import { StoppedNote } from '../components/CancelButton'
 import { FileDrop } from '../components/FileDrop'
 import { ScreenTitle } from '../components/ScreenTitle'
-import { cleanError, editVideoTypes, newTimeline, type EditDraft, type EditProbe } from '../data'
+import { cleanError, draftFileUrl, editVideoTypes, emptyEditDraft, newTimeline, type EditDraft, type EditProbe } from '../data'
 
 type Props = {
   draft: EditDraft
@@ -37,15 +37,20 @@ export function EditUpload({ draft, onChange, onBack, onNext, stopped = false }:
     const file = video[0] ?? null
     readingFile.current = file
     setReadError('')
-    onChange({ video, probe: undefined, timeline: null })
+    // A stand-in File (an edit saved before the app closed) has no path of its own: keep the saved one
+    const path = file ? window.api.getPathForFile(file) || draft.videoPath : ''
+    onChange({ video, videoPath: path, videoUrl: '', probe: undefined, timeline: null, view: emptyEditDraft.view })
     if (!file) {
       setReading(false)
       return
     }
     setReading(true)
     try {
-      const probe = await window.api.probeEdit(window.api.getPathForFile(file))
-      if (readingFile.current === file) onChange({ probe, timeline: newTimeline(probe.duration) })
+      const probe = await window.api.probeEdit(path)
+      if (readingFile.current === file) {
+        // The saved edit's video plays from its path: a stand-in File has no bytes to play
+        onChange({ probe, timeline: newTimeline(probe.duration), ...(file.size === 0 ? { videoUrl: draftFileUrl(path) } : {}) })
+      }
     } catch (e) {
       if (readingFile.current === file) setReadError(cleanError(e))
     } finally {

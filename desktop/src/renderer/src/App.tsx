@@ -13,6 +13,8 @@ import {
   draftVoice,
   emptyEditDraft,
   editRequest,
+  restoreEditDraft,
+  savedEditDraft,
   emptyTemplateDraft,
   folderOf,
   type EditDraft,
@@ -112,7 +114,39 @@ function App() {
   const updateTemplate = (changes: Partial<TemplateDraft>) => setTemplateDraft((d) => ({ ...d, ...changes }))
   // "Grab from my site" finished. Uses the newest draft, since the grab takes a while.
   const applySiteGrab = (grab: SiteGrab) => setTemplateDraft((d) => applyGrab(d, grab))
-  const updateEdit = (changes: Partial<EditDraft>) => setEditDraft((d) => ({ ...d, ...changes }))
+  // Stays the same function between renders, so the editor's effects don't run again for nothing
+  const updateEdit = useCallback((changes: Partial<EditDraft>) => setEditDraft((d) => ({ ...d, ...changes })), [])
+
+  // The edit is saved to edit-draft.json, so closing the app doesn't lose it (see main/editDraft.ts).
+  // Read once when the app opens. Until then nothing is saved, so the empty start can't wipe it.
+  const [editLoaded, setEditLoaded] = useState(false)
+  useEffect(() => {
+    let alive = true
+    window.api
+      .loadEditDraft()
+      .then((saved) => {
+        const draft = restoreEditDraft(saved)
+        if (alive && draft) setEditDraft(draft)
+      })
+      .catch(() => {
+        // Can't read it: start empty
+      })
+      .finally(() => {
+        if (alive) setEditLoaded(true)
+      })
+    return () => {
+      alive = false
+    }
+  }, [])
+  // Saved a short moment after the last change. No video or no timeline yet: nothing to keep.
+  useEffect(() => {
+    if (!editLoaded) return
+    const timer = setTimeout(() => {
+      if (editDraft.videoPath && editDraft.timeline) window.api.saveEditDraft(savedEditDraft(editDraft)).catch(() => {})
+      else window.api.clearEditDraft().catch(() => {})
+    }, 300)
+    return () => clearTimeout(timer)
+  }, [editDraft, editLoaded])
 
   // Read the settings file once, then pick the first screen
   useEffect(() => {

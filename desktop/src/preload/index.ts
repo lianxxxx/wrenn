@@ -276,6 +276,11 @@ const api = {
   getSettings: (): Promise<Settings> => ipcRenderer.invoke('get-settings'),
   saveSettings: (changes: Partial<Settings>): Promise<Settings> => ipcRenderer.invoke('save-settings', changes),
 
+  // The editor's saved work (see main/editDraft.ts): read when the app opens, saved after changes
+  loadEditDraft: (): Promise<unknown> => ipcRenderer.invoke('load-edit-draft'),
+  saveEditDraft: (draft: unknown): Promise<boolean> => ipcRenderer.invoke('save-edit-draft', draft),
+  clearEditDraft: (): Promise<void> => ipcRenderer.invoke('clear-edit-draft'),
+
   // Every video in Videos\Wrenn, newest first
   listVideos: (): Promise<VideoInfo[]> => ipcRenderer.invoke('list-videos'),
 

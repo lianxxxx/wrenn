@@ -213,8 +213,16 @@ export type EditorClip = AudioClip & { url: string }
 export type EditorTimeline = Omit<Timeline, 'voice' | 'sound'> & { voice: EditorClip[]; sound: EditorClip[] }
 
 // Everything picked on the edit path: the video, then what the user does in the editor
+// The editor's side panel tabs
+export type EditorTab = 'voice' | 'music' | 'subtitles' | 'more'
+
 export type EditDraft = {
+  // What the upload box shows. After the app reopens, it's a stand-in File with only the name.
   video: File[]
+  // The video's real path on the disk ('' until one is picked)
+  videoPath: string
+  // Where the preview plays it from. '' means: from the picked File (a blob: address).
+  videoUrl: string
   // What Wrenn read from the video (length, size, a still for each look). Missing until it's read.
   probe?: EditProbe
   // Made when the video is read: the whole video as one piece, no sounds yet
@@ -224,15 +232,59 @@ export type EditDraft = {
   size: SizeId | 'keep'
   // Burned in when the video is saved (off to start with)
   subtitles: SubtitleSettings
+  // Where the user was in the editor: the open tab and the playhead
+  view: { tab: EditorTab; time: number }
 }
 
 export const emptyEditDraft: EditDraft = {
   video: [],
+  videoPath: '',
+  videoUrl: '',
   timeline: null,
   cleanAudio: true,
   look: 'none',
   size: 'keep',
-  subtitles: DEFAULT_SUBTITLES
+  subtitles: DEFAULT_SUBTITLES,
+  view: { tab: 'voice', time: 0 }
+}
+
+// Plays a file of the saved edit (the main process serves only the edit's own files)
+export function draftFileUrl(path: string): string {
+  return `wrenn-media://file/${encodeURIComponent(path)}`
+}
+
+// The edit as it's saved to edit-draft.json: no File and no blob: addresses (they die with the page)
+export function savedEditDraft(draft: EditDraft): unknown {
+  const keepUrl = (c: EditorClip): EditorClip => (c.url.startsWith('wrenn-media://sound/') ? c : { ...c, url: '' })
+  const t = draft.timeline
+  return {
+    videoPath: draft.videoPath,
+    videoName: draft.video[0]?.name ?? '',
+    probe: draft.probe,
+    timeline: t ? { ...t, voice: t.voice.map(keepUrl), sound: t.sound.map(keepUrl) } : null,
+    cleanAudio: draft.cleanAudio,
+    look: draft.look,
+    size: draft.size,
+    subtitles: draft.subtitles,
+    view: draft.view
+  }
+}
+
+// The saved edit back as a draft, or null if it doesn't look right. Its files play from wrenn-media://file/.
+export function restoreEditDraft(saved: unknown): EditDraft | null {
+  if (!saved || typeof saved !== 'object') return null
+  const s = saved as Partial<EditDraft> & { videoName?: string }
+  if (typeof s.videoPath !== 'string' || !s.videoPath || !s.probe || !s.timeline) return null
+  const playable = (c: EditorClip): EditorClip => ({ ...c, url: c.url || draftFileUrl(c.file) })
+  const name = s.videoName || s.videoPath.split(/[\\/]/).pop() || 'video.mp4'
+  return {
+    ...emptyEditDraft,
+    ...s,
+    video: [new File([], name)],
+    videoUrl: draftFileUrl(s.videoPath),
+    timeline: { ...s.timeline, voice: s.timeline.voice.map(playable), sound: s.timeline.sound.map(playable) },
+    view: { ...emptyEditDraft.view, ...s.view }
+  }
 }
 
 // The volume each track starts at. Music sits under the talking.
@@ -264,11 +316,10 @@ export const editLooks: { id: EditLook; name: string }[] = [
 
 // What the editor sends to the main process: the timeline without the preview addresses
 export function editRequest(draft: EditDraft): EditRequest {
-  const path = (files: File[]): string => (files[0] ? window.api.getPathForFile(files[0]) : '')
   const strip = ({ url: _url, ...clip }: EditorClip): AudioClip => clip
   const t = draft.timeline
   return {
-    video: path(draft.video),
+    video: draft.videoPath,
     // The editor has its own cuts and sounds, so Wrenn's automatic picks are off
     cutPauses: false,
     cleanAudio: draft.cleanAudio,

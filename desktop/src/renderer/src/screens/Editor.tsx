@@ -26,6 +26,7 @@ import {
   vibes,
   type EditDraft,
   type EditorClip,
+  type EditorTab,
   type EditorTimeline,
   type EditSounds
 } from '../data'
@@ -69,7 +70,7 @@ function SubSection({ title, children }: { title: string; children: ReactNode })
 }
 
 // The side panel's tabs, like a video app's tool tabs: one thing at a time
-type PanelTab = 'voice' | 'music' | 'subtitles' | 'more'
+type PanelTab = EditorTab
 const ICON = 'size-6'
 const PANEL_TABS: { id: PanelTab; name: string; icon: ReactNode }[] = [
   {
@@ -206,10 +207,15 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
   const probe = draft.probe!
   const total = timelineLength(timeline.video)
 
-  const [time, setTime] = useState(0)
+  // Opens where the user left it (the tab and the playhead are saved with the edit)
+  const [time, setTime] = useState(() => Math.min(draft.view.time, total))
   const [playing, setPlaying] = useState(false)
   const [selected, setSelected] = useState<Selection | null>(null)
-  const [tab, setTab] = useState<PanelTab>('voice')
+  const [tab, setTabState] = useState<PanelTab>(draft.view.tab)
+  function setTab(next: PanelTab): void {
+    setTabState(next)
+    onChange({ view: { tab: next, time: latest.current.time } })
+  }
   // What just happened, read out by screen readers too ("Split at 0:03.2")
   const [status, setStatus] = useState('')
   // The note on the preview goes away by itself after a few seconds
@@ -249,14 +255,26 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
   // The user's video, played straight from their disk (no copy, no re-encode)
   // The preview's link to the video file. Made and freed in the same effect, so React's
   // double run in dev mode can't free a link that's still in use.
-  const [videoUrl, setVideoUrl] = useState('')
+  // A saved edit (or a video from Your videos) plays from its wrenn-media:// address instead.
+  const [videoUrl, setVideoUrl] = useState(draft.videoUrl)
   useEffect(() => {
+    if (draft.videoUrl) return setVideoUrl(draft.videoUrl)
     const file = draft.video[0]
     if (!file) return setVideoUrl('')
     const url = URL.createObjectURL(file)
     setVideoUrl(url)
     return () => URL.revokeObjectURL(url)
-  }, [draft.video])
+  }, [draft.video, draft.videoUrl])
+
+  // Remember the playhead when it stops moving, so the edit opens there next time
+  const tabRef = useRef(tab)
+  tabRef.current = tab
+  const savedTime = draft.view.time
+  useEffect(() => {
+    if (playing || Math.abs(time - savedTime) < 0.01) return
+    const timer = setTimeout(() => onChange({ view: { tab: tabRef.current, time } }), 400)
+    return () => clearTimeout(timer)
+  }, [time, playing, savedTime, onChange])
 
   // Wrenn's songs and sound effects for the Music and sound section
   useEffect(() => {
@@ -462,7 +480,7 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
     setFindingPauses(true)
     say('Finding pauses...')
     try {
-      const keep = await window.api.editPauses(window.api.getPathForFile(draft.video[0]))
+      const keep = await window.api.editPauses(draft.videoPath)
       const cuts =
         keep.length - 1 + (keep[0] && keep[0].start > 0.01 ? 1 : 0) + (keep.length && keep[keep.length - 1].end < probe.duration - 0.01 ? 1 : 0)
       if (cuts === 0) {
@@ -634,6 +652,8 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
               preload="auto"
               playsInline
               aria-label="Preview of your video"
+              // Show the frame at the saved playhead once the video can seek
+              onLoadedMetadata={() => seek(latest.current.time)}
               className="h-full w-full object-contain"
               onClick={togglePlay}
             />

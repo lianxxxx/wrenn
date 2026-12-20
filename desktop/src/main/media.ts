@@ -3,7 +3,8 @@
 // The page can't open files from disk directly (that would be unsafe), so it asks for
 // wrenn-media://video/<file name> and we answer with that file from Videos\Wrenn.
 // Only .mp4 files sitting directly in that folder are served, plus the songs and sound effects
-// that ship with Wrenn (wrenn-media://sound/..., for the editor). Nothing else on the disk.
+// that ship with Wrenn (wrenn-media://sound/..., for the editor), and the files of the editor's
+// saved edit (wrenn-media://file/<full path>, see editDraft.ts). Nothing else on the disk.
 //
 // Video players ask for pieces of the file ("Range" requests) when you jump around,
 // so we answer those with just that piece (status 206). That's what makes seeking work.
@@ -15,6 +16,7 @@ import { dirname, extname, resolve } from 'path'
 import { Readable } from 'stream'
 
 import { soundsDir } from './audio/sounds'
+import { isDraftFile } from './editDraft'
 import { outputDir } from './library'
 
 const SCHEME = 'wrenn-media'
@@ -49,6 +51,15 @@ const AUDIO_TYPES: Record<string, string> = {
   '.flac': 'audio/flac'
 }
 
+// Content types for the saved edit's files (videos, voice clips, songs)
+const DRAFT_TYPES: Record<string, string> = {
+  ...AUDIO_TYPES,
+  '.mp4': 'video/mp4',
+  '.m4v': 'video/mp4',
+  '.mov': 'video/quicktime',
+  '.webm': 'video/webm'
+}
+
 // "wrenn-media://sound/music/<vibe>/<name>" or "wrenn-media://sound/sfx/<name>": one of the sounds
 // that ship with Wrenn (the editor plays them). Nothing else in the sounds folder is served.
 function soundFromPath(parts: string[]): string | null {
@@ -70,6 +81,10 @@ function fileFromUrl(url: string): { file: string; type: string } | null {
     if (parsed.host === 'video' && parts.length === 1) {
       const file = videoFromName(parts[0])
       return file ? { file, type: 'video/mp4' } : null
+    }
+    if (parsed.host === 'file' && parts.length === 1) {
+      const type = DRAFT_TYPES[extname(parts[0]).toLowerCase()]
+      return type && isDraftFile(parts[0]) ? { file: parts[0], type } : null
     }
     if (parsed.host === 'sound') {
       const file = soundFromPath(parts)
