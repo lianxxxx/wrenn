@@ -143,8 +143,8 @@ export function Settings({
               }}
             />
             <Toggle
-              label="Show 'Made with Wrenn'"
-              hint="A small label on the last second of your videos. It helps other people find Wrenn."
+              label="Show the Wrenn logo"
+              hint="Our logo on the last second of your videos. It helps other people find Wrenn."
               checked={watermark}
               onChange={(next) => {
                 setMarkError(false)

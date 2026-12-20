@@ -1,4 +1,4 @@
-// "Made with Wrenn": a small label on the last second of the video, under the ending text.
+// The Wrenn logo: a small pill on the last second of the video, under the ending text.
 // It's drawn into the scene page at render time, so it works for every template and every AI.
 
 import { expect, test } from '@playwright/test'

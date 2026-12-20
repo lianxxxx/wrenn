@@ -587,6 +587,8 @@ function App() {
                 if (!editStarting) setScreen('edit-upload')
               }}
               onExport={startEditJob}
+              watermark={settings.watermark}
+              onChangeWatermark={(watermark) => saveSettings({ watermark })}
               starting={editStarting}
               error={editError}
               stopped={stopped}

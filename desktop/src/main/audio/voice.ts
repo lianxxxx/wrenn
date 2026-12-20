@@ -15,7 +15,7 @@ export type PlacedClip = { file: string; start: number }
 export const MAX_LINES = 30
 export const MAX_LINE_CHARS = 300
 export const MAX_TOTAL_CHARS = 2500
-// Nothing starts in the last second: that's the ending (and "Made with Wrenn")
+// Nothing starts in the last second: that's the ending (and the Wrenn logo)
 export const END_CLEAR = 1
 // A clip may run until this close to the end, never past it (a cut word sounds broken)
 export const END_MARGIN = 0.25

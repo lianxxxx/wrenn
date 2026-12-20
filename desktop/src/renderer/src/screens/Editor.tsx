@@ -44,6 +44,9 @@ type Props = {
   error?: string
   // True right after the user stopped a save
   stopped?: boolean
+  // The Wrenn logo on the last second: the same setting as on the Settings page
+  watermark: boolean
+  onChangeWatermark: (on: boolean) => Promise<void>
 }
 
 // Small pill buttons for the bar under the preview and the side panel. The shape is shared,
@@ -202,7 +205,7 @@ const selectClass =
 
 // "Edit my video", step 2: a simple editor. Preview on top, the side panel next to it,
 // and the timeline under both. The preview plays the original file and jumps over the cut parts.
-export function Editor({ draft, onChange, onBack, onExport, starting = false, error = '', stopped = false }: Props) {
+export function Editor({ draft, onChange, onBack, onExport, starting = false, error = '', stopped = false, watermark, onChangeWatermark }: Props) {
   const timeline = draft.timeline as EditorTimeline
   const probe = draft.probe!
   const total = timelineLength(timeline.video)
@@ -863,6 +866,18 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
                   hint="Less hum and hiss, and the same loudness all the way."
                   checked={draft.cleanAudio}
                   onChange={(cleanAudio) => onChange({ cleanAudio })}
+                />
+              </SubSection>
+
+              <SubSection title="Wrenn logo">
+                <Toggle
+                  label="Show the Wrenn logo"
+                  hint="On the last second of your video. Same switch as in Settings."
+                  checked={watermark}
+                  onChange={(on) => {
+                    setProblem('')
+                    void onChangeWatermark(on).catch(() => setProblem("Wrenn couldn't save that. Try again."))
+                  }}
                 />
               </SubSection>
 

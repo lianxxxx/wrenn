@@ -117,7 +117,7 @@ type RunningJob = {
   // Look check on for this job (from Settings when it started), and whether it has run yet
   lookCheck: boolean
   lookChecked?: boolean
-  // "Made with Wrenn" on the last second (from Settings when it started)
+  // The Wrenn logo on the last second (from Settings when it started)
   watermark: boolean
   // A copy of the scene from before the look check, put back if the check goes wrong
   firstVersion?: string

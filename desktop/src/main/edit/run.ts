@@ -19,7 +19,9 @@ import type { EditEvent, EditLook, EditRequest, SizeId } from '../../preload'
 import { AUDIO_EXTS } from '../../shared/limits'
 import { isUsableSong, wrennSong } from '../audio'
 import { beatPlan } from '../audio/beats'
-import { addVideo, outputDir, SIZES } from '../library'
+import { addVideo, isWrennVideo, outputDir, SIZES } from '../library'
+import { watermarkFile } from '../render/watermark'
+import { getSettings } from '../settings'
 import { parseSubtitleSettings, type SubtitleSettings } from '../../shared/subtitles'
 import { clipStarts, parseTimeline, timelineLength, type Timeline } from '../../shared/timeline'
 import { ensureModel, modelReady, placeWords, subtitleFontsDir, transcribe, writeSubtitleFile, type Word } from '../subtitles'
@@ -52,6 +54,17 @@ type RunningEdit = {
 }
 
 const edits = new Map<string, RunningEdit>()
+
+/**
+ * Should the saved edit end with the Wrenn logo? Only when the watermark setting is on, and not
+ * when the video is one Wrenn made whose ending is still in: it has the logo there already.
+ */
+async function wantsMark(video: string, pieces: { end: number }[], sourceLength: number): Promise<boolean> {
+  if (!(await getSettings()).watermark) return false
+  const last = pieces[pieces.length - 1]
+  const keepsEnding = !!last && last.end >= sourceLength - 0.05
+  return !(keepsEnding && (await isWrennVideo(video)))
+}
 
 /** Network paths (\\server\share) are turned down: opening one would make Windows sign in to that server */
 export function isNetworkPath(value: string): boolean {
@@ -305,7 +318,8 @@ async function runEdit(edit: RunningEdit): Promise<void> {
           duck: t.duck,
           voice: t.voice,
           sound: t.sound,
-          subtitles: subs.assFile ? { assFile: subs.assFile, fontsDir: subtitleFontsDir() } : undefined
+          subtitles: subs.assFile ? { assFile: subs.assFile, fontsDir: subtitleFontsDir() } : undefined,
+          markFile: (await wantsMark(r.video, t.video, r.probe.duration)) ? watermarkFile() : undefined
         })
         await save(edit, args, duration, from, partFile, finalFile, subs.note)
       } finally {

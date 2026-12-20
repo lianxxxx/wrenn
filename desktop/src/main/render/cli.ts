@@ -3,7 +3,7 @@
 // With --sound, Wrenn's own music for that vibe and the scene's sound.json are mixed in after.
 // Stills instead of a video (what the look check gives the AI):
 //   npm run render -- <sceneDir> <outDir> --stills 0,2.5,5
-// Add --watermark to either to draw "Made with Wrenn" on the last second.
+// Add --watermark to either to draw the Wrenn logo on the last second.
 // Built by electron-vite as a second main entry (out/main/render-cli.js).
 
 import { app } from 'electron'
@@ -16,7 +16,7 @@ import { renderScene, renderStills } from './render'
 const [sceneDir, outFile, flag, value] = process.argv.slice(2)
 const soundVibe = flag === '--sound' ? value || 'playful' : undefined
 const stills = flag === '--stills' ? (value ?? '').split(',').map(Number) : undefined
-// --watermark anywhere: add "Made with Wrenn" on the last second
+// --watermark anywhere: add the Wrenn logo on the last second
 const watermark = process.argv.includes('--watermark')
 
 if (!sceneDir || !outFile || stills?.some((t) => !Number.isFinite(t))) {

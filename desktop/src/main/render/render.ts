@@ -20,7 +20,7 @@ export type RenderOptions = {
   onProgress?: (frame: number, total: number) => void
   /** Abort this to stop the render. The half-written MP4 is deleted. */
   signal?: AbortSignal
-  /** Adds "Made with Wrenn" on the last second (watermark.ts) */
+  /** Adds the Wrenn logo on the last second (watermark.ts) */
   watermark?: boolean
 }
 
@@ -301,7 +301,7 @@ export type StillsOptions = {
   outDir: string
   /** Abort this to stop. */
   signal?: AbortSignal
-  /** Draw "Made with Wrenn" too (only the render CLI uses this, to test it) */
+  /** Draw the Wrenn logo too (only the render CLI uses this, to test it) */
   watermark?: boolean
 }
 

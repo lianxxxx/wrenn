@@ -11,7 +11,8 @@
 import type { EditLook } from '../../preload'
 import type { SizeId } from '../../preload'
 import type { AudioKind } from '../../shared/timeline'
-import { assFilter } from '../subtitles/ass'
+import { FADE_SECONDS, MARK_BOTTOM, MARK_HEIGHT, MARK_SECONDS } from '../render/watermark'
+import { assFilter, filterPath } from '../subtitles/ass'
 import { totalLength, type Segment } from './parse'
 
 export type { EditLook } from '../../preload'
@@ -102,7 +103,7 @@ export type EditCommand = {
 // cuts (undefined when it isn't used).
 function cutAndPicture(
   graph: string[],
-  o: { segments: Segment[] | null; useOriginal: boolean; look: EditLook; size: SizeId | 'keep'; overlay?: string }
+  o: { segments: Segment[] | null; useOriginal: boolean; look: EditLook; size: SizeId | 'keep'; overlay?: string; mark?: Mark }
 ): string | undefined {
   let video = '[0:v]'
   let original: string | undefined = o.useOriginal ? '[0:a]' : undefined
@@ -127,8 +128,34 @@ function cutAndPicture(
   const look = lookFilter(o.look)
   // overlay: the subtitles, drawn after the size and look so they keep their own color
   const overlay = o.overlay ? `${o.overlay},` : ''
-  graph.push(`${video}${reframeFilter(o.size)},${look ? `${look},` : ''}${overlay}${BT709}[vout]`)
+  if (!o.mark) {
+    graph.push(`${video}${reframeFilter(o.size)},${look ? `${look},` : ''}${overlay}${BT709}[vout]`)
+    return original
+  }
+  // The Wrenn logo on top of everything, so the look doesn't tint it
+  graph.push(`${video}${reframeFilter(o.size)},${look ? `${look},` : ''}${o.overlay ?? 'null'}[pic]`)
+  graph.push(...markFilter(o.mark, '[pic]', '[marked]'))
+  graph.push(`[marked]${BT709}[vout]`)
   return original
+}
+
+/** The Wrenn logo (render/watermark.ts): its picture and the video's length after the cuts */
+export type Mark = { file: string; duration: number }
+
+/**
+ * Lays the logo pill over a video: centered, low in the frame, fading in for the last second.
+ * Same size and place as on template videos (MARK_HEIGHT, MARK_BOTTOM in render/watermark.ts).
+ */
+export function markFilter(mark: Mark, input: string, output: string): string[] {
+  const start = Math.max(0, mark.duration - MARK_SECONDS)
+  return [
+    // The picture is one frame: loop it, then fade it in from see-through
+    `movie=${filterPath(mark.file)},loop=-1:1:0,setpts=N/FRAME_RATE/TB,format=rgba,` +
+      `fade=t=in:st=${sec(start)}:d=${FADE_SECONDS}:alpha=1[wmraw]`,
+    // Sized from the video it goes on (shorter side), keeping the pill's shape
+    `[wmraw]${input}scale2ref=w=oh*mdar:h=trunc(min(main_w\\,main_h)*${MARK_HEIGHT}/2)*2[wm][base]`,
+    `[base][wm]overlay=x=(W-w)/2:y=H*${1 - MARK_BOTTOM}-h:shortest=1:enable='gte(t,${sec(start)})'${output}`
+  ]
 }
 
 // Several sounds into one (amix needs at least two)
@@ -246,6 +273,8 @@ export type TimelineCommand = {
   sound: PlacedSound[]
   /** Subtitles to burn in: the .ass file (subtitles/ass.ts) and the folder with its font */
   subtitles?: { assFile: string; fontsDir: string }
+  /** The Wrenn logo picture on the last second, when the watermark is on */
+  markFile?: string
 }
 
 // Music fades in and out over this much (or a third of the clip, if it's short)
@@ -260,7 +289,8 @@ export function buildTimelineArgs(o: TimelineCommand): string[] {
 
   // 1 and 2. The user's pieces, then size, look and BT.709
   const overlay = o.subtitles ? assFilter(o.subtitles.assFile, o.subtitles.fontsDir) : undefined
-  const original = cutAndPicture(graph, { segments: o.clips, useOriginal, look: o.look, size: o.size, overlay })
+  const mark = o.markFile ? { file: o.markFile, duration } : undefined
+  const original = cutAndPicture(graph, { segments: o.clips, useOriginal, look: o.look, size: o.size, overlay, mark })
 
   // Only what plays before the end, cut short if it runs past it
   const placed = (list: PlacedSound[]): PlacedSound[] =>

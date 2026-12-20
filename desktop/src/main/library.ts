@@ -81,6 +81,11 @@ async function readSidecar(videoPath: string): Promise<Partial<Sidecar> | null> 
   }
 }
 
+/** True for a video Wrenn made (it has a sidecar). It may already end with the Wrenn logo. */
+export async function isWrennVideo(videoPath: string): Promise<boolean> {
+  return (await readSidecar(videoPath)) !== null
+}
+
 // Every .mp4 directly inside the output folder, newest first
 export async function listVideos(): Promise<VideoInfo[]> {
   const dir = outputDir()

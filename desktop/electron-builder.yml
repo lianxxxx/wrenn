@@ -47,6 +47,9 @@ extraResources:
     to: music
   - from: resources/sfx
     to: sfx
+  # render/watermark.ts watermarkFile(): the Wrenn logo pill on the last second
+  - from: resources/watermark
+    to: watermark
   # subtitles/index.ts subtitleFontsDir(): Figtree Bold for the burned-in subtitles
   # (its license is in resources/licenses/OFL-Figtree.txt)
   - from: resources/fonts
