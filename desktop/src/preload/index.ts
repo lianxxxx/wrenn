@@ -192,6 +192,8 @@ export type JobEvent = {
   aiVoice?: boolean
   // True for "Talk + subtitles" (the screen then shows "Listening to your talk" and "Adding the subtitles")
   talk?: boolean
+  // True when the voiceover gets subtitles (the screen then shows "Adding the subtitles" after the voice)
+  voiceSubtitles?: boolean
 }
 
 // "Edit my video" (see main/edit/). One-tap color looks for the user's own footage.

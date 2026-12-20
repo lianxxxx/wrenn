@@ -155,9 +155,20 @@ function Progress({ event, onCancel }: { event: JobEvent; onCancel: () => void }
             <div className="my-md border-t-2 border-line" />
             <Step
               active={recording}
-              done={addingSound}
+              done={addingSound || (subtitling && !!event.voiceSubtitles)}
               title="Recording the voice"
-              text={recording ? 'ElevenLabs is reading your script...' : addingSound ? 'Done' : 'Up next'}
+              text={recording ? 'ElevenLabs is reading your script...' : addingSound || (subtitling && event.voiceSubtitles) ? 'Done' : 'Up next'}
+            />
+          </>
+        )}
+        {event.voiceSubtitles && (
+          <>
+            <div className="my-md border-t-2 border-line" />
+            <Step
+              active={subtitling}
+              done={addingSound}
+              title="Adding the subtitles"
+              text={subtitling ? `${event.message || 'Writing down the voiceover'}...` : addingSound ? 'Done' : 'Up next'}
             />
           </>
         )}

@@ -4,7 +4,9 @@
 // screen's own data), with a few checks: it must be a small object with a real video path.
 //
 // The draft's files (the video and its voice and music clips) are the only files on the disk
-// that wrenn-media://file/... may play (see media.ts). That list is rebuilt on every save and load.
+// that wrenn-media://file/... may play (see media.ts). The list only grows while the app is open:
+// a clip deleted and brought back with Undo must still play, and Done's Before and after plays
+// the edit's video after the draft moved on.
 
 import { app } from 'electron'
 import { promises as fs, statSync } from 'fs'
@@ -54,7 +56,7 @@ function clipsOf(draft: Draft): Clip[] {
 }
 
 function allow(draft: Draft | null): void {
-  const next = new Set<string>()
+  const next = new Set(allowed)
   if (draft) {
     // Only real files on this computer: never a network path (opening one makes Windows sign in there)
     if (isLocalFile(draft.videoPath)) next.add(key(draft.videoPath))
@@ -112,7 +114,6 @@ export function saveEditDraft(value: unknown): Promise<boolean> {
 /** "Start over", or a new video: forget the saved edit */
 export function clearEditDraft(): Promise<void> {
   const run = async (): Promise<void> => {
-    allow(null)
     await fs.rm(draftPath(), { force: true })
   }
   const result = queue.then(run, run)

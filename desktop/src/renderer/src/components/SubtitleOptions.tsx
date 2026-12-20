@@ -40,17 +40,20 @@ export function Segmented<T extends string>({
   name,
   value,
   options,
-  onChange
+  onChange,
+  centered = false
 }: {
   legend: string
   name: string
   value: T
   options: { id: T; name: string }[]
   onChange: (value: T) => void
+  // The legend sits centered over the pill (under a centered video)
+  centered?: boolean
 }) {
   return (
     <fieldset>
-      <legend className="mb-sm text-[0.9375rem] font-semibold text-navy">{legend}</legend>
+      <legend className={`mb-sm text-[0.9375rem] font-semibold text-navy ${centered ? 'mx-auto text-center' : ''}`}>{legend}</legend>
       <div className="grid auto-cols-fr grid-flow-col gap-xs rounded-pill border-2 border-line bg-card p-1">
         {options.map((o) => (
           <label key={o.id} className="relative cursor-pointer">

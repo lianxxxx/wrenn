@@ -580,7 +580,13 @@ async function addVoiceSubtitles(job: RunningJob, videoFile: string, voiceFile: 
     if (!(await modelReady())) {
       const getting = `Getting the speech model ready, one time only, about ${MODEL_MB} MB`
       send(job, { stage: 'adding-subtitles', message: getting })
-      await ensureModel(() => {}, signal)
+      let lastPercent = -1
+      await ensureModel((part) => {
+        const percent = Math.floor(part * 100)
+        if (percent === lastPercent) return
+        lastPercent = percent
+        send(job, { stage: 'adding-subtitles', message: `${getting} (${percent}%)` })
+      }, signal)
     }
     send(job, { stage: 'adding-subtitles', message: 'Adding the subtitles' })
     const heard = await transcribe(voiceFile, signal)
@@ -696,7 +702,7 @@ function send(job: RunningJob, event: Omit<JobEvent, 'jobId'>): void {
   // lookCheck tells the screen to show the "Checking how it looks" step
   // aiVoice tells it to show the "Recording the voice" step
   // talk tells it to show "Listening to your talk" and "Adding the subtitles"
-  const full: JobEvent = { jobId: job.id, ...event, lookCheck: job.lookCheck, aiVoice: job.voice === 'ai', talk: !!job.talk }
+  const full: JobEvent = { jobId: job.id, ...event, lookCheck: job.lookCheck, aiVoice: job.voice === 'ai', talk: !!job.talk, voiceSubtitles: !!job.voiceSubtitles && !job.talk }
 
   // Progress events also carry how far along the whole video is and the time left
   const part = PARTS[event.stage]

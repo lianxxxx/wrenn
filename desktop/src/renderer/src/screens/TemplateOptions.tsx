@@ -88,15 +88,6 @@ export function TemplateOptions({ draft, onChange, hasElevenLabsKey, onOpenSetti
             />
           )}
 
-          {draft.voice !== 'none' && (
-            <Toggle
-              label="Add subtitles"
-              hint="Wrenn writes down the voiceover and shows it as text, for people watching on mute."
-              checked={draft.voiceSubtitles}
-              onChange={(voiceSubtitles) => onChange({ voiceSubtitles })}
-            />
-          )}
-
           {/* Always on the page so screen readers hear the line when it appears */}
           <div aria-live="polite">
             {needsKey && (
@@ -167,6 +158,15 @@ export function TemplateOptions({ draft, onChange, hasElevenLabsKey, onOpenSetti
               </p>
             )}
           </div>
+
+          {draft.voice !== 'none' && (
+            <Toggle
+              label="Add subtitles"
+              hint="Wrenn writes down the voiceover and shows it as text, for people watching on mute."
+              checked={draft.voiceSubtitles}
+              onChange={(voiceSubtitles) => onChange({ voiceSubtitles })}
+            />
+          )}
         </div>
         )}
       </div>

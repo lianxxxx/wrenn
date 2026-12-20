@@ -64,7 +64,8 @@ export function Done({ video, isNew, note, onAnother, onHome, onEdit, before }: 
         />
         {before && (
           <Segmented
-            legend="Show"
+            legend="Before and after"
+            centered
             name="before-after"
             value={showing}
             onChange={setShowing}

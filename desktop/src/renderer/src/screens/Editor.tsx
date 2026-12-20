@@ -63,7 +63,7 @@ const TOOL_SHAPE =
 const TOOL = `${TOOL_SHAPE} border-navy text-navy`
 // The player bar's tools: quiet until hovered, with an icon and the key that does the same
 const BAR_TOOL =
-  'press inline-flex cursor-pointer items-center gap-xs rounded-pill border-2 border-line px-md py-xs text-[0.9375rem] font-semibold text-navy transition-colors duration-150 hover:bg-sky-soft disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent dark:hover:bg-teal/25'
+  'press inline-flex shrink-0 cursor-pointer whitespace-nowrap items-center gap-xs rounded-pill border-2 border-line px-md py-xs text-[0.9375rem] font-semibold text-navy transition-colors duration-150 hover:bg-sky-soft disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent dark:hover:bg-teal/25'
 const KEY = 'font-sans rounded-sm border-2 border-line px-1 text-[0.75rem] leading-tight font-semibold text-navy-body'
 // Red: Stop while recording
 const TOOL_RECORDING = `${TOOL_SHAPE} border-red bg-red text-white`
@@ -640,9 +640,11 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
   const sizeOptions = [
     { id: 'keep' as const, name: 'As it is', hint: `${probe.width} x ${probe.height}` },
     ...sizes.map((s) => ({ id: s.id, name: `${s.name} ${s.ratio}`, hint: s.hint })),
-    { id: 'all' as const, name: 'All 4 sizes', hint: 'One video for each size, saved together' }
+    { id: 'all' as const, name: 'All 4 sizes', hint: 'One video for each size' }
   ]
   const busy = starting || !!recording
+  // The text on screen at the playhead (the preview shows it)
+  const shownText = (timeline.text ?? []).filter((c) => time >= c.at && time < c.end && c.text.trim())
 
   // The editor fills the window, like a video app: the preview gets the height that's left
   // after the title, the tools and the timeline, so everything (and Save) is on one screen.
@@ -700,14 +702,13 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
             />
             {/* The text on screen, roughly where the saved video shows it */}
             <div aria-hidden className="pointer-events-none absolute inset-0 [container-type:size]">
-              {(timeline.text ?? [])
-                .filter((c) => time >= c.at && time < c.end && c.text.trim())
-                .map((c) => (
+              {shownText.map((c) => (
                   <span
                     key={c.id}
                     className="absolute inset-x-[10%] text-center font-bold leading-tight"
                     style={{
-                      fontSize: '6.5cqmin',
+                      // The saved video's text size (textAss.ts) is a full line height: letters this size match it
+                      fontSize: '4.7cqmin',
                       color: c.color,
                       ...(c.position === 'top' ? { top: '12%' } : c.position === 'bottom' ? { bottom: '18%' } : { top: '50%', transform: 'translateY(-50%)' })
                     }}
@@ -725,13 +726,14 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
                   </span>
                 ))}
             </div>
-            <p aria-live="polite" className="pointer-events-none absolute inset-x-0 top-sm flex justify-center">
+            {/* At the top, unless text is showing there: then at the bottom, so it never covers it */}
+            <p aria-live="polite" className={`pointer-events-none absolute inset-x-0 flex justify-center ${shownText.some((c) => c.position === 'top') ? 'bottom-sm' : 'top-sm'}`}>
               {status && !problem && (
                 <span className="rounded-pill bg-[#023047]/75 px-md py-xs text-[0.8125rem] font-semibold text-white">{status}</span>
               )}
             </p>
-            {/* Paused: a big play sign in the middle, so it's clear (and clickable) */}
-            {!playing && (
+            {/* Paused: a big play sign in the middle, so it's clear (and clickable). Not over text in the middle. */}
+            {!playing && !shownText.some((c) => c.position === 'middle') && (
               <button
                 type="button"
                 onClick={togglePlay}

@@ -69,6 +69,7 @@ test('the Text tab: add text, see it on the preview, and it is saved into the vi
   // Shows on the preview while the playhead is inside it (new text starts at the playhead, 0 s)
   await expect(page.getByText('Hello Wrenn', { exact: true }).last()).toBeVisible()
   await page.getByRole('spinbutton', { name: 'Until (seconds)' }).fill('2')
+  await page.getByRole('spinbutton', { name: 'Until (seconds)' }).press('Enter')
 
   await page.getByRole('button', { name: 'Save my video' }).click()
   await expect(page.getByRole('heading', { name: 'Your video is ready' })).toBeVisible({ timeout: 60_000 })

@@ -314,6 +314,8 @@ async function runEdit(edit: RunningEdit): Promise<void> {
   const finalFile = join(outputDir(), editFileName(r.video))
   // The file being written right now (deleted if the edit fails or is stopped)
   let partFile = `${finalFile}.part`
+  // "All 4 sizes": the sizes already saved. All or nothing: they go too if a later one fails.
+  const saved: VideoInfo[] = []
 
   try {
     send(edit, { stage: 'working', step: 'reading', progress: AFTER_READING })
@@ -332,7 +334,6 @@ async function runEdit(edit: RunningEdit): Promise<void> {
       // The subtitles' temp folder goes away whatever happens next
       try {
         send(edit, { stage: 'working', step: 'saving', progress: from })
-        const saved: VideoInfo[] = []
         for (const [i, size] of sizes.entries()) {
           const target = i === 0 && !r.allSizes ? finalFile : join(outputDir(), editFileName(r.video, r.allSizes ? size : undefined))
           partFile = `${target}.part`
@@ -414,6 +415,10 @@ async function runEdit(edit: RunningEdit): Promise<void> {
     send(edit, { stage: 'done', video, message: note })
   } catch (error) {
     await rm(partFile, { force: true, maxRetries: 5, retryDelay: 100 }).catch(() => {})
+    for (const v of saved) {
+      await rm(v.filePath, { force: true, maxRetries: 5, retryDelay: 100 }).catch(() => {})
+      await rm(`${v.filePath}.json`, { force: true }).catch(() => {})
+    }
     if (signal.aborted) {
       send(edit, { stage: 'cancelled' })
     } else {
