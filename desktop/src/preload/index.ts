@@ -220,6 +220,8 @@ export type EditRequest = {
   keepOriginalSound: boolean
   look: EditLook
   size: SizeId | 'keep'
+  // The editor's "All 4 sizes": the edit is saved once for each size (size is then ignored)
+  allSizes?: boolean
   // The editor's timeline (see shared/timeline.ts). When it's there, Wrenn uses it instead of
   // cutPauses, music and voiceover: the user's own cuts, voice clips and sounds.
   timeline?: Timeline

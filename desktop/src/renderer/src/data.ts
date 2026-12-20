@@ -229,7 +229,8 @@ export type EditDraft = {
   timeline: EditorTimeline | null
   cleanAudio: boolean
   look: EditLook
-  size: SizeId | 'keep'
+  // 'all': saved once in each of the 4 sizes
+  size: SizeId | 'keep' | 'all'
   // Burned in when the video is saved (off to start with)
   subtitles: SubtitleSettings
   // Where the user was in the editor: the open tab and the playhead
@@ -328,7 +329,9 @@ export function editRequest(draft: EditDraft): EditRequest {
     vibe: 'calm',
     keepOriginalSound: true,
     look: draft.look,
-    size: draft.size,
+    // All 4 sizes: the main process saves each one (the size here is only a placeholder)
+    size: draft.size === 'all' ? 'reels' : draft.size,
+    ...(draft.size === 'all' ? { allSizes: true } : {}),
     timeline: t ? { ...t, voice: t.voice.map(strip), sound: t.sound.map(strip) } : undefined,
     subtitles: draft.subtitles
   }

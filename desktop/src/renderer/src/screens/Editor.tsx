@@ -629,7 +629,8 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
   const stills = new Map(probe.looks.map((l) => [l.id, l.still]))
   const sizeOptions = [
     { id: 'keep' as const, name: 'As it is', hint: `${probe.width} x ${probe.height}` },
-    ...sizes.map((s) => ({ id: s.id, name: `${s.name} ${s.ratio}`, hint: s.hint }))
+    ...sizes.map((s) => ({ id: s.id, name: `${s.name} ${s.ratio}`, hint: s.hint })),
+    { id: 'all' as const, name: 'All 4 sizes', hint: 'One video for each size, saved together' }
   ]
   const busy = starting || !!recording
 

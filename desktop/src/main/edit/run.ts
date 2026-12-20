@@ -15,7 +15,7 @@ import { mkdtemp, readdir, rename, rm } from 'fs/promises'
 import { tmpdir } from 'os'
 import { basename, extname, isAbsolute, join } from 'path'
 
-import type { EditEvent, EditLook, EditRequest, SizeId } from '../../preload'
+import type { EditEvent, EditLook, EditRequest, SizeId, VideoInfo } from '../../preload'
 import { AUDIO_EXTS } from '../../shared/limits'
 import { isUsableSong, wrennSong } from '../audio'
 import { beatPlan } from '../audio/beats'
@@ -97,6 +97,8 @@ export async function checkEditRequest(input: unknown): Promise<Checked> {
   if (!look) throw new Error('Pick a color look again.')
   const size = r.size === 'keep' || SIZES.includes(r.size as SizeId) ? (r.size as SizeId | 'keep') : undefined
   if (!size) throw new Error('Pick the size again.')
+  // Every size at once: only from the editor
+  const allSizes = r.allSizes === true && r.timeline !== undefined
 
   const probe = await probeVideo(video)
 
@@ -123,6 +125,7 @@ export async function checkEditRequest(input: unknown): Promise<Checked> {
     keepOriginalSound: !voiceover || r.keepOriginalSound !== false,
     look: look as EditLook,
     size,
+    allSizes,
     probe
   }
 }
@@ -144,11 +147,12 @@ function namePart(text: string): string {
 }
 
 // "my clip edit 2026-12-19 14-03-22.mp4" (local time). Adds " (2)" if that name is taken.
-function editFileName(source: string): string {
+// label: the size, when one edit is saved in every size ("my clip edit square 2026-...")
+function editFileName(source: string, label?: string): string {
   const d = new Date()
   const two = (n: number): string => String(n).padStart(2, '0')
   const stamp = `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}-${two(d.getMinutes())}-${two(d.getSeconds())}`
-  const start = `${namePart(basename(source, extname(source)))} edit`
+  const start = `${namePart(basename(source, extname(source)))} edit${label ? ` ${label}` : ''}`
   let name = `${start} ${stamp}.mp4`
   for (let n = 2; existsSync(join(outputDir(), name)) || existsSync(join(outputDir(), `${name}.part`)); n++) {
     name = `${start} ${stamp} (${n}).mp4`
@@ -184,16 +188,16 @@ function progressReader(duration: number, onProgress: (part: number) => void): (
 }
 
 // The one big ffmpeg run, then the file is renamed to .mp4 and added to "Your videos".
-// from: where the bar is when saving starts.
+// from, to: where the bar is when this save starts and ends. size: what this file was saved as.
 async function save(
   edit: RunningEdit,
   args: string[],
   duration: number,
-  from: number,
+  range: { from: number; to: number },
   partFile: string,
   finalFile: string,
-  note?: string
-): Promise<void> {
+  size: SizeId | 'keep'
+): Promise<VideoInfo> {
   const r = edit.request
   const signal = edit.controller.signal
   let lastSent = 0
@@ -204,22 +208,26 @@ async function save(
       const now = Date.now()
       if (now - lastSent < 250) return
       lastSent = now
-      send(edit, { stage: 'working', step: 'saving', progress: from + (1 - from) * part })
+      send(edit, { stage: 'working', step: 'saving', progress: range.from + (range.to - range.from) * part })
     })
   })
 
   // Cancel came right as ffmpeg finished: don't save it
   if (signal.aborted) throw abortError()
   await rename(partFile, finalFile)
-  const video = await addVideo({
+  return addVideo({
     filePath: finalFile,
     kind: 'edit',
-    size: r.size === 'keep' ? nearestSize(r.probe.width, r.probe.height) : r.size,
+    size: size === 'keep' ? nearestSize(r.probe.width, r.probe.height) : size,
     title: basename(r.video, extname(r.video)),
     createdAt: new Date(),
     watermark: !!edit.marked
   })
-  send(edit, { stage: 'done', video, message: note })
+}
+
+// The pixel size a video is saved at
+function frameFor(r: Checked, size: SizeId | 'keep'): { width: number; height: number } {
+  return size === 'keep' ? { width: even(r.probe.width), height: even(r.probe.height) } : SIZE_PX[size]
 }
 
 // The editor's subtitles: the speech model (first time only), then every word said in the
@@ -227,7 +235,11 @@ async function save(
 // .ass file in a temp folder. Subtitles never cost the user their video: if anything goes wrong
 // the video is saved without them and a note says so. Only a cancel stops the edit here.
 // The temp folder is deleted here unless the subtitles are handed back (runEdit deletes it then).
-async function editSubtitles(edit: RunningEdit, t: Timeline): Promise<{ assFile?: string; dir?: string; note?: string }> {
+async function editSubtitles(
+  edit: RunningEdit,
+  t: Timeline,
+  sizes: (SizeId | 'keep')[]
+): Promise<{ assFiles?: string[]; dir?: string; note?: string }> {
   const r = edit.request
   const signal = edit.controller.signal
   let dir: string | undefined
@@ -266,13 +278,18 @@ async function editSubtitles(edit: RunningEdit, t: Timeline): Promise<{ assFile?
     }
     if (signal.aborted) throw abortError()
 
-    const size = r.size === 'keep' ? { width: even(r.probe.width), height: even(r.probe.height) } : SIZE_PX[r.size]
     dir = await mkdtemp(join(tmpdir(), 'wrenn-subtitles-'))
-    const assFile = join(dir, 'subtitles.ass')
-    const lines = await writeSubtitleFile(assFile, words.sort((a, b) => a.start - b.start), { ...r.subtitles, ...size })
-    if (lines === 0) return { note: "Wrenn didn't hear any talk, so your video has no subtitles." }
+    words.sort((a, b) => a.start - b.start)
+    // One file for each size: the words are placed and sized for that frame
+    const assFiles: string[] = []
+    for (const [i, size] of sizes.entries()) {
+      const assFile = join(dir, `subtitles-${i}.ass`)
+      const lines = await writeSubtitleFile(assFile, words, { ...r.subtitles, ...frameFor(r, size) })
+      if (lines === 0) return { note: "Wrenn didn't hear any talk, so your video has no subtitles." }
+      assFiles.push(assFile)
+    }
     handedBack = true
-    return { assFile, dir, ...(cut ? { note: 'Subtitles stop at 30 minutes.' } : {}) }
+    return { assFiles, dir, ...(cut ? { note: 'Subtitles stop at 30 minutes.' } : {}) }
   } catch (error) {
     if (signal.aborted) throw abortError()
     console.error('Subtitles failed:', error)
@@ -293,9 +310,9 @@ const even = (n: number): number => Math.floor(n / 2) * 2
 async function runEdit(edit: RunningEdit): Promise<void> {
   const r = edit.request
   const signal = edit.controller.signal
-  const fileName = editFileName(r.video)
-  const finalFile = join(outputDir(), fileName)
-  const partFile = `${finalFile}.part`
+  const finalFile = join(outputDir(), editFileName(r.video))
+  // The file being written right now (deleted if the edit fails or is stopped)
+  let partFile = `${finalFile}.part`
 
   try {
     send(edit, { stage: 'working', step: 'reading', progress: AFTER_READING })
@@ -305,27 +322,37 @@ async function runEdit(edit: RunningEdit): Promise<void> {
       const t = r.timeline
       const duration = timelineLength(t.video)
       edit.marked = await wantsMark(r.video, t.video, r.probe.duration)
-      const subs = r.subtitles.on ? await editSubtitles(edit, t) : {}
+      // "All 4 sizes": the same edit saved once for each size, one after another
+      const sizes: (SizeId | 'keep')[] = r.allSizes ? SIZES : [r.size]
+      const subs = r.subtitles.on ? await editSubtitles(edit, t, sizes) : {}
       const from = r.subtitles.on ? AFTER_SUBTITLES : AFTER_READING
       // The subtitles' temp folder goes away whatever happens next
       try {
         send(edit, { stage: 'working', step: 'saving', progress: from })
-        const args = buildTimelineArgs({
-          input: r.video,
-          output: partFile,
-          hasAudio: r.probe.hasAudio,
-          clips: t.video,
-          cleanAudio: r.cleanAudio,
-          look: r.look,
-          size: r.size,
-          volume: t.volume,
-          duck: t.duck,
-          voice: t.voice,
-          sound: t.sound,
-          subtitles: subs.assFile ? { assFile: subs.assFile, fontsDir: subtitleFontsDir() } : undefined,
-          mark: edit.marked ? { file: watermarkFile(), frame: r.size === 'keep' ? { width: even(r.probe.width), height: even(r.probe.height) } : SIZE_PX[r.size] } : undefined
-        })
-        await save(edit, args, duration, from, partFile, finalFile, subs.note)
+        const saved: VideoInfo[] = []
+        for (const [i, size] of sizes.entries()) {
+          const target = i === 0 && !r.allSizes ? finalFile : join(outputDir(), editFileName(r.video, r.allSizes ? size : undefined))
+          partFile = `${target}.part`
+          const args = buildTimelineArgs({
+            input: r.video,
+            output: partFile,
+            hasAudio: r.probe.hasAudio,
+            clips: t.video,
+            cleanAudio: r.cleanAudio,
+            look: r.look,
+            size,
+            volume: t.volume,
+            duck: t.duck,
+            voice: t.voice,
+            sound: t.sound,
+            subtitles: subs.assFiles ? { assFile: subs.assFiles[i], fontsDir: subtitleFontsDir() } : undefined,
+            mark: edit.marked ? { file: watermarkFile(), frame: frameFor(r, size) } : undefined
+          })
+          const step = (1 - from) / sizes.length
+          saved.push(await save(edit, args, duration, { from: from + step * i, to: from + step * (i + 1) }, partFile, target, size))
+        }
+        const also = r.allSizes ? 'Saved in all 4 sizes. Find them in Your videos.' : undefined
+        send(edit, { stage: 'done', video: saved[0], message: [subs.note, also].filter(Boolean).join(' ') || undefined })
       } finally {
         if (subs.dir) await rm(subs.dir, { recursive: true, force: true }).catch(() => {})
       }
@@ -372,7 +399,8 @@ async function runEdit(edit: RunningEdit): Promise<void> {
       voiceover: r.voiceover,
       music
     })
-    await save(edit, args, duration, AFTER_MUSIC, partFile, finalFile, note)
+    const video = await save(edit, args, duration, { from: AFTER_MUSIC, to: 1 }, partFile, finalFile, r.size)
+    send(edit, { stage: 'done', video, message: note })
   } catch (error) {
     await rm(partFile, { force: true, maxRetries: 5, retryDelay: 100 }).catch(() => {})
     if (signal.aborted) {
