@@ -30,20 +30,32 @@ export type AudioClip = {
   length: number
 }
 
-/** Text on screen, from at to end (seconds on the timeline). Never in a corner. */
+/**
+ * Text on screen, from at to end (seconds on the timeline). x and y are where its middle is,
+ * as parts of the frame (0 to 1), so it lands in the same spot at every video size.
+ * placeText keeps it out of the corners.
+ */
 export type TextClip = {
   id: string
   text: string
   at: number
   end: number
-  position: TextPosition
+  x: number
+  y: number
   style: 'plain' | 'box'
   color: string
+  size: TextSize
 }
-export type TextPosition = 'top' | 'middle' | 'bottom'
-export const TEXT_POSITIONS: TextPosition[] = ['top', 'middle', 'bottom']
+export type TextSize = 'small' | 'medium' | 'large'
+export const TEXT_SIZES: TextSize[] = ['small', 'medium', 'large']
+/** How much bigger or smaller than the normal text size (textAss.ts, and the preview) */
+export const TEXT_SCALE: Record<TextSize, number> = { small: 0.75, medium: 1, large: 1.4 }
+/** Older saved edits put text at the top, middle or bottom. Where those are now. */
+const OLD_POSITIONS: Record<string, number> = { top: 0.16, middle: 0.5, bottom: 0.8 }
 export const MAX_TEXT_CLIPS = 30
 export const MAX_TEXT_CHARS = 120
+/** Text on the timeline is never shorter than this */
+export const MIN_TEXT = 0.2
 
 export type Timeline = {
   video: VideoClip[]
@@ -178,6 +190,54 @@ export function trimAudio<T extends AudioClip>(c: T, edge: 'start' | 'end', delt
 }
 
 // ---------------------------------------------------------------------------
+// Text on screen
+// ---------------------------------------------------------------------------
+
+// Close to the middle (left to right, or top to bottom): it snaps there
+const SNAP = 0.03
+
+/**
+ * Where a dragged text may go: never at the very top or bottom, never at the sides, and
+ * further in near the top and bottom, so it can't end up in a corner (video rules).
+ * Snaps to the middle when it's close. Same rule on the preview and in the saved video.
+ */
+export function placeText(x: number, y: number): { x: number; y: number } {
+  let px = Number.isFinite(x) ? x : 0.5
+  let py = Number.isFinite(y) ? y : 0.5
+  if (Math.abs(px - 0.5) < SNAP) px = 0.5
+  if (Math.abs(py - 0.5) < SNAP) py = 0.5
+  py = clamp(py, 0.12, 0.88)
+  const nearEdge = py < 0.25 || py > 0.75
+  px = clamp(px, nearEdge ? 0.3 : 0.2, nearEdge ? 0.7 : 0.8)
+  return { x: ms(px), y: ms(py) }
+}
+
+/** Drag a text along the timeline: same length, inside the video */
+export function moveTextClip(c: TextClip, at: number, total: number): TextClip {
+  const len = c.end - c.at
+  const start = ms(clamp(at, 0, Math.max(0, total - len)))
+  return { ...c, at: start, end: ms(start + len) }
+}
+
+/** Drag one end of a text on the timeline. Inside the video, at least MIN_TEXT long. */
+export function trimTextClip(c: TextClip, edge: 'start' | 'end', delta: number, total: number): TextClip {
+  if (edge === 'start') return { ...c, at: ms(clamp(c.at + delta, 0, c.end - MIN_TEXT)) }
+  return { ...c, end: ms(clamp(c.end + delta, c.at + MIN_TEXT, Math.max(total, c.at + MIN_TEXT))) }
+}
+
+/**
+ * A text from a saved edit or from the screen, checked. Older edits with top, middle or bottom
+ * get an x and y. Null when something is off.
+ */
+export function textClipFrom(v: unknown): TextClip | null {
+  try {
+    return textClip(v)
+  } catch {
+    return null
+  }
+}
+
+// ---------------------------------------------------------------------------
 // The main process checks a timeline the screen sent (it trusts nothing from the page).
 // File paths are checked there too (they need the disk); this checks shapes and numbers.
 // ---------------------------------------------------------------------------
@@ -225,18 +285,26 @@ function textClip(v: unknown): TextClip {
   if (!v || typeof v !== 'object') throw new Error(OFF)
   const r = v as Record<string, unknown>
   const at = num(r.at, 0, DAY)
-  const position = TEXT_POSITIONS.find((p) => p === r.position)
-  if (!position || (r.style !== 'plain' && r.style !== 'box') || typeof r.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(r.color)) {
+  if ((r.style !== 'plain' && r.style !== 'box') || typeof r.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(r.color)) {
     throw new Error(OFF)
   }
+  // Where it is: x and y, or (older edits) top, middle or bottom
+  let spot: { x: number; y: number }
+  if (r.x !== undefined || r.y !== undefined) spot = placeText(num(r.x, 0, 1), num(r.y, 0, 1))
+  else if (typeof r.position === 'string' && r.position in OLD_POSITIONS) spot = { x: 0.5, y: OLD_POSITIONS[r.position] }
+  else throw new Error(OFF)
+  const size = r.size === undefined ? 'medium' : TEXT_SIZES.find((s) => s === r.size)
+  if (!size) throw new Error(OFF)
   return {
     id: text(r.id, 100),
     text: text(r.text, MAX_TEXT_CHARS),
     at,
     end: num(r.end, at + MIN_CLIP / 2, DAY),
-    position,
+    x: spot.x,
+    y: spot.y,
     style: r.style,
-    color: r.color.toLowerCase()
+    color: r.color.toLowerCase(),
+    size
   }
 }
 

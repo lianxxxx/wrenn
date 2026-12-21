@@ -462,9 +462,13 @@ export function stopAllEdits(): void {
   for (const edit of edits.values()) edit.controller.abort()
 }
 
-/** Deletes half-made edits left from a Wrenn that closed mid-edit. Runs when Wrenn opens. */
+/** Deletes half-made edits and launch packs left from a Wrenn that closed midway. Runs when Wrenn opens. */
 export async function cleanPartFiles(): Promise<void> {
   const dir = outputDir()
   const names = await readdir(dir).catch(() => [] as string[])
-  for (const name of names) if (name.toLowerCase().endsWith('.mp4.part')) await rm(join(dir, name), { force: true }).catch(() => {})
+  for (const name of names) {
+    if (name.toLowerCase().endsWith('.mp4.part')) await rm(join(dir, name), { force: true }).catch(() => {})
+    // A launch pack folder that was still being made (launchPack.ts)
+    else if (/ launch pack\.part-[0-9a-f]{6}$/.test(name)) await rm(join(dir, name), { recursive: true, force: true }).catch(() => {})
+  }
 }
