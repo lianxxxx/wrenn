@@ -4,14 +4,18 @@ import {
   clipLength,
   clipStarts,
   moveAudio,
+  moveTextClip,
   timelineLength,
   trimAudio,
+  trimTextClip,
+  type TextClip,
   trimVideo
 } from '../../../shared/timeline'
 import type { EditorClip, EditorTimeline } from '../data'
 import { clock, spoken } from '../editorMedia'
+import { MusicIcon, TextIcon, VideoIcon, VoiceIcon } from './EditorIcons'
 
-export type Track = 'video' | 'voice' | 'sound'
+export type Track = 'video' | 'voice' | 'sound' | 'text'
 export type Selection = { track: Track; id: string }
 
 type Props = {
@@ -31,11 +35,12 @@ const NUDGE = 0.1
 const BIG_NUDGE = 1
 
 // Clip colors: light blob colors, navy text on them (DESIGN.md)
-const COLORS: Record<EditorClip['kind'] | 'video', string> = {
+const COLORS: Record<EditorClip['kind'] | 'video' | 'text', string> = {
   video: 'bg-sky',
   voice: 'bg-lime',
   music: 'bg-orange',
-  sfx: 'bg-lemon'
+  sfx: 'bg-lemon',
+  text: 'bg-teal'
 }
 
 // Zoom: 1 shows the whole video. Each step doubles it, up to about 200px a second.
@@ -83,7 +88,7 @@ function arrowStep(e: KeyboardEvent): number {
   return 0
 }
 
-// The three tracks under the preview: Video, Voice, Music and sound.
+// The tracks under the preview: Video, Voice, Music and sound, Text.
 // Click a clip to pick it, drag its ends to trim, drag a sound to move it, click the empty
 // part of a track (or the ruler) to move the playhead.
 export function Timeline({ timeline, fileLength, time, selected, onSelect, onSeek, onChange }: Props) {
@@ -282,6 +287,82 @@ export function Timeline({ timeline, fileLength, time, selected, onSelect, onSee
     )
   }
 
+  // Text on screen: drag a block to change when it shows, drag its ends to change how long.
+  // Picking a block picks the same text on the video.
+  function textDrag(e: PointerEvent<HTMLElement>, clip: TextClip, edge?: 'start' | 'end') {
+    e.stopPropagation()
+    onSelect({ track: 'text', id: clip.id })
+    const from = startDrag()
+    const x0 = e.clientX
+    const update = (c: TextClip): EditorTimeline => ({ ...from, text: (from.text ?? []).map((o) => (o.id === c.id ? c : o)) })
+    drag(
+      e,
+      (dx) => onChange(update(edge ? trimTextClip(clip, edge, dx / pps, total) : moveTextClip(clip, clip.at + dx / pps, total))),
+      (moved) => {
+        endDrag()
+        // A plain click also moves the playhead there, so the text shows on the video
+        if (!moved && !edge) onSeek(Math.min(clip.end - 0.05, Math.max(clip.at, timeAt(x0))))
+      }
+    )
+  }
+
+  function nudgeText(e: KeyboardEvent, clip: TextClip, edge?: 'start' | 'end') {
+    const d = arrowStep(e)
+    if (!d) return
+    e.preventDefault()
+    e.stopPropagation()
+    const next = edge ? trimTextClip(clip, edge, d, total) : moveTextClip(clip, clip.at + d, total)
+    onChange({ ...timeline, text: (timeline.text ?? []).map((o) => (o.id === clip.id ? next : o)) })
+  }
+
+  function textTrack() {
+    const clips = timeline.text ?? []
+    return (
+      <div className="relative h-10 border-t-2 border-line" onPointerDown={scrub} data-track="text">
+        {clips.length === 0 && (
+          <span className="pointer-events-none absolute top-1/2 left-sm -translate-y-1/2 text-[0.8125rem] font-medium text-navy-body">
+            No text yet
+          </span>
+        )}
+        {clips.map((clip) => {
+          const on = selected?.track === 'text' && selected.id === clip.id
+          const len = clip.end - clip.at
+          const left = clip.at * pps
+          const width = Math.max(6, len * pps)
+          return (
+            <Fragment key={clip.id}>
+              <div
+                role="button"
+                tabIndex={0}
+                data-timeline-key
+                aria-pressed={on}
+                aria-label={`Text ${clip.text}, starts at ${spoken(clip.at)}, ${spoken(len)} long. Arrow keys move it.`}
+                onPointerDown={(e) => textDrag(e, clip)}
+                onFocus={() => onSelect({ track: 'text', id: clip.id })}
+                onKeyDown={(e) => nudgeText(e, clip)}
+                className={`absolute top-1 bottom-1 flex cursor-grab touch-none items-center overflow-hidden rounded-sm border-2 focus-visible:z-[5] focus-visible:outline-offset-0 ${COLORS.text} ${on ? 'border-navy' : 'border-transparent'}`}
+                style={{ left, width }}
+              >
+                <span className="pointer-events-none truncate px-md text-[0.8125rem] font-semibold text-ink">{clip.text}</span>
+              </div>
+              {handles({
+                left,
+                width,
+                on,
+                name: `text ${clip.text}`,
+                max: total,
+                start: clip.at,
+                end: clip.end,
+                onDown: (e, edge) => textDrag(e, clip, edge),
+                onKey: (e, edge) => nudgeText(e, clip, edge)
+              })}
+            </Fragment>
+          )
+        })}
+      </div>
+    )
+  }
+
   return (
     <div className="rounded-lg border-2 border-line bg-card p-md">
       <div className="flex">
@@ -300,10 +381,12 @@ export function Timeline({ timeline, fileLength, time, selected, onSelect, onSee
               </svg>
             </button>
           </div>
-          <div aria-hidden>
-            <div className="flex h-14 items-center">Video</div>
-            <div className="flex h-10 items-center">Voice</div>
-            <div className="flex h-10 items-center leading-tight">Music and sound</div>
+          {/* Icon and name on one line */}
+          <div aria-hidden className="text-[0.8125rem] leading-tight">
+            <div className="flex h-14 items-center gap-2 whitespace-nowrap"><VideoIcon className="size-4 shrink-0" />Video</div>
+            <div className="flex h-10 items-center gap-2 whitespace-nowrap"><VoiceIcon className="size-4 shrink-0" />Voice</div>
+            <div className="flex h-10 items-center gap-2 whitespace-nowrap"><MusicIcon className="size-4 shrink-0" />Music &amp; sound</div>
+            <div className="flex h-10 items-center gap-2 whitespace-nowrap"><TextIcon className="size-4 shrink-0" />Text</div>
           </div>
         </div>
 
@@ -381,6 +464,7 @@ export function Timeline({ timeline, fileLength, time, selected, onSelect, onSee
 
             {audioTrack('voice', 'No voice yet')}
             {audioTrack('sound', 'No music or sound yet')}
+            {textTrack()}
 
             {/* Past the end of the video: sounds there are cut off when saving */}
             {total < view && (

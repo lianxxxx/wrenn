@@ -409,9 +409,9 @@ test('the best model says Best videos', async () => {
   await expect.poll(() => savedSettings(page)).toEqual(expect.objectContaining({ ai: 'claude', model: 'opus' }))
 })
 
-test('Settings: the Wrenn logo is on by default, and turning it off saves', async () => {
+test('Settings: the Wrenn watermark is on by default, and turning it off saves', async () => {
   const page = await openSettingsWithoutCodex()
-  const mark = page.getByRole('switch', { name: 'Show the Wrenn logo' })
+  const mark = page.getByRole('switch', { name: 'Show the Wrenn watermark' })
   await expect(mark).toHaveAttribute('aria-checked', 'true')
   await mark.click()
   await expect(mark).toHaveAttribute('aria-checked', 'false')

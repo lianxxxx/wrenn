@@ -244,14 +244,14 @@ Tip: `Wrenn.hit(t, type)` notes a hit and gives `t` back, so you can write it ri
 
 ## Rules for this folder
 
-- Only create or edit files inside `scene/`. Mostly that's `scene/index.html` and `scene/sound.json` (plus `scene/voice.json` when a "Voiceover" section below asks for it); you may add more `.css`, `.js` or `.svg` files in `scene/`.
+- Only create or edit files inside `scene/`, plus `caption.json` and `done.json` in this folder (see below). Mostly that's `scene/index.html` and `scene/sound.json` (plus `scene/voice.json` when a "Voiceover" section below asks for it); you may add more `.css`, `.js` or `.svg` files in `scene/`.
 - Don't change `scene/vendor/`, `scene/fonts/` or `scene/wrenn.js`. Never change `assets/` or `brief.json`.
 - Never use the network: no CDNs, no web fonts from the internet, no npm installs, no downloads. Everything you need is here.
 - Don't try to render the MP4. Wrenn does that.
 
 ## When you're finished
 
-Write `done.json` in this folder (next to `brief.json`, the one file you write outside `scene/`):
+Write `done.json` in this folder (next to `brief.json`. With `caption.json`, these are the only files you write outside `scene/`):
 
 - It worked: `{"ok": true}`
 - You couldn't make it: `{"ok": false, "reason": "short plain reason the user can understand"}`

@@ -104,13 +104,13 @@ Write `scene/sound.json`: `{ "hits": [ { "t": 0.4, "type": "pop" } ] }`. Types: 
 
 ## Rules for this folder
 
-- Only create or edit files inside `scene/`, plus `done.json` at the end (the one file you write outside `scene/`). Don't change `scene/vendor/`, `scene/fonts/` or `scene/wrenn.js`. Never change `assets/`, `brief.json` or `transcript.json`.
+- Only create or edit files inside `scene/`, plus `caption.json` and `done.json` at the end (the only files you write outside `scene/`). Don't change `scene/vendor/`, `scene/fonts/` or `scene/wrenn.js`. Never change `assets/`, `brief.json` or `transcript.json`.
 - Never use the network. Everything you need is here.
 - Don't try to render the MP4 or add subtitles. Wrenn does that.
 
 ## When you're finished
 
-Check `scene/sound.json` is valid JSON. Then write `done.json` in this folder (next to `brief.json`, the one file you write outside `scene/`):
+Check `scene/sound.json` is valid JSON. Then write `done.json` in this folder (next to `brief.json`. With `caption.json`, these are the only files you write outside `scene/`):
 
 - It worked: `{"ok": true}`
 - You couldn't make it: `{"ok": false, "reason": "short plain reason the user can understand"}`

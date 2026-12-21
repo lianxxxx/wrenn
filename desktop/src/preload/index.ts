@@ -4,6 +4,9 @@ import type { AiId, FreeModel, FreeProvider } from '../shared/models'
 import type { SubtitleSettings } from '../shared/subtitles'
 import type { Timeline } from '../shared/timeline'
 import type { AiVoiceId } from '../shared/voices'
+import type { PostCaption } from '../shared/caption'
+import type { ReleaseInfo } from '../shared/release'
+export type { ReleaseInfo } from '../shared/release'
 
 // Which AI makes the videos ("claude" or "codex"). Defined with the model lists in shared/models.ts.
 export type { AiId, FreeModel, FreeProvider } from '../shared/models'
@@ -80,6 +83,8 @@ export type VideoInfo = {
   createdAt: string
   // The brand name, e.g. "Trackr". Older videos don't have one.
   title?: string
+  // The text to post with it (caption, hashtags, first comment), when the AI wrote one
+  caption?: PostCaption
 }
 
 // A "My own prompt" template the user saved (in custom-templates.json on this computer)
@@ -138,6 +143,8 @@ export type JobRequest = {
   musicFile?: string
   // Colors and font names from "Grab from my site". Missing when the user didn't use it.
   site?: SiteBrand
+  // From "GitHub release": the version and changes, so the video says what's new
+  release?: ReleaseInfo
   // The voiceover. Missing means no voice (older screens don't send it).
   voice?: VoiceChoice
   // Only when voice is "own": real path of the recording (same file types as a song)
@@ -261,6 +268,13 @@ export type EditEvent = {
 const api = {
   // Opens Wrenn's video folder in File Explorer. Resolves to an error message, or "".
   openOutputFolder: (): Promise<string> => ipcRenderer.invoke('open-output-folder'),
+  // Puts text on the clipboard (the Copy buttons on the Done screen)
+  copyText: (text: string): Promise<void> => ipcRenderer.invoke('copy-text', text),
+  // Launch pack: a README GIF and WebP and two share pictures, in a folder next to the video.
+  // Takes a few seconds. Rejects with a plain message.
+  makeLaunchPack: (fileName: string): Promise<void> => ipcRenderer.invoke('make-launch-pack', fileName),
+  // Opens that folder. Resolves to an error message, or "".
+  openLaunchPack: (fileName: string): Promise<string> => ipcRenderer.invoke('open-launch-pack', fileName),
 
   // Is this AI (Claude Code or Codex) installed and signed in?
   checkAi: (ai: AiId): Promise<AiStatus> => ipcRenderer.invoke('check-ai', ai),
@@ -299,6 +313,14 @@ const api = {
   // Opens the user's website in a hidden window: screenshots, logo, colors and fonts.
   // Takes about 20 seconds. One at a time.
   grabSite: (url: string): Promise<SiteGrab> => ipcRenderer.invoke('grab-site', url),
+
+  // Records a short demo video of a public website (scrolls down it with a soft cursor).
+  // Takes about a minute. One at a time, shared with grabSite.
+  recordSiteDemo: (url: string): Promise<GrabbedFile> => ipcRenderer.invoke('record-site-demo', url),
+
+  // Reads a public GitHub release (or a repo's latest) from GitHub's API: version and changes.
+  // Rejects with a plain message.
+  readRelease: (url: string): Promise<ReleaseInfo> => ipcRenderer.invoke('read-github-release', url),
 
   // Makes the job folder, runs Claude Code in it in the background, and starts waiting for it
   startJob: (request: JobRequest): Promise<{ jobId: string }> => ipcRenderer.invoke('start-job', request),

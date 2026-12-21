@@ -1,4 +1,4 @@
-import { app, shell, BrowserWindow, ipcMain, session, systemPreferences } from 'electron'
+import { app, clipboard, shell, BrowserWindow, ipcMain, session, systemPreferences } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import { helperFor } from './ai'
@@ -8,7 +8,11 @@ import { isAiId, isFreeProvider } from '../shared/models'
 import { deleteCustomTemplate, listCustomTemplates, saveCustomTemplate } from './customTemplates'
 import { cancelJob, cleanOldJobs, openClaudeInJob, startJob, stopAllJobs } from './jobs'
 import { clearEditDraft, loadEditDraft, saveEditDraft } from './editDraft'
-import { outputDir, listVideos } from './library'
+import { launchPackFolder, outputDir, listVideos, videoPathFor } from './library'
+import { makeLaunchPack } from './launchPack'
+import { readRelease } from './githubRelease'
+import { recordSiteDemo } from './siteDemo'
+import { getFfmpegPath } from './render/render'
 import { registerMediaHandler, registerMediaScheme } from './media'
 import { getSettings, saveSettings } from './settings'
 import { cleanOldGrabs, grabSite } from './siteGrab'
@@ -70,6 +74,27 @@ ipcMain.handle('free-models', async (_event, provider: unknown) => {
 // Returns an error message, or an empty string if it worked.
 ipcMain.handle('open-output-folder', () => shell.openPath(outputDir()))
 
+// The Copy buttons on the Done screen (post captions). Plain text, not too long.
+ipcMain.handle('copy-text', (_event, text: unknown) => {
+  if (typeof text === 'string' && text.length <= 10_000) clipboard.writeText(text)
+})
+
+// Launch pack: a README loop and share pictures, in a folder next to the video (see launchPack.ts).
+// The screens send the video's file name only; the main process finds the path.
+// One at a time per video, so two quick clicks can't make the same folder at once.
+const makingPacks = new Set<string>()
+ipcMain.handle('make-launch-pack', async (_event, fileName: unknown) => {
+  const video = await videoPathFor(fileName)
+  if (makingPacks.has(video)) throw new Error('Wrenn is already making the launch pack for this video.')
+  makingPacks.add(video)
+  try {
+    await makeLaunchPack(video, launchPackFolder(video), getFfmpegPath())
+  } finally {
+    makingPacks.delete(video)
+  }
+})
+ipcMain.handle('open-launch-pack', async (_event, fileName: unknown) => shell.openPath(launchPackFolder(await videoPathFor(fileName))))
+
 // Settings saved on this computer (see settings.ts)
 ipcMain.handle('get-settings', () => getSettings())
 ipcMain.handle('save-settings', (_event, changes: unknown) => saveSettings(changes))
@@ -89,6 +114,12 @@ ipcMain.handle('delete-custom-template', (_event, id: unknown) => deleteCustomTe
 
 // "Grab from my site": screenshots, logo, colors and fonts from a website (see siteGrab.ts)
 ipcMain.handle('grab-site', (_event, url: unknown) => grabSite(url))
+
+// "Record a demo": a screen recording of a public website, scrolled with a soft cursor (see siteDemo.ts)
+ipcMain.handle('record-site-demo', (_event, url: unknown) => recordSiteDemo(url))
+
+// "GitHub release": the version and changes from GitHub's public API (see githubRelease.ts)
+ipcMain.handle('read-github-release', (_event, url: unknown) => readRelease(url))
 
 // Video jobs (see jobs.ts). Progress goes back to the window that started the job.
 ipcMain.handle('start-job', (event, request: unknown) => startJob(event.sender, request))

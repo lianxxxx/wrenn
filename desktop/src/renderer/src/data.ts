@@ -1,13 +1,13 @@
 // Shared types and the fixed lists the screens use (sizes, templates, vibes).
 // Types the main process also uses come from the preload (the contract), so both sides agree.
-import type { EditLook, EditProbe, EditRequest, GrabbedFile, JobRequest, MusicChoice, SiteBrand, SiteGrab, SizeId, VideoInfo, VoiceChoice } from '../../preload'
+import type { EditLook, EditProbe, EditRequest, GrabbedFile, JobRequest, MusicChoice, ReleaseInfo, SiteBrand, SiteGrab, SizeId, VideoInfo, VoiceChoice } from '../../preload'
 import { AUDIO_EXTS } from '../../shared/limits'
 import { DEFAULT_SUBTITLES, type SubtitleSettings } from '../../shared/subtitles'
-import type { AudioClip, Timeline } from '../../shared/timeline'
+import { textClipFrom, type AudioClip, type TextClip, type Timeline } from '../../shared/timeline'
 import { rulesFor } from '../../shared/templates'
 import { AI_VOICES, DEFAULT_AI_VOICE, type AiVoiceId } from '../../shared/voices'
 
-export type { CustomTemplate, EditEvent, EditLook, EditProbe, EditRequest, EditSounds, JobEvent, JobRequest, MusicChoice, NewCustomTemplate, Settings, VoiceChoice, SiteBrand, SiteGrab, SizeId, VideoInfo } from '../../preload'
+export type { CustomTemplate, EditEvent, EditLook, EditProbe, EditRequest, EditSounds, GrabbedFile, JobEvent, JobRequest, MusicChoice, NewCustomTemplate, ReleaseInfo, Settings, VoiceChoice, SiteBrand, SiteGrab, SizeId, VideoInfo } from '../../preload'
 
 export type Size = {
   id: SizeId
@@ -124,7 +124,7 @@ export const musicChoices: { id: MusicChoice; name: string; hint: string }[] = [
 
 // The voiceover. No voice is the default.
 export const voiceChoices: { id: VoiceChoice; name: string; hint: string }[] = [
-  { id: 'none', name: 'No voice', hint: 'Music and sound only' },
+  { id: 'none', name: 'No voice', hint: 'Music & sound only' },
   { id: 'own', name: 'Your own voice', hint: 'A recording on your computer' },
   // Non-techy users may not know ElevenLabs, so the name says what they get
   { id: 'ai', name: 'AI voice', hint: 'Script and voice made for you' }
@@ -169,6 +169,9 @@ export type TemplateDraft = {
   // The address typed in "Grab from my site", and the colors and fonts it found
   siteUrl: string
   site?: SiteBrand
+  // The link typed in "GitHub release", and the version and changes it found
+  releaseUrl: string
+  release?: ReleaseInfo
   // "Talk + subtitles" only: one video of the user talking, or one voice recording,
   // how the subtitles look, and "Add a little motion"
   talkFile: File[]
@@ -196,6 +199,7 @@ export const emptyTemplateDraft: TemplateDraft = {
   voiceSubtitles: true,
   aiVoice: DEFAULT_AI_VOICE,
   siteUrl: '',
+  releaseUrl: '',
   talkFile: [],
   subtitles: { ...DEFAULT_SUBTITLES, on: true },
   motion: false
@@ -287,7 +291,13 @@ export function restoreEditDraft(saved: unknown): EditDraft | null {
     ...s,
     video: [new File([], name)],
     videoUrl: draftFileUrl(s.videoPath),
-    timeline: { ...s.timeline, voice: s.timeline.voice.map(playable), sound: s.timeline.sound.map(playable) },
+    timeline: {
+      ...s.timeline,
+      voice: s.timeline.voice.map(playable),
+      sound: s.timeline.sound.map(playable),
+      // Older edits put text at the top, middle or bottom: those get an x and y now
+      text: (Array.isArray(s.timeline.text) ? (s.timeline.text as unknown[]) : []).map(textClipFrom).filter((c): c is TextClip => c !== null)
+    },
     view: { ...emptyEditDraft.view, ...s.view }
   }
 }
@@ -377,6 +387,12 @@ export function applyGrab(draft: TemplateDraft, grab: SiteGrab): TemplateDraft {
     fonts,
     site: found ? { url: grab.url, colors: grab.colors, fonts: grab.fontFamilies } : undefined
   }
+}
+
+// Puts the video "Record a demo" made into the recordings. A new demo replaces the last one,
+// never the user's own recordings.
+export function applyDemo(draft: TemplateDraft, demo: GrabbedFile): TemplateDraft {
+  return { ...draft, recordings: [...draft.recordings.filter((f) => !isGrabbed(f)), fileFromGrab(demo)] }
 }
 
 // The picked files as real paths on disk, each with its role, for startJob

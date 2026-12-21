@@ -55,6 +55,7 @@ export function seedSettings(dirs: TestDirs, settings: Record<string, unknown>):
 // options.freeBaseUrl: the free AI (OpenRouter and Gemini) talks to this fake server on
 // 127.0.0.1 instead of the real services (test-only setting WRENN_TEST_FREE_BASE_URL).
 // options.elevenLabsUrl: a fake ElevenLabs on 127.0.0.1 (WRENN_TEST_ELEVENLABS_URL), so the real one is never called.
+// options.githubApiUrl: a fake GitHub API on 127.0.0.1 (WRENN_TEST_GITHUB_API) for "From a GitHub release".
 export async function launchApp(
   dirs: TestDirs,
   options: {
@@ -65,6 +66,7 @@ export async function launchApp(
     allowLocalSites?: boolean
     freeBaseUrl?: string
     elevenLabsUrl?: string
+    githubApiUrl?: string
   } = {}
 ): Promise<{ app: ElectronApplication; page: Page }> {
   if (!existsSync(APP_ENTRY)) throw new Error(`Built app not found at ${APP_ENTRY}. Run "npm test" (it builds first).`)
@@ -82,6 +84,8 @@ export async function launchApp(
   env.WRENN_TEST_FREE_BASE_URL = options.freeBaseUrl ?? 'http://127.0.0.1:9/v1'
   if (options.elevenLabsUrl) env.WRENN_TEST_ELEVENLABS_URL = options.elevenLabsUrl
   else delete env.WRENN_TEST_ELEVENLABS_URL
+  // Never the real GitHub API in tests: a fake server, or an address that goes nowhere
+  env.WRENN_TEST_GITHUB_API = options.githubApiUrl ?? 'http://127.0.0.1:9'
 
   const anyFake = options.fakeClaude || options.workingClaude
   if (options.hideClaude || anyFake) {
@@ -145,6 +149,7 @@ const timer = setInterval(() => {
 // folder and writes one line per run to calls.txt in its own folder ("make" or "review").
 // - First run: copies the small test scene (src/main/render/test-scene) into scene/ and writes done.json.
 //   When CLAUDE.md asks for a voiceover script (AI voice), it also writes scene/voice.json with 2 lines.
+//   When CLAUDE.md asks for a post caption, it also writes caption.json.
 // - Look check run (Wrenn made review/ first): checks the stills are there, then
 //   'review-ok' marks the scene as checked and writes done.json again,
 //   'review-fails' breaks the scene (deletes index.html) and stops without done.json.
@@ -160,6 +165,13 @@ if (!reviewing) {
   fs.cpSync(${JSON.stringify(testScene)}, 'scene', { recursive: true })
   if (fs.readFileSync('CLAUDE.md', 'utf8').includes('## Voiceover (scene/voice.json)')) {
     fs.writeFileSync(path.join('scene', 'voice.json'), JSON.stringify({ lines: [{ t: 0.5, text: 'First line.' }, { t: 2, text: 'Second line.' }] }))
+  }
+  if (fs.readFileSync('CLAUDE.md', 'utf8').includes('## Post caption (caption.json)')) {
+    fs.writeFileSync('caption.json', JSON.stringify({
+      tiktok: { caption: 'Made with Wrenn.', hashtags: ['#wrenn', 'made with wrenn'], firstComment: 'Free on GitHub.' },
+      instagram: { caption: 'New video.', hashtags: ['#wrenn'], firstComment: 'Link in bio.' },
+      x: { caption: 'Out now.', hashtags: ['#wrenn'], firstComment: 'Try it.' }
+    }))
   }
   fs.writeFileSync('done.json', '{ "ok": true }')
 } else if (${JSON.stringify(review)} === 'review-ok') {

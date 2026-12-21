@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import {
   audioEnd,
   clipsFromKeep,
@@ -8,7 +8,8 @@ import {
   playbackStep,
   splitVideo,
   timelineLength,
-  toTimeline
+  toTimeline,
+  type TextClip
 } from '../../../shared/timeline'
 import { Button } from '../components/Button'
 import { StoppedNote } from '../components/CancelButton'
@@ -16,8 +17,13 @@ import { ChoiceGroup } from '../components/ChoiceGroup'
 import { ScreenTitle } from '../components/ScreenTitle'
 import { SubtitleOptions } from '../components/SubtitleOptions'
 import { Timeline, type Selection } from '../components/Timeline'
-import { TextPanel } from '../components/TextPanel'
+import { newTextClip, TextPanel } from '../components/TextPanel'
+import { TextOnVideo } from '../components/TextOnVideo'
+import { MoreIcon, MusicIcon, SubtitlesIcon, TextIcon, VoiceIcon } from '../components/EditorIcons'
+import { HandCircle } from '../components/HandCircle'
 import { Toggle } from '../components/Toggle'
+import { PhoneOverlay } from '../components/PhoneOverlay'
+import { zoneShapeFor } from '../../../shared/safeZones'
 import {
   cleanError,
   editLooks,
@@ -45,12 +51,14 @@ type Props = {
   error?: string
   // True right after the user stopped a save
   stopped?: boolean
-  // The Wrenn logo on the last second: the same setting as on the Settings page
+  // The Wrenn watermark on the last second: the same setting as on the Settings page
   watermark: boolean
   onChangeWatermark: (on: boolean) => Promise<void>
   // Undo and redo (see editHistory.ts)
   onUndo: () => void
   onRedo: () => void
+  // The next change is its own Undo step (adding or deleting text, not part of typing or a drag)
+  onNewStep?: () => void
   canUndo: boolean
   canRedo: boolean
 }
@@ -61,12 +69,38 @@ const TOOL_SHAPE =
   'press inline-flex cursor-pointer items-center gap-xs rounded-pill border-2 px-md py-xs text-[0.9375rem] font-semibold disabled:cursor-not-allowed disabled:opacity-40'
 // Outline: most buttons
 const TOOL = `${TOOL_SHAPE} border-navy text-navy`
-// The player bar's tools: quiet until hovered, with an icon and the key that does the same
-const BAR_TOOL =
-  'press inline-flex shrink-0 cursor-pointer whitespace-nowrap items-center gap-xs rounded-pill border-2 border-line px-md py-xs text-[0.9375rem] font-semibold text-navy transition-colors duration-150 hover:bg-sky-soft disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent dark:hover:bg-teal/25'
-const KEY = 'font-sans rounded-sm border-2 border-line px-1 text-[0.75rem] leading-tight font-semibold text-navy-body'
 // Red: Stop while recording
 const TOOL_RECORDING = `${TOOL_SHAPE} border-red bg-red text-white`
+
+// The player bar's tools: a round icon button, quiet until hovered. Its name and key show as a
+// small tip above it on hover and on keyboard focus (the icon alone says less than words).
+function IconTool({ name, tip, keys, onClick, disabled, children }: { name: string; tip: string; keys?: string; onClick: () => void; disabled?: boolean; children: ReactNode }) {
+  const tipId = useId()
+  return (
+    <span className="group relative inline-flex">
+      <button
+        type="button"
+        onClick={onClick}
+        disabled={disabled}
+        aria-label={name}
+        aria-describedby={tipId}
+        aria-keyshortcuts={keys}
+        className="press flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full border-2 border-line text-navy transition-colors duration-150 hover:bg-sky-soft disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent dark:hover:bg-teal/25"
+      >
+        <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          {children}
+        </svg>
+      </button>
+      <span
+        id={tipId}
+        role="tooltip"
+        className="pointer-events-none invisible absolute bottom-full left-1/2 z-30 mb-xs -translate-x-1/2 rounded-sm bg-ink px-sm py-1 text-[0.8125rem] font-semibold whitespace-nowrap text-white opacity-0 transition-opacity duration-150 group-hover:visible group-hover:opacity-100 group-has-[:focus-visible]:visible group-has-[:focus-visible]:opacity-100"
+      >
+        {tip}
+      </span>
+    </span>
+  )
+}
 
 // A heading and its controls inside a side panel tab
 function SubSection({ title, children }: { title: string; children: ReactNode }) {
@@ -80,60 +114,24 @@ function SubSection({ title, children }: { title: string; children: ReactNode })
 
 // The side panel's tabs, like a video app's tool tabs: one thing at a time
 type PanelTab = EditorTab
-const ICON = 'size-6'
 const PANEL_TABS: { id: PanelTab; name: string; icon: ReactNode }[] = [
-  {
-    id: 'voice',
-    name: 'Voice',
-    icon: (
-      <svg viewBox="0 0 24 24" className={ICON} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-        <rect x="9" y="3" width="6" height="11" rx="3" />
-        <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
-      </svg>
-    )
-  },
-  {
-    id: 'music',
-    name: 'Music',
-    icon: (
-      <svg viewBox="0 0 24 24" className={ICON} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-        <path d="M9 18V5l11-2v13" />
-        <circle cx="6" cy="18" r="3" />
-        <circle cx="17" cy="16" r="3" />
-      </svg>
-    )
-  },
-  {
-    id: 'text',
-    name: 'Text',
-    icon: (
-      <svg viewBox="0 0 24 24" className={ICON} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-        <path d="M5 6V4h14v2M12 4v16M9 20h6" />
-      </svg>
-    )
-  },
-  {
-    id: 'subtitles',
-    name: 'Subtitles',
-    icon: (
-      <svg viewBox="0 0 24 24" className={ICON} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-        <rect x="3" y="5" width="18" height="14" rx="3" />
-        <path d="M7 15h4M14 15h3M7 11h10" />
-      </svg>
-    )
-  },
-  {
-    id: 'more',
-    name: 'More',
-    icon: (
-      <svg viewBox="0 0 24 24" className={ICON} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-        <path d="M4 7h10M18 7h2M4 17h4M12 17h8" />
-        <circle cx="16" cy="7" r="2" />
-        <circle cx="10" cy="17" r="2" />
-      </svg>
-    )
-  }
+  { id: 'voice', name: 'Voice', icon: <VoiceIcon /> },
+  { id: 'music', name: 'Music', icon: <MusicIcon /> },
+  { id: 'text', name: 'Text', icon: <TextIcon /> },
+  { id: 'subtitles', name: 'Subtitles', icon: <SubtitlesIcon /> },
+  { id: 'more', name: 'More', icon: <MoreIcon /> }
 ]
+
+// The button that folds and opens the side panel. Same round style as the main sidebar's menu button
+const PANEL_TOGGLE =
+  'press flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-navy-body hover:bg-navy/5 hover:text-navy'
+// A box with a column on the right: "the side panel"
+const PANEL_ICON = (
+  <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <rect x="3" y="4" width="18" height="16" rx="3" />
+    <path d="M15 4v16" />
+  </svg>
+)
 
 // A short pick-one list: one row per choice, the name and its hint on one line
 function CompactChoice<T extends string>({
@@ -220,7 +218,7 @@ const selectClass =
 
 // "Edit my video", step 2: a simple editor. Preview on top, the side panel next to it,
 // and the timeline under both. The preview plays the original file and jumps over the cut parts.
-export function Editor({ draft, onChange, onBack, onExport, starting = false, error = '', stopped = false, watermark, onChangeWatermark, onUndo, onRedo, canUndo, canRedo }: Props) {
+export function Editor({ draft, onChange, onBack, onExport, starting = false, error = '', stopped = false, watermark, onChangeWatermark, onUndo, onRedo, onNewStep = () => {}, canUndo, canRedo }: Props) {
   const timeline = draft.timeline as EditorTimeline
   const probe = draft.probe!
   const total = timelineLength(timeline.video)
@@ -228,12 +226,19 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
   // Opens where the user left it (the tab and the playhead are saved with the edit)
   const [time, setTime] = useState(() => Math.min(draft.view.time, total))
   const [playing, setPlaying] = useState(false)
+  // Phone view: an outline of a phone app's buttons and caption, for tall videos only
+  const zoneShape = zoneShapeFor(probe.width, probe.height)
+  const [phoneView, setPhoneView] = useState(false)
   const [selected, setSelected] = useState<Selection | null>(null)
+  // The text being typed in right on the video (it's picked too)
+  const [editingText, setEditingText] = useState<string | null>(null)
   const [tab, setTabState] = useState<PanelTab>(draft.view.tab)
   function setTab(next: PanelTab): void {
     setTabState(next)
     onChange({ view: { tab: next, time: latest.current.time } })
   }
+  // The side panel can fold into a thin strip of icons, so the preview gets more room
+  const [panelOpen, setPanelOpen] = useState(true)
   // What just happened, read out by screen readers too ("Split at 0:03.2")
   const [status, setStatus] = useState('')
   // The note on the preview goes away by itself after a few seconds
@@ -450,6 +455,9 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
       }
       setTimeline({ ...timeline, video: next })
       say('Piece deleted.')
+    } else if (selected.track === 'text') {
+      deleteText(selected.id)
+      return
     } else {
       // Its preview address stays alive: Undo can bring the sound back
       setTimeline({ ...timeline, [selected.track]: timeline[selected.track].filter((c) => c.id !== selected.id) })
@@ -463,18 +471,47 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
   // you're in the side panel (a Delete there must not take out a piece of your video).
   // Undo and redo: the picked piece may be gone after, so nothing stays picked
   function undo() {
-    setSelected(null)
+    deselect()
     onUndo()
     say('Undone.')
   }
   function redo() {
-    setSelected(null)
+    deselect()
     onRedo()
     say('Redone.')
   }
 
-  const keys = useRef({ togglePlay, split, removeSelected, undo, redo, busy: false })
-  keys.current = { togglePlay, split, removeSelected, undo, redo, busy: starting || !!recording }
+  function deselect() {
+    setSelected(null)
+    setEditingText(null)
+  }
+
+  // Text on the video: a new one goes in at the playhead, picked and ready to type into.
+  // Adding and deleting are their own Undo steps, apart from the typing and dragging around them.
+  function addText() {
+    const clip = newTextClip(latest.current.time, total)
+    onNewStep()
+    setTimeline({ ...latest.current.timeline, text: [...(latest.current.timeline.text ?? []), clip] })
+    onNewStep()
+    setSelected({ track: 'text', id: clip.id })
+    setEditingText(clip.id)
+    if (latest.current.playing) pause()
+  }
+  function changeText(clip: TextClip) {
+    const tl = latest.current.timeline
+    setTimeline({ ...tl, text: (tl.text ?? []).map((c) => (c.id === clip.id ? clip : c)) })
+  }
+  function deleteText(id: string) {
+    const tl = latest.current.timeline
+    onNewStep()
+    setTimeline({ ...tl, text: (tl.text ?? []).filter((c) => c.id !== id) })
+    onNewStep()
+    deselect()
+    say('Text deleted.')
+  }
+
+  const keys = useRef({ togglePlay, split, removeSelected, deselect, undo, redo, busy: false })
+  keys.current = { togglePlay, split, removeSelected, deselect, undo, redo, busy: starting || !!recording }
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       const el = e.target as HTMLElement
@@ -509,6 +546,9 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
       } else if (e.key === 'Delete' || e.key === 'Backspace') {
         e.preventDefault()
         keys.current.removeSelected()
+      } else if (e.key === 'Escape') {
+        // Let go of the picked piece or text
+        keys.current.deselect()
       }
     }
     window.addEventListener('keydown', onKey)
@@ -691,49 +731,45 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
           >
             <video
               ref={videoRef}
-              src={videoUrl}
+              // No address yet (the file is still being opened): no src, rather than an empty one
+              src={videoUrl || undefined}
               preload="auto"
               playsInline
               aria-label="Preview of your video"
               // Show the frame at the saved playhead once the video can seek
               onLoadedMetadata={() => seek(latest.current.time)}
               className="h-full w-full object-contain"
-              onClick={togglePlay}
+              // A click on the picture lets go of a picked text, or else plays and pauses
+              onClick={() => (selected?.track === 'text' ? deselect() : togglePlay())}
             />
-            {/* The text on screen, roughly where the saved video shows it */}
-            <div aria-hidden className="pointer-events-none absolute inset-0 [container-type:size]">
-              {shownText.map((c) => (
-                  <span
-                    key={c.id}
-                    className="absolute inset-x-[10%] text-center font-bold leading-tight"
-                    style={{
-                      // The saved video's text size (textAss.ts) is a full line height: letters this size match it
-                      fontSize: '4.7cqmin',
-                      color: c.color,
-                      ...(c.position === 'top' ? { top: '12%' } : c.position === 'bottom' ? { bottom: '18%' } : { top: '50%', transform: 'translateY(-50%)' })
-                    }}
-                  >
-                    <span
-                      className="rounded-sm px-[0.3em] [box-decoration-break:clone]"
-                      style={
-                        c.style === 'box'
-                          ? { background: c.color === '#111111' ? 'rgba(255,255,255,0.82)' : 'rgba(17,17,17,0.82)' }
-                          : { textShadow: c.color === '#111111' ? '0 0 2px #fff, 0 0 2px #fff' : '0 0 2px #000, 0 0 2px #000' }
-                      }
-                    >
-                      {c.text}
-                    </span>
-                  </span>
-                ))}
-            </div>
+            {phoneView && zoneShape && <PhoneOverlay shape={zoneShape} width={probe.width} height={probe.height} />}
+            {/* The text on screen, right where the saved video shows it: pick, type and drag it here */}
+            <TextOnVideo
+              clips={timeline.text ?? []}
+              time={time}
+              width={probe.width}
+              height={probe.height}
+              selectedId={selected?.track === 'text' ? selected.id : null}
+              editingId={editingText}
+              onSelect={(id) => {
+                setSelected(id ? { track: 'text', id } : null)
+                if (id !== editingText) setEditingText(null)
+              }}
+              onEdit={(id) => {
+                if (id) setSelected({ track: 'text', id })
+                setEditingText(id)
+              }}
+              onChange={changeText}
+              onDelete={deleteText}
+            />
             {/* At the top, unless text is showing there: then at the bottom, so it never covers it */}
-            <p aria-live="polite" className={`pointer-events-none absolute inset-x-0 flex justify-center ${shownText.some((c) => c.position === 'top') ? 'bottom-sm' : 'top-sm'}`}>
+            <p aria-live="polite" className={`pointer-events-none absolute inset-x-0 flex justify-center ${shownText.some((c) => c.y < 0.3) ? 'bottom-sm' : 'top-sm'}`}>
               {status && !problem && (
                 <span className="rounded-pill bg-[#023047]/75 px-md py-xs text-[0.8125rem] font-semibold text-white">{status}</span>
               )}
             </p>
             {/* Paused: a big play sign in the middle, so it's clear (and clickable). Not over text in the middle. */}
-            {!playing && !shownText.some((c) => c.position === 'middle') && (
+            {!playing && !editingText && !shownText.some((c) => Math.abs(c.y - 0.5) < 0.18 && Math.abs(c.x - 0.5) < 0.25) && (
               <button
                 type="button"
                 onClick={togglePlay}
@@ -764,22 +800,42 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
                 </button>
               </div>
             ) : (
-              <button
-                type="button"
-                onClick={toggleFullScreen}
-                aria-label="Full screen"
-                title="Full screen"
-                className="press absolute right-sm bottom-sm flex size-10 cursor-pointer items-center justify-center rounded-full bg-[#023047]/70 text-white hover:bg-[#023047]/90"
-              >
-                <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                {fullScreen ? <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" /> : <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />}
-              </svg>
-              </button>
+              // The player's own round buttons, bottom right: Phone view (tall videos) and Full screen
+              <div className="absolute right-sm bottom-sm flex items-center gap-xs">
+                {zoneShape && (
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={phoneView}
+                    aria-label="Phone view"
+                    title="Phone view: see what a phone app's buttons and caption cover"
+                    onClick={() => setPhoneView(!phoneView)}
+                    className={`press flex size-10 cursor-pointer items-center justify-center rounded-full text-white ${phoneView ? 'bg-teal hover:bg-teal/90' : 'bg-[#023047]/70 hover:bg-[#023047]/90'}`}
+                  >
+                    <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                      <rect x="6" y="2" width="12" height="20" rx="3" />
+                      <path d="M11 18h2" />
+                    </svg>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={toggleFullScreen}
+                  aria-label="Full screen"
+                  title="Full screen"
+                  className="press flex size-10 cursor-pointer items-center justify-center rounded-full bg-[#023047]/70 text-white hover:bg-[#023047]/90"
+                >
+                  <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                    <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
+                  </svg>
+                </button>
+              </div>
             )}
           </div>
 
-          {/* The player bar: play and time on the left, the cutting tools after, each with its key */}
-          <div className="flex flex-wrap items-center gap-sm" role="toolbar" aria-label="Editing tools" data-editor-keys>
+          {/* The player bar, one row: play and time on the left, the cutting tools on the right as icons.
+              Each tool shows its name and key on hover and on keyboard focus. */}
+          <div className="flex items-center gap-sm" role="toolbar" aria-label="Editing tools" data-editor-keys>
             <button
               type="button"
               className="press inline-flex shrink-0 cursor-pointer items-center gap-xs rounded-pill border-2 border-navy bg-navy px-md py-xs text-[0.9375rem] font-semibold text-cream"
@@ -800,7 +856,7 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
               )}
               {playing ? 'Pause' : 'Play'}
             </button>
-            <span className="min-w-[128px] px-sm text-[0.9375rem] font-semibold text-navy tabular-nums">
+            <span className="shrink-0 px-xs text-[0.9375rem] font-semibold whitespace-nowrap text-navy tabular-nums">
               <span aria-hidden>
                 {clock(time)} / {clock(total)}
               </span>
@@ -809,29 +865,31 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
               </span>
             </span>
             {/* The cutting tools, together on the right */}
-            <div className="ml-auto flex items-center gap-sm">
-            <button type="button" className={BAR_TOOL} onClick={undo} aria-keyshortcuts="Control+Z" title="Undo (Ctrl+Z)" disabled={!canUndo || busy}>
-              <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M9 14L4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" /></svg>
-              Undo
-            </button>
-            <button type="button" className={BAR_TOOL} onClick={redo} aria-keyshortcuts="Control+Shift+Z Control+Y" title="Redo (Ctrl+Shift+Z)" disabled={!canRedo || busy}>
-              <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M15 14l5-5-5-5" /><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" /></svg>
-              Redo
-            </button>
-            <button type="button" className={BAR_TOOL} onClick={split} aria-keyshortcuts="S" disabled={busy}>
-              <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><circle cx="6" cy="6" r="3" /><circle cx="6" cy="18" r="3" /><path d="M20 4L8.1 15.9M14.5 14.5L20 20M8.1 8.1L12 12" /></svg>
-              Split
-              <kbd aria-hidden className={KEY}>S</kbd>
-            </button>
-            <button type="button" className={BAR_TOOL} onClick={removeSelected} aria-keyshortcuts="Delete" disabled={!selected || busy}>
-              <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" /></svg>
-              Delete
-              <kbd aria-hidden className={KEY}>Del</kbd>
-            </button>
-            <button type="button" className={BAR_TOOL} onClick={cutPauses} disabled={findingPauses || !probe.hasAudio || busy}>
-              <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M12 3l1.8 4.2L18 9l-4.2 1.8L12 15l-1.8-4.2L6 9l4.2-1.8zM19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z" /></svg>
-              {findingPauses ? 'Finding pauses...' : 'Cut pauses'}
-            </button>
+            <div className="ml-auto flex items-center gap-xs">
+              <IconTool name="Undo" tip="Undo (Ctrl+Z)" keys="Control+Z" onClick={undo} disabled={!canUndo || busy}>
+                <path d="M9 14L4 9l5-5" />
+                <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
+              </IconTool>
+              <IconTool name="Redo" tip="Redo (Ctrl+Shift+Z)" keys="Control+Shift+Z Control+Y" onClick={redo} disabled={!canRedo || busy}>
+                <path d="M15 14l5-5-5-5" />
+                <path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" />
+              </IconTool>
+              <IconTool name="Split" tip="Split (S)" keys="S" onClick={split} disabled={busy}>
+                <circle cx="6" cy="6" r="3" />
+                <circle cx="6" cy="18" r="3" />
+                <path d="M20 4L8.1 15.9M14.5 14.5L20 20M8.1 8.1L12 12" />
+              </IconTool>
+              <IconTool name="Delete" tip="Delete (Del)" keys="Delete" onClick={removeSelected} disabled={!selected || busy}>
+                <path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" />
+              </IconTool>
+              <IconTool
+                name={findingPauses ? 'Finding pauses...' : 'Cut pauses'}
+                tip={findingPauses ? 'Finding pauses...' : 'Cut pauses'}
+                onClick={cutPauses}
+                disabled={findingPauses || !probe.hasAudio || busy}
+              >
+                <path d="M12 3l1.8 4.2L18 9l-4.2 1.8L12 15l-1.8-4.2L6 9l4.2-1.8zM19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z" />
+              </IconTool>
             </div>
           </div>
 
@@ -843,9 +901,56 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
           )}
         </div>
 
+        {/* Side panel folded: a rail like the main sidebar's small one (no box, label under the
+            icon, a sky blob on the open tab). Clicking a tab opens the panel there */}
+        {!panelOpen && (
+          <aside className="flex w-[80px] shrink-0 flex-col items-center gap-xs" aria-label="Editor options">
+            <button
+              type="button"
+              onClick={() => setPanelOpen(true)}
+              aria-label="Show the side panel"
+              title="Show the side panel"
+              className={PANEL_TOGGLE}
+            >
+              {PANEL_ICON}
+            </button>
+            {PANEL_TABS.map((t) => {
+              const isOpen = tab === t.id
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => {
+                    setTab(t.id)
+                    setPanelOpen(true)
+                  }}
+                  className={`press relative flex w-full cursor-pointer flex-col items-center gap-[2px] rounded-md px-xs py-sm text-center text-[0.75rem] font-semibold leading-tight ${isOpen ? 'text-navy' : 'text-navy-body hover:bg-navy/5 hover:text-navy'}`}
+                >
+                  {/* The landing page's hand-drawn circle around the open tab */}
+                  {isOpen && <HandCircle className="inset-x-1 inset-y-0.5 h-[calc(100%-4px)] w-[calc(100%-8px)]" />}
+                  {t.icon}
+                  <span>{t.name}</span>
+                </button>
+              )
+            })}
+          </aside>
+        )}
+
         {/* Side panel: tabs on top, one column under them, scrolls on its own */}
-        <aside className="flex w-[360px] shrink-0 flex-col overflow-hidden rounded-lg border-2 border-line bg-card" aria-label="Editor options">
-          <div role="tablist" aria-label="Editor tools" className="grid shrink-0 grid-cols-5 gap-xs border-b-2 border-line p-sm">
+        {panelOpen && (
+        <aside className="flex w-[380px] shrink-0 flex-col overflow-hidden rounded-lg border-2 border-line bg-card" aria-label="Editor options">
+          {/* The fold button first, like the menu button before the main sidebar, then the tabs */}
+          <div className="flex shrink-0 items-center gap-xs border-b-2 border-line p-sm">
+          <button
+            type="button"
+            onClick={() => setPanelOpen(false)}
+            aria-label="Hide the side panel"
+            title="Hide the side panel"
+            className={PANEL_TOGGLE}
+          >
+            {PANEL_ICON}
+          </button>
+          <div role="tablist" aria-label="Editor tools" className="grid min-w-0 flex-1 grid-cols-5 gap-xs">
             {PANEL_TABS.map((t) => (
               <button
                 key={t.id}
@@ -855,12 +960,15 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
                 aria-selected={tab === t.id}
                 aria-controls={`panel-${t.id}`}
                 onClick={() => setTab(t.id)}
-                className={`press flex cursor-pointer flex-col items-center gap-1 rounded-md border-2 px-xs py-sm text-[0.8125rem] font-semibold transition-colors duration-150 ${tab === t.id ? 'border-navy bg-sky-soft text-navy dark:bg-teal/25' : 'border-transparent text-navy-body hover:border-line hover:text-navy'}`}
+                className={`press relative flex cursor-pointer flex-col items-center gap-1 rounded-md px-xs py-sm text-[0.8125rem] font-semibold transition-colors duration-150 ${tab === t.id ? 'text-navy' : 'text-navy-body hover:bg-navy/5 hover:text-navy'}`}
               >
+                {/* The landing page's hand-drawn circle around the open tab */}
+                {tab === t.id && <HandCircle className="inset-0 h-full w-full" />}
                 {t.icon}
                 {t.name}
               </button>
             ))}
+          </div>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto p-md">
               {tab === 'voice' && (
@@ -924,10 +1032,8 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
               {tab === 'text' && (
                 <div role="tabpanel" id="panel-text" aria-labelledby="tab-text">
                   <TextPanel
-                    clips={timeline.text ?? []}
-                    time={time}
-                    total={total}
-                    onChange={(text) => setTimeline({ ...latest.current.timeline, text })}
+                    count={(timeline.text ?? []).length}
+                    onAdd={addText}
                     disabled={busy}
                   />
                 </div>
@@ -938,7 +1044,7 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
                   <SubSection title="Volume">
                 <Volume label="Video sound" value={timeline.volume.video} onChange={(video) => vol({ video })} />
                 <Volume label="Voice" value={timeline.volume.voice} onChange={(voice) => vol({ voice })} />
-                <Volume label="Music and sound" value={timeline.volume.sound} onChange={(sound) => vol({ sound })} />
+                <Volume label="Music & sound" value={timeline.volume.sound} onChange={(sound) => vol({ sound })} />
                 <Toggle
                   label="Music dips under voice"
                   hint="Music and effects go quieter while someone talks."
@@ -956,10 +1062,10 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
                 />
               </SubSection>
 
-              <SubSection title="Wrenn logo">
+              <SubSection title="Wrenn watermark">
                 <Toggle
-                  label="Show the Wrenn logo"
-                  hint="On the last second of your video. Same switch as in Settings."
+                  label="Show the Wrenn watermark"
+                  hint="A small watermark on the last second of your video. Same switch as in Settings."
                   checked={watermark}
                   onChange={(on) => {
                     setProblem('')
@@ -997,6 +1103,7 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
               )}
           </div>
         </aside>
+        )}
       </div>
 
       <div className="mt-md shrink-0" data-editor-keys>
@@ -1015,7 +1122,7 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
       {[...timeline.voice, ...timeline.sound].map((clip) => (
         <audio
           key={clip.id}
-          src={clip.url}
+          src={clip.url || undefined}
           preload="auto"
           ref={(el) => {
             if (el) audioEls.current.set(clip.id, el)

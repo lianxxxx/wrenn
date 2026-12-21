@@ -98,14 +98,14 @@ test('the More tab switch is the Settings switch', async () => {
   await page.getByRole('button', { name: 'Open the editor' }).click()
   await page.getByRole('tab', { name: 'More' }).click()
 
-  const mark = page.getByRole('switch', { name: 'Show the Wrenn logo' })
+  const mark = page.getByRole('switch', { name: 'Show the Wrenn watermark' })
   await expect(mark).toHaveAttribute('aria-checked', 'true')
   await mark.click()
   await expect(mark).toHaveAttribute('aria-checked', 'false')
   await expect.poll(() => JSON.parse(readFileSync(join(dirs.userData, 'settings.json'), 'utf8')).watermark).toBe(false)
 
   await page.getByRole('button', { name: 'Settings' }).first().click()
-  await expect(page.getByRole('switch', { name: 'Show the Wrenn logo' })).toHaveAttribute('aria-checked', 'false')
+  await expect(page.getByRole('switch', { name: 'Show the Wrenn watermark' })).toHaveAttribute('aria-checked', 'false')
 })
 
 test('switch on: the logo shows on the last second only', async () => {

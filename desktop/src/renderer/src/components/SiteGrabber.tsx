@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Button } from './Button'
 import { Spinner } from './Spinner'
 import { TextField } from './TextField'
-import { cleanError, type SiteBrand, type SiteGrab } from '../data'
+import { cleanError, type GrabbedFile, type SiteBrand, type SiteGrab } from '../data'
 import { MAX_SITE_URL } from '../../../shared/limits'
 
 type Props = {
@@ -14,18 +14,24 @@ type Props = {
   withPhotos: boolean
   onGrabbed: (grab: SiteGrab) => void
   onClearSite: () => void
+  // "Record a demo" finished: a screen recording of the site, to add to the recordings.
+  // Only for templates with a screenshots box.
+  onDemo?: (file: GrabbedFile) => void
 }
 
 // "Grab from my site": paste a link, and Wrenn takes the screenshots, logo, colors and fonts.
 // The files land in the boxes below like normal uploads, so the user can remove any.
-export function SiteGrabber({ url, onUrl, site, withPhotos, onGrabbed, onClearSite }: Props) {
-  const [grabbing, setGrabbing] = useState(false)
+// "Record a demo": the same link, scrolled through with a soft cursor and saved as a recording.
+export function SiteGrabber({ url, onUrl, site, withPhotos, onGrabbed, onClearSite, onDemo }: Props) {
+  // What Wrenn is doing with the site right now (one at a time)
+  const [busy, setBusy] = useState<'grab' | 'demo' | null>(null)
+  const grabbing = busy !== null
   const [error, setError] = useState('')
   const [added, setAdded] = useState('')
 
   async function grab() {
     if (grabbing || url.trim() === '') return
-    setGrabbing(true)
+    setBusy('grab')
     setError('')
     setAdded('')
     try {
@@ -35,7 +41,22 @@ export function SiteGrabber({ url, onUrl, site, withPhotos, onGrabbed, onClearSi
     } catch (e) {
       setError(cleanError(e))
     } finally {
-      setGrabbing(false)
+      setBusy(null)
+    }
+  }
+
+  async function recordDemo() {
+    if (grabbing || url.trim() === '' || !onDemo) return
+    setBusy('demo')
+    setError('')
+    setAdded('')
+    try {
+      onDemo(await window.api.recordSiteDemo(url.trim()))
+      setAdded('Added a demo video of your site.')
+    } catch (e) {
+      setError(cleanError(e))
+    } finally {
+      setBusy(null)
     }
   }
 
@@ -61,21 +82,40 @@ export function SiteGrabber({ url, onUrl, site, withPhotos, onGrabbed, onClearSi
         }}
       />
       {/* aria-disabled while grabbing (grab() ignores extra clicks), so the button keeps focus */}
-      <Button
-        variant="ghost"
-        className="mt-sm aria-disabled:cursor-not-allowed aria-disabled:opacity-40"
-        onClick={grab}
-        aria-disabled={grabbing || undefined}
-        disabled={!grabbing && url.trim() === ''}
-      >
-        {grabbing ? 'Grabbing...' : 'Grab from my site'}
-      </Button>
+      <div className="mt-sm flex flex-wrap gap-sm">
+        <Button
+          variant="ghost"
+          className="aria-disabled:cursor-not-allowed aria-disabled:opacity-40"
+          onClick={grab}
+          aria-disabled={grabbing || undefined}
+          disabled={!grabbing && url.trim() === ''}
+        >
+          {busy === 'grab' ? 'Grabbing...' : 'Grab from my site'}
+        </Button>
+        {onDemo && (
+          <Button
+            variant="ghost"
+            className="aria-disabled:cursor-not-allowed aria-disabled:opacity-40"
+            onClick={recordDemo}
+            aria-disabled={grabbing || undefined}
+            disabled={!grabbing && url.trim() === ''}
+          >
+            {busy === 'demo' ? 'Recording...' : 'Record a demo'}
+          </Button>
+        )}
+      </div>
 
       <div aria-live="polite">
-        {grabbing && (
+        {busy === 'grab' && (
           <p className="mt-sm flex items-center gap-sm text-[0.9375rem] text-navy-body">
             <Spinner className="size-5" />
             Looking at your site. This takes about 20 seconds.
+          </p>
+        )}
+        {busy === 'demo' && (
+          <p className="mt-sm flex items-center gap-sm text-[0.9375rem] text-navy-body">
+            <Spinner className="size-5" />
+            Scrolling through your site and recording it. This takes about a minute.
           </p>
         )}
         {added && !grabbing && <p className="mt-sm text-[0.9375rem] text-navy-body">{added}</p>}

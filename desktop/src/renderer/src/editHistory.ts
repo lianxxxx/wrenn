@@ -62,6 +62,11 @@ export function useEditHistory(current: EditDraft, setDraft: (d: EditDraft) => v
     [setDraft]
   )
 
+  /** The next change starts its own step (adding or deleting something is never part of a drag or typing) */
+  const step = useCallback(() => {
+    lastChange.current = 0
+  }, [])
+
   const undo = useCallback(() => move(past, future), [move])
   const redo = useCallback(() => move(future, past), [move])
 
@@ -73,5 +78,5 @@ export function useEditHistory(current: EditDraft, setDraft: (d: EditDraft) => v
     setVersion((v) => v + 1)
   }, [])
 
-  return { record, undo, redo, reset, canUndo: past.current.length > 0, canRedo: future.current.length > 0 }
+  return { record, undo, redo, reset, step, canUndo: past.current.length > 0, canRedo: future.current.length > 0 }
 }

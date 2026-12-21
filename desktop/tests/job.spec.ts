@@ -114,6 +114,34 @@ test('extra instructions go at the end of CLAUDE.md, labelled, and only when typ
   expect(claudeMd(blank.jobId)).not.toContain('Extra instructions from the user')
 })
 
+test('a GitHub release goes in brief.json and adds the What\'s new section, odd fields are dropped', async () => {
+  const claudeMd = (jobId: string): string => readFileSync(join(dirs.userData, 'jobs', jobId, 'CLAUDE.md'), 'utf8')
+  const release = {
+    repo: 'lian/wrenn',
+    version: 'v1.2.0',
+    name: 'Wrenn 1.2',
+    url: 'https://github.com/lian/wrenn/releases/tag/v1.2.0',
+    changes: ['Launch pack', '  Phone view  ', '', 42, 'x'.repeat(500)],
+    extra: 'dropped'
+  }
+  const { jobId } = await startAndCancel({ release })
+  expect(readBrief(jobId).release).toEqual({
+    repo: 'lian/wrenn',
+    version: 'v1.2.0',
+    name: 'Wrenn 1.2',
+    url: 'https://github.com/lian/wrenn/releases/tag/v1.2.0',
+    changes: ['Launch pack', 'Phone view', 'x'.repeat(140)]
+  })
+  const text = claudeMd(jobId)
+  expect(text).toContain("## What's new: a release video")
+  expect(readFileSync(join(dirs.userData, 'jobs', jobId, 'AGENTS.md'), 'utf8')).toBe(text)
+
+  // No usable changes: no release at all
+  const empty = await startAndCancel({ release: { repo: 'lian/wrenn', version: 'v1', changes: [] } })
+  expect(readBrief(empty.jobId)).not.toHaveProperty('release')
+  expect(claudeMd(empty.jobId)).not.toContain("## What's new")
+})
+
 // The first time left for a 15 second video, from timings.json (see main/timings.ts).
 // It's sent right as the job starts, so it can be a second or so under the full guess.
 async function firstSecondsLeft(): Promise<number> {

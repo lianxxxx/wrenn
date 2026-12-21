@@ -4,11 +4,12 @@ import { StoppedNote } from '../components/CancelButton'
 import { FileDrop } from '../components/FileDrop'
 import { ScreenTitle } from '../components/ScreenTitle'
 import { SiteGrabber } from '../components/SiteGrabber'
+import { ReleaseReader } from '../components/ReleaseReader'
 import { SubtitleOptions } from '../components/SubtitleOptions'
 import { TextArea } from '../components/TextArea'
 import { TextField } from '../components/TextField'
 import { Toggle } from '../components/Toggle'
-import { songTypes, type SiteGrab, type TemplateDraft } from '../data'
+import { songTypes, type GrabbedFile, type SiteGrab, type TemplateDraft } from '../data'
 import { MAX_ABOUT, MAX_EXTRA } from '../../../shared/limits'
 import { brandColorOf } from '../../../shared/subtitles'
 import { rulesFor } from '../../../shared/templates'
@@ -18,6 +19,8 @@ type Props = {
   onChange: (changes: Partial<TemplateDraft>) => void
   // "Grab from my site" finished: add its files, colors and fonts to the draft
   onSiteGrabbed: (grab: SiteGrab) => void
+  // "Record a demo" finished: add the video to the recordings
+  onDemoRecorded: (demo: GrabbedFile) => void
   onBack: () => void
   onGenerate: () => void
   // True while Wrenn is setting up the job (before the Generating screen)
@@ -31,7 +34,7 @@ type Props = {
 }
 
 // Step 3 of the template path: your files and a few words.
-export function TemplateUpload({ draft, onChange, onSiteGrabbed, onBack, onGenerate, starting, grabbing = false, error, stopped = false }: Props) {
+export function TemplateUpload({ draft, onChange, onSiteGrabbed, onDemoRecorded, onBack, onGenerate, starting, grabbing = false, error, stopped = false }: Props) {
   // What this template needs: screenshots, a logo, or the user's own words
   const { needs } = rulesFor(draft.templateId)
   // Read once when the screen opens. It never changes after, so clearing the box doesn't snap it shut.
@@ -145,6 +148,15 @@ export function TemplateUpload({ draft, onChange, onSiteGrabbed, onBack, onGener
           withPhotos={needs === 'screens'}
           onGrabbed={onSiteGrabbed}
           onClearSite={() => onChange({ site: undefined })}
+          onDemo={needs === 'screens' ? onDemoRecorded : undefined}
+        />
+        <ReleaseReader
+          url={draft.releaseUrl}
+          onUrl={(releaseUrl) => onChange({ releaseUrl })}
+          release={draft.release}
+          // No brand name yet: the repo's name is a good start
+          onRelease={(release) => onChange({ release, ...(draft.brandName.trim() ? {} : { brandName: release.repo.split('/')[1] }) })}
+          onClear={() => onChange({ release: undefined })}
         />
         {needs === 'logo' && (
           <FileDrop

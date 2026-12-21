@@ -30,7 +30,7 @@ const TOTAL_TIMEOUT_MS = 90_000
 // After a timeout, how long to wait for the grab to stop before tidying up anyway
 const GIVE_UP_MS = 15_000
 // After loading, wait a moment for fonts, lazy pictures and intro animations
-const SETTLE_MS = 1500
+export const SETTLE_MS = 1500
 // After each scroll, wait for lazy content and scroll animations
 const SCROLL_WAIT_MS = 700
 // Screenshots per size, top to bottom
@@ -114,7 +114,7 @@ async function isPublicUrl(url: URL): Promise<boolean> {
 // The hidden window
 // ---------------------------------------------------------------------------
 
-function wait(ms: number): Promise<void> {
+export function wait(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
@@ -189,12 +189,12 @@ function makeHiddenWindow(ses: Session): BrowserWindow {
 }
 
 // Chrome DevTools commands (emulation and screenshots), sent through Electron's debugger
-async function cdp<T = unknown>(wc: WebContents, method: string, params: Record<string, unknown> = {}): Promise<T> {
+export async function cdp<T = unknown>(wc: WebContents, method: string, params: Record<string, unknown> = {}): Promise<T> {
   return (await wc.debugger.sendCommand(method, params)) as T
 }
 
 // Opens the address. Waits for the page, or at least its HTML, for up to 30 seconds.
-async function openPage(wc: WebContents, url: string): Promise<void> {
+export async function openPage(wc: WebContents, url: string): Promise<void> {
   let domReady = false
   // A real failure (no such site, connection refused), not the "aborted" some redirects give
   let failed = false
@@ -413,7 +413,7 @@ function logoExt(type: string, address: string): string | null {
 }
 
 // A safe file name part, like "Inter" or "Open-Sans"
-function namePart(text: string): string {
+export function namePart(text: string): string {
   return text.replace(/[^a-z0-9]+/gi, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'font'
 }
 
@@ -521,7 +521,17 @@ async function runGrab(url: URL, dir: string, ses: Session, wc: WebContents, sto
   }
 }
 
-export async function grabSite(input: unknown): Promise<SiteGrab> {
+export function grabSite(input: unknown): Promise<SiteGrab> {
+  return withGrabWindow(input, runGrab, TOTAL_TIMEOUT_MS)
+}
+
+// What runs in the hidden window: the grab above, or "Record a demo" (siteDemo.ts).
+// dir is a new, empty folder in userData/grabs/ for its files.
+export type GrabRun<T> = (url: URL, dir: string, ses: Session, wc: WebContents, stop: AbortSignal) => Promise<T>
+
+// Checks the address (public sites only), then runs one job in the locked-down hidden window,
+// one at a time. Any failure becomes the same plain message. Always tidies up after.
+export async function withGrabWindow<T>(input: unknown, run: GrabRun<T>, totalMs: number): Promise<T> {
   if (busy) throw new Error('Wrenn is already looking at a site. Give it a moment.')
   // Set before anything waits, so two quick clicks can't both start a grab
   busy = true
@@ -530,15 +540,15 @@ export async function grabSite(input: unknown): Promise<SiteGrab> {
     if (!url) throw new Error('That link doesn\'t look right. Try one like https://yoursite.com.')
     lookups.clear()
     if (!(await isPublicUrl(url))) throw new Error('Wrenn can only open public websites, not pages on this computer or your home network.')
-    return await grabInWindow(url)
+    return await runInWindow(url, run, totalMs)
   } finally {
     busy = false
     lookups.clear()
   }
 }
 
-// Opens the hidden window, runs the grab, and always tidies up after
-async function grabInWindow(url: URL): Promise<SiteGrab> {
+// Opens the hidden window, runs the job, and always tidies up after
+async function runInWindow<T>(url: URL, run: GrabRun<T>, totalMs: number): Promise<T> {
   const id = `${Date.now()}-${randomBytes(3).toString('hex')}`
   const dir = join(grabsDir(), id)
   const ses = grabSession()
@@ -548,13 +558,13 @@ async function grabInWindow(url: URL): Promise<SiteGrab> {
   // On a timeout, stop tells the downloads to give up, so the grab really ends
   const stop = new AbortController()
   let timer: NodeJS.Timeout | undefined
-  const grab = runGrab(url, dir, ses, wc, stop.signal)
+  const grab = run(url, dir, ses, wc, stop.signal)
   try {
     const tooLong = new Promise<never>((_, reject) => {
       timer = setTimeout(() => {
         stop.abort()
         reject(new Error('The whole grab took too long.'))
-      }, TOTAL_TIMEOUT_MS)
+      }, totalMs)
     })
     return await Promise.race([grab, tooLong])
   } catch (error) {

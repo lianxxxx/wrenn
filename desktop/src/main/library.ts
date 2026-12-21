@@ -7,6 +7,8 @@ import { mkdirSync, promises as fs } from 'fs'
 import { basename, join } from 'path'
 
 import type { SizeId, VideoInfo } from '../preload'
+import type { PostCaption } from '../shared/caption'
+import { cleanCaption } from './caption'
 
 // Every video size. jobs.ts uses it too, to check the size a new job asks for.
 export const SIZES: SizeId[] = ['reels', 'feed', 'square', 'youtube']
@@ -20,6 +22,8 @@ type Sidecar = {
   title?: string
   // True when the Wrenn logo was put on its last second. Older videos don't say.
   watermark?: boolean
+  // The text to post with it (caption.ts). Older videos and edits don't have one.
+  caption?: PostCaption
 }
 
 // Where Wrenn saves videos. Makes the folder if it isn't there yet.
@@ -44,7 +48,8 @@ function toVideoInfo(filePath: string, data: Sidecar): VideoInfo {
     kind: data.kind,
     size: data.size,
     createdAt: data.createdAt,
-    title: data.title
+    title: data.title,
+    caption: data.caption
   }
 }
 
@@ -56,13 +61,15 @@ export async function addVideo(info: {
   title?: string
   createdAt: Date
   watermark: boolean
+  caption?: PostCaption
 }): Promise<VideoInfo> {
   const data: Sidecar = {
     kind: info.kind,
     size: info.size,
     createdAt: info.createdAt.toISOString(),
     title: info.title?.trim() || undefined,
-    watermark: info.watermark
+    watermark: info.watermark,
+    caption: info.caption
   }
   await fs.writeFile(sidecarPath(info.filePath), JSON.stringify(data, null, 2), 'utf8')
   return toVideoInfo(info.filePath, data)
@@ -94,6 +101,26 @@ export async function hasWrennMark(videoPath: string): Promise<boolean> {
   return sidecar !== null && sidecar.watermark !== false
 }
 
+/**
+ * The full path of a video in the output folder, from its file name (what the screens know).
+ * Throws for anything else: a path, another folder, a file that isn't there.
+ */
+export async function videoPathFor(fileName: unknown): Promise<string> {
+  if (typeof fileName !== 'string' || basename(fileName) !== fileName || !fileName.toLowerCase().endsWith('.mp4')) {
+    throw new Error("Couldn't find that video.")
+  }
+  const filePath = join(outputDir(), fileName)
+  const stats = await fs.stat(filePath).catch(() => null)
+  if (!stats?.isFile()) throw new Error("Couldn't find that video.")
+  return filePath
+}
+
+// The launch pack's folder for a video: "Trackr 2026-11-07 14-03-22 launch pack", next to it.
+// listVideos only reads .mp4 files right in the output folder, so it never shows up as a video.
+export function launchPackFolder(videoPath: string): string {
+  return join(outputDir(), `${basename(videoPath).replace(/\.mp4$/i, '')} launch pack`)
+}
+
 // Every .mp4 directly inside the output folder, newest first
 export async function listVideos(): Promise<VideoInfo[]> {
   const dir = outputDir()
@@ -123,7 +150,10 @@ export async function listVideos(): Promise<VideoInfo[]> {
 
       const title = typeof sidecar?.title === 'string' && sidecar.title.trim() ? sidecar.title.trim().slice(0, 80) : undefined
 
-      videos.push(toVideoInfo(filePath, { kind, size, createdAt, title }))
+      // Checked again: the sidecar is a plain file anyone could change
+      const caption = cleanCaption(sidecar?.caption) ?? undefined
+
+      videos.push(toVideoInfo(filePath, { kind, size, createdAt, title, caption }))
     } catch {
       // Can't read this file (locked, deleted mid-scan): skip it
     }

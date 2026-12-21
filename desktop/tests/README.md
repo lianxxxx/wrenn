@@ -140,7 +140,7 @@ If a test fails, Playwright tries it once more. A test that passes on the second
 - The "provider" is a fake server on 127.0.0.1 that plays a scripted conversation. No real key, nothing sent anywhere.
 - **A whole run.** The model lists files, reads wrenn.js, writes the scene and sound.json, and calls done: the files are written, done.json says ok, every call has the key and the model, the first call has the template rules, the brief and the screenshot as a picture. A model that can't see pictures only gets their names. done with ok false passes the reason on. A reply with no tool calls after the scene is written counts as done. The loop stops after 12 calls. The look check run sends the stills and the review prompt. Cancel stops it.
 - **Errors.** 429 says the daily limit is used up, 401, 403 and Google's 400 "API key not valid" say the key is wrong, 500 says try again, an error inside a 200 answer is read too, no server says no internet. The messages never hold the key.
-- **File tools.** Full paths, "..", drive letters and links (junctions) out of the folder are turned down. Writes only go to scene/ and done.json, never to brief.json, assets, wrenn.js, vendor or fonts. The model gets a plain error back and nothing is written. done is refused until scene/index.html exists.
+- **File tools.** Full paths, "..", drive letters and links (junctions) out of the folder are turned down. Writes only go to scene/, caption.json and done.json, never to brief.json, assets, wrenn.js, vendor or fonts. The model gets a plain error back and nothing is written. done is refused until scene/index.html exists.
 - **Models.** OpenRouter: only free models (":free") that can use tools, junk ids dropped, the best known one first with "Best videos". Gemini: the newest plain Flash, else another Flash that isn't for speech or pictures.
 
 `free-app.spec.ts` (the free AI in the app, with a fake OpenRouter on 127.0.0.1)
@@ -197,3 +197,33 @@ If a test fails, Playwright tries it once more. A test that passes on the second
 - **Writing down the talk** and **a whole job** (both need `WRENN_TEST_MODELS_DIR`, like above). transcript.json has the words and lines, brief.json gets `talk`, `subtitles.band` and `motion`, then the AI starts. The whole job renders, burns the subtitles in and uses the talk as the sound.
 
 To run the speech tests, download the model once by turning on subtitles in the app, then point the tests at the app's own models folder, for example `WRENN_TEST_MODELS_DIR=%APPDATA%\wrenn\models`.
+
+`safe-zones.spec.ts` (Phone view)
+
+- **The outline.** Every box stays inside the frame. Reels has the buttons column and the caption, square and wide videos get nothing.
+- **Done and the editor.** The "Phone view" switch shows and hides the outline on a tall video. A YouTube video has no switch.
+
+`caption.spec.ts` (the text to post with the video)
+
+- **Checking caption.json.** A good file is kept and hashtags get a "#" and lose their spaces. A broken or empty file gives nothing. Long text is cut to each app's limit (X counts the hashtags too), at most 5 hashtags, no repeats, no odd characters.
+- **A whole job** with the working fake Claude Code: CLAUDE.md and AGENTS.md ask for caption.json, the caption is kept with the video, and on the Done screen Copy puts it on the clipboard. The X tab shows its own text.
+
+`launch-pack.spec.ts` (README GIF and share pictures)
+
+- **The plan.** The loop comes from the middle and never shows the last second (the Wrenn mark). Four files, the pictures are 1200x630 and 1270x760, no added text, and the GIF uses its own colors (palettegen).
+- **For real** on a tall test video: all four files, the right sizes, all under 10 MB. A file that isn't a video gets a plain message.
+- **Done.** "Make launch pack" saves the folder next to the video, and the folder doesn't show up as a video.
+
+`github-release.spec.ts` ("GitHub release", with a fake GitHub API on 127.0.0.1)
+
+- **Links.** Release, repo, `.git` and `/releases` links are understood. Other sites, logins in the link and odd paths are turned down.
+- **Release notes** become a few short plain lines: no headings, pictures, HTML, link addresses, "by @name" credits or "New Contributors".
+- **The API.** The latest release, a tagged one, not found, and rate limited ("GitHub is busy"). The real GitHub is never called: `WRENN_TEST_GITHUB_API` points the app at the fake (or at an address that goes nowhere).
+- **Step 3.** Paste a link, Read release shows the version and changes, and "Don't use this release" clears it.
+- In `job.spec.ts`: the release goes in brief.json (cleaned) and adds the "What's new" section to CLAUDE.md and AGENTS.md.
+
+`site-demo.spec.ts` ("Record a demo")
+
+- **The path.** Starts at the top, ends at the bottom, never scrolls back or past the end. Long pages are cut, short pages still make a few seconds. The cursor stays away from the corners and edges, taps a button it visits, and the same time always gives the same frame.
+- **For real** on a test page served on 127.0.0.1 (with a fake cookie banner): Record a demo adds the video, and it's an H.264 MP4 of 1280x800 and 6 to 20 seconds.
+- **Private addresses** (192.168.x.x) get "Wrenn can only open public websites".
