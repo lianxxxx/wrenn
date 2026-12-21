@@ -339,6 +339,9 @@ test('writes only go to scene/ and done.json, and never to the parts Wrenn needs
     }
     writeJobFile(dir, 'scene/parts/extra.css', 'body {}')
     expect(readFileSync(join(dir, 'scene', 'parts', 'extra.css'), 'utf8')).toBe('body {}')
+    // The post caption goes next to done.json
+    writeJobFile(dir, 'caption.json', '{}')
+    expect(readFileSync(join(dir, 'caption.json'), 'utf8')).toBe('{}')
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

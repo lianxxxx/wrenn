@@ -100,7 +100,7 @@ export function readJobFile(dir: string, rel: unknown): string {
   return `${text.slice(0, MAX_READ_CHARS)}\n\n(The file is longer: only the first ${MAX_READ_CHARS} characters are shown.)`
 }
 
-// Where the template lets the AI write: scene/ (but not Wrenn's own helpers in it) and done.json.
+// Where the template lets the AI write: scene/ (but not Wrenn's own helpers in it), caption.json and done.json.
 // Windows and Mac ignore upper and lower case, and Windows drops dots and spaces at the end of a
 // name, so "scene/Wrenn.js." is the same file as "scene/wrenn.js": compare that way.
 function writeAllowed(path: string): boolean {
@@ -108,7 +108,8 @@ function writeAllowed(path: string): boolean {
     .split('/')
     .map((part) => part.toLowerCase().replace(/[. ]+$/, ''))
     .join('/')
-  if (clean === 'done.json') return true
+  // done.json, and caption.json: the text to post with the video (see caption.ts)
+  if (clean === 'done.json' || clean === 'caption.json') return true
   if (!clean.startsWith('scene/')) return false
   if (clean === 'scene/wrenn.js' || clean.startsWith('scene/vendor/') || clean.startsWith('scene/fonts/')) return false
   return true
@@ -118,7 +119,7 @@ export function writeJobFile(dir: string, rel: unknown, content: unknown): strin
   const full = safeJobPath(dir, rel)
   const clean = cleanRelative(rel)
   if (!writeAllowed(clean)) {
-    throw new FileToolError('You may only write files in scene/ (not scene/wrenn.js, scene/vendor/ or scene/fonts/), and done.json.')
+    throw new FileToolError('You may only write files in scene/ (not scene/wrenn.js, scene/vendor/ or scene/fonts/), caption.json and done.json.')
   }
   if (typeof content !== 'string') throw new FileToolError('content must be the whole file as text.')
   if (content.length > MAX_WRITE_CHARS) throw new FileToolError('That file is too big.')
