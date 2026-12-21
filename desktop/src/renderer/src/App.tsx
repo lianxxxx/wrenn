@@ -4,8 +4,10 @@ import { Header } from './components/Header'
 import { Sidebar, TopBar, useSidebarSmall, type NavId } from './components/Sidebar'
 import { UpdateBanner } from './components/UpdateBanner'
 import {
+  applyDemo,
   applyGrab,
   cleanError,
+  type GrabbedFile,
   type CustomTemplate,
   draftFiles,
   draftMusic,
@@ -118,6 +120,8 @@ function App() {
   const updateTemplate = (changes: Partial<TemplateDraft>) => setTemplateDraft((d) => ({ ...d, ...changes }))
   // "Grab from my site" finished. Uses the newest draft, since the grab takes a while.
   const applySiteGrab = (grab: SiteGrab) => setTemplateDraft((d) => applyGrab(d, grab))
+  // "Record a demo" finished (it takes a minute): same, the newest draft
+  const applySiteDemo = (demo: GrabbedFile) => setTemplateDraft((d) => applyDemo(d, demo))
   // Stays the same function between renders, so the editor's effects don't run again for nothing
   // Undo and redo in the editor (editHistory.ts). A new video starts with no steps.
   const editHistory = useEditHistory(editDraft, setEditDraft)
@@ -291,7 +295,8 @@ function App() {
         ...draftMusic(draft),
         ...draftVoice(draft),
         ...draftTalk(draft),
-        ...(draft.site ? { site: draft.site } : {})
+        ...(draft.site ? { site: draft.site } : {}),
+        ...(draft.release ? { release: draft.release } : {})
       }
       const { jobId } = await window.api.startJob(request)
       jobIdRef.current = jobId
@@ -577,6 +582,7 @@ function App() {
               draft={templateDraft}
               onChange={updateTemplate}
               onSiteGrabbed={applySiteGrab}
+              onDemoRecorded={applySiteDemo}
               // Not while a video is starting (the site grab can take 20 seconds)
               onBack={() => {
                 if (!startingRef.current) setScreen('template-options')
@@ -613,6 +619,7 @@ function App() {
               onChangeWatermark={(watermark) => saveSettings({ watermark })}
               onUndo={editHistory.undo}
               onRedo={editHistory.redo}
+              onNewStep={editHistory.step}
               canUndo={editHistory.canUndo}
               canRedo={editHistory.canRedo}
               starting={editStarting}
@@ -640,6 +647,8 @@ function App() {
   
           {screen === 'done' && openVideo && (
             <Done
+              // A new video starts fresh (launch pack, phone view, before and after)
+              key={openVideo.video.id}
               video={openVideo.video}
               isNew={openVideo.isNew}
               note={openVideo.note}

@@ -2,6 +2,10 @@ import { useState } from 'react'
 import { BlobWord } from '../components/BlobWord'
 import { Segmented } from '../components/SubtitleOptions'
 import { Button } from '../components/Button'
+import { PhoneOverlay } from '../components/PhoneOverlay'
+import { PostCaptions } from '../components/PostCaptions'
+import { Spinner } from '../components/Spinner'
+import { zoneShapeFor } from '../../../shared/safeZones'
 import { cleanError, getSize, videoTitle, type VideoInfo } from '../data'
 
 type Props = {
@@ -39,11 +43,40 @@ export function Done({ video, isNew, note, onAnother, onHome, onEdit, before }: 
     }
   }
   const wide = size.width > size.height
+  // Phone view: only for tall videos, where a phone app's buttons and caption sit on top
+  const zoneShape = zoneShapeFor(size.width, size.height)
+  const [phoneView, setPhoneView] = useState(false)
+  // Launch pack: a README loop and share pictures, in a folder next to the video
+  const [pack, setPack] = useState<'none' | 'making' | 'ready'>('none')
+  const [packError, setPackError] = useState('')
+  async function makePack(): Promise<void> {
+    if (pack === 'making') return
+    setPackError('')
+    setPack('making')
+    try {
+      await window.api.makeLaunchPack(video.fileName)
+      setPack('ready')
+    } catch (e) {
+      setPackError(cleanError(e))
+      setPack('none')
+    }
+  }
+  // Opens the pack's folder. Says so if the computer couldn't open it (openPath gives a reason).
+  async function openPack(): Promise<void> {
+    setPackError('')
+    try {
+      const problem = await window.api.openLaunchPack(video.fileName)
+      if (problem) setPackError(`Couldn't open the folder: ${problem}`)
+    } catch (e) {
+      setPackError(cleanError(e))
+    }
+  }
 
   return (
     <div className="mx-auto flex w-full max-w-[896px] items-center gap-xl">
       {/* Product frames keep fixed colors in both themes (DESIGN.md) */}
       <div className="flex w-[420px] shrink-0 flex-col items-center gap-sm">
+        <div className={`relative ${wide ? 'w-full' : ''}`}>
         <video
           // A new address for the other video starts it from the top
           key={original ? 'before' : 'after'}
@@ -62,6 +95,25 @@ export function Done({ video, isNew, note, onAnother, onHome, onEdit, before }: 
           }}
           aria-label={original ? 'The original video' : `Your video, ${size.name} ${size.ratio}`}
         />
+        {phoneView && zoneShape && !original && <PhoneOverlay shape={zoneShape} width={size.width} height={size.height} />}
+        </div>
+        {zoneShape && !original && (
+          // A small pill right under the video, like a player button
+          <button
+            type="button"
+            role="switch"
+            aria-checked={phoneView}
+            onClick={() => setPhoneView(!phoneView)}
+            title="See what a phone app's buttons and caption cover"
+            className={`press inline-flex cursor-pointer items-center gap-xs rounded-pill border-2 px-md py-xs text-[0.875rem] font-semibold transition-colors duration-150 ${phoneView ? 'border-navy bg-sky-soft text-navy dark:bg-teal/25' : 'border-line text-navy hover:border-navy'}`}
+          >
+            <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <rect x="6" y="2" width="12" height="20" rx="3" />
+              <path d="M11 18h2" />
+            </svg>
+            Phone view
+          </button>
+        )}
         {before && (
           <Segmented
             legend="Before and after"
@@ -113,6 +165,41 @@ export function Done({ video, isNew, note, onAnother, onHome, onEdit, before }: 
             {editError}
           </p>
         )}
+
+        {/* Sharing extras, below the main actions so "Open folder" stays the first thing to press */}
+        <section aria-labelledby="share-it" className="mt-xl border-t-2 border-line pt-lg">
+          <h2 id="share-it" className="font-display text-[1.5rem] leading-[1.1] text-navy">
+            Share it
+          </h2>
+          <div className="mt-sm">
+            <h3 className="text-[0.9375rem] font-semibold text-navy">Launch pack</h3>
+            <p className="mt-xs text-[0.9375rem] text-navy-body">A short looping clip and share pictures for your website and launch posts.</p>
+            {/* aria-disabled while making (makePack ignores extra clicks), so the button keeps focus */}
+            <button
+              type="button"
+              onClick={pack === 'ready' ? openPack : makePack}
+              aria-disabled={pack === 'making' || undefined}
+              className={`mt-xs inline-flex min-h-6 cursor-pointer items-center rounded-sm text-[0.9375rem] font-semibold text-navy underline focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-teal aria-disabled:cursor-not-allowed aria-disabled:opacity-40`}
+            >
+              {pack === 'ready' ? 'Open launch pack' : pack === 'making' ? 'Making launch pack...' : 'Make launch pack'}
+            </button>
+            <div aria-live="polite">
+              {pack === 'making' && (
+                <p className="mt-xs flex items-center gap-sm text-[0.9375rem] text-navy-body">
+                  <Spinner className="size-5" />
+                  Making your launch pack. This takes a few seconds.
+                </p>
+              )}
+              {pack === 'ready' && <p className="mt-xs text-[0.9375rem] text-navy-body">Saved in a folder next to your video.</p>}
+            </div>
+            {packError && (
+              <p role="alert" className="mt-xs text-[0.9375rem] font-semibold text-error">
+                {packError}
+              </p>
+            )}
+          </div>
+          {video.caption && <PostCaptions caption={video.caption} />}
+        </section>
       </div>
     </div>
   )
