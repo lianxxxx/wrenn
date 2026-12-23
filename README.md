@@ -121,6 +121,8 @@ The Mac app can only be built on a Mac. GitHub Actions does it for you: see "Mac
 3. Electron opens the scene and captures it frame by frame. Every scene can jump to any point in time (`seek(t)`), so the same scene always makes the same video.
 4. FFmpeg turns the frames into an MP4 and mixes in the music and sound effects.
 
+**Edit my video** works without AI: you cut and trim your own video, add your voice and music, and ffmpeg saves it on your computer (`desktop/src/main/edit/`).
+
 More on templates and the scene rules in [desktop/templates/README.md](desktop/templates/README.md).
 
 ## Credits
