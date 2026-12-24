@@ -295,6 +295,19 @@ test.describe('the ffmpeg command from the editor timeline', () => {
     expect(graph).toContain('[orig][vo0][sx0]amix=inputs=3')
   })
 
+  test('a split song only fades at its real start and end, not at the split', () => {
+    const count = (graph: string, what: string): number => graph.split(what).length - 1
+    const first = { ...song, end: 5 }
+    const second = { ...song, at: 2, start: 5 }
+    const joined = buildTimelineArgs({ ...base, sound: [first, second] }).join(' ')
+    expect(count(joined, 'afade=t=in')).toBe(1)
+    expect(count(joined, 'afade=t=out')).toBe(1)
+    // Moved apart: two separate bits of music, each with its own fades
+    const apart = buildTimelineArgs({ ...base, sound: [first, { ...second, at: 2.5 }] }).join(' ')
+    expect(count(apart, 'afade=t=in')).toBe(2)
+    expect(count(apart, 'afade=t=out')).toBe(2)
+  })
+
   test('a sound effect gets no long fade', () => {
     const graph = flag(buildTimelineArgs({ ...base, sound: [{ ...song, kind: 'sfx', start: 0, end: 0.5 }] }), '-filter_complex')
     expect(graph).not.toContain('afade=t=out')
