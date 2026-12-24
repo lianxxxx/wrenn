@@ -196,3 +196,50 @@ test('AI voice, ElevenLabs says no: the video still comes out, with a short note
   expect(note).not.toContain('wrong-key')
   theVideo()
 })
+
+test('record a voiceover in step 2: it can be listened to, and the video uses it', async () => {
+  test.setTimeout(150_000)
+  const page = await open({})
+  const picture = makePicture(join(dirs.root, 'screenshot.png'))
+  // A pretend microphone: a steady tone, so the test needs no real one
+  await page.evaluate(() => {
+    navigator.mediaDevices.getUserMedia = async () => {
+      const audio = new AudioContext()
+      const tone = audio.createOscillator()
+      const out = audio.createMediaStreamDestination()
+      tone.connect(out)
+      tone.start()
+      return out.stream
+    }
+  })
+
+  await page.getByRole('button', { name: /Make from a template/ }).click()
+  await page.getByRole('button', { name: /Feature walkthrough/ }).click()
+  await page.getByRole('group', { name: 'Voiceover' }).getByText('Your own voice').click()
+  const next = page.getByRole('button', { name: 'Next' })
+  await expect(next).toBeDisabled()
+
+  await page.getByRole('button', { name: 'Record it now' }).click()
+  await expect(page.getByRole('button', { name: /^Stop 0:02/ })).toBeVisible()
+  await expect(next).toBeDisabled()
+  await page.getByRole('button', { name: /^Stop/ }).click()
+  await expect(page.getByText('My recording.webm')).toBeVisible()
+  await expect(page.getByLabel('Listen to your voiceover')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Record a new one' })).toBeVisible()
+
+  await page.getByRole('switch', { name: 'Add subtitles' }).click()
+  await next.click()
+  await page.getByLabel('Brand name').fill('Voice Test')
+  await page.locator('input[type="file"][accept="image/*"]').first().setInputFiles(picture)
+  await page.getByRole('button', { name: 'Make my video' }).click()
+  await expect(page.getByRole('heading', { name: /Your video is/ })).toBeVisible({ timeout: 120_000 })
+
+  // The AI is told how long it is, which needs the length in the file
+  // (the recording has a folder of its own next to the job's)
+  const jobs = join(jobDir(), '..')
+  const dir = join(jobs, readdirSync(jobs).find((name) => existsSync(join(jobs, name, 'brief.json')))!)
+  expect(existsSync(join(dir, 'voice', 'own.webm'))).toBe(true)
+  const brief = JSON.parse(readFileSync(join(dir, 'brief.json'), 'utf8'))
+  expect(brief.voiceover.seconds).toBeGreaterThan(1.5)
+  expect(brief.voiceover.seconds).toBeLessThan(6)
+})

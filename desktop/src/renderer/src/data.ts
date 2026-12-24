@@ -125,7 +125,7 @@ export const musicChoices: { id: MusicChoice; name: string; hint: string }[] = [
 // The voiceover. No voice is the default.
 export const voiceChoices: { id: VoiceChoice; name: string; hint: string }[] = [
   { id: 'none', name: 'No voice', hint: 'Music & sound only' },
-  { id: 'own', name: 'Your own voice', hint: 'A recording on your computer' },
+  { id: 'own', name: 'Your own voice', hint: 'Upload it or record it now' },
   // Non-techy users may not know ElevenLabs, so the name says what they get
   { id: 'ai', name: 'AI voice', hint: 'Script and voice made for you' }
 ]
@@ -414,11 +414,23 @@ export function draftMusic(draft: TemplateDraft): Pick<JobRequest, 'music' | 'mu
   return { music: draft.music }
 }
 
+// Where each recording made in Wrenn was saved. A picked file knows its own path, but a
+// recording's File is made from memory, so its path is kept here.
+const recordingPaths = new WeakMap<File, string>()
+
+// Saves a microphone recording and gives it back as a File, like one the user picked
+export async function keepRecording(blob: Blob, name: string): Promise<File> {
+  const path = await window.api.saveRecording(new Uint8Array(await blob.arrayBuffer()))
+  const file = new File([blob], name, { type: blob.type })
+  recordingPaths.set(file, path)
+  return file
+}
+
 // The voice choice for startJob. The recording's real path only goes along with "Your own voice".
 export function draftVoice(draft: TemplateDraft): Pick<JobRequest, 'voice' | 'voiceFile' | 'aiVoice' | 'voiceSubtitles'> {
   const recording = draft.voiceFile[0]
   const voiceSubtitles = draft.voiceSubtitles
-  if (draft.voice === 'own' && recording) return { voice: 'own', voiceFile: window.api.getPathForFile(recording), voiceSubtitles }
+  if (draft.voice === 'own' && recording) return { voice: 'own', voiceFile: recordingPaths.get(recording) ?? window.api.getPathForFile(recording), voiceSubtitles }
   if (draft.voice === 'ai') return { voice: 'ai', aiVoice: draft.aiVoice, voiceSubtitles }
   return { voice: 'none' }
 }
