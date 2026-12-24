@@ -56,7 +56,9 @@ A scene is a folder with `index.html` that:
   didn't match). Seek + two rAFs + `capturePage()` at the default frame rate matched the
   Playwright render on every frame, and two runs gave byte-identical frames.
 - **Frames the GPU can't take.** Sometimes `capturePage()` fails with "UnknownVizError", and the same
-  moment fails again even in a fresh window. `nudge.ts` tries that frame again 2 to 5 ms to the side.
+  moment fails again even in a fresh window. `nudge.ts` tries the exact frame once
+  more, then 2 to 5 ms to the side. Measured 2026-12-24 with 5 renders at once: 9 failures in 20
+  runs, all saved by the exact second try, and every picture was identical.
 - **Broken pipe.** If ffmpeg dies, writing to it gives `EPIPE`. `writeFrame` then waits for
   ffmpeg's own error (with its log) instead of reporting a bare `EPIPE`. The engine version
   in `desktop/engine/` still has the bare `EPIPE` behavior.
