@@ -7,7 +7,7 @@
 
 import { app } from 'electron'
 import { randomBytes } from 'crypto'
-import { mkdir, rename, rm, writeFile } from 'fs/promises'
+import { mkdir, rm, writeFile } from 'fs/promises'
 import { basename, join } from 'path'
 
 import type { EditSounds } from '../../preload'
@@ -61,19 +61,21 @@ export async function saveRecording(data: unknown): Promise<string> {
   }
   const file = join(await recordingsDir(), `voice-${randomBytes(4).toString('hex')}.webm`)
   await writeFile(file, data)
-  await addLength(file)
-  return file
+  return addLength(file)
 }
 
 // The browser doesn't write a recording's length into the file. ffmpeg does when it copies the
-// sound over (no quality lost). If that fails, the recording is kept as it was.
-async function addLength(file: string): Promise<void> {
+// sound over (no quality lost). Returns the file to use: the copy, or the recording as it was
+// if the copy didn't work.
+async function addLength(file: string): Promise<string> {
   const copy = file.replace(/\.webm$/, '-copy.webm')
   try {
     await runFfmpeg(['-hide_banner', '-nostats', '-v', 'error', '-y', '-i', file, '-map', '0:a:0', '-c', 'copy', copy])
-    await rename(copy, file)
+    await rm(file, { force: true }).catch(() => {})
+    return copy
   } catch (error) {
     console.warn("Couldn't add the length to a recording:", (error as Error).message)
     await rm(copy, { force: true }).catch(() => {})
+    return file
   }
 }
