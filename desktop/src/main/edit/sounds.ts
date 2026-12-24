@@ -7,11 +7,12 @@
 
 import { app } from 'electron'
 import { randomBytes } from 'crypto'
-import { mkdir, writeFile } from 'fs/promises'
+import { mkdir, rename, rm, writeFile } from 'fs/promises'
 import { basename, join } from 'path'
 
 import type { EditSounds } from '../../preload'
 import { listSfx, listSongs, SFX_TYPES } from '../audio/sounds'
+import { runFfmpeg } from './probe'
 
 const VIBES = ['playful', 'clean', 'bold', 'calm'] as const
 // A long voiceover is a few MB a minute, so this is over an hour
@@ -49,7 +50,7 @@ async function recordingsDir(): Promise<string> {
   return folder
 }
 
-/** Saves a microphone recording (WebM sound from the editor). Resolves to its path on disk. */
+/** Saves a microphone recording (WebM sound from the editor or the voiceover step). Resolves to its path on disk. */
 export async function saveRecording(data: unknown): Promise<string> {
   if (!(data instanceof Uint8Array) || data.length < 4 || data.length > MAX_RECORDING) {
     throw new Error("Wrenn couldn't save that recording. Try again.")
@@ -60,5 +61,19 @@ export async function saveRecording(data: unknown): Promise<string> {
   }
   const file = join(await recordingsDir(), `voice-${randomBytes(4).toString('hex')}.webm`)
   await writeFile(file, data)
+  await addLength(file)
   return file
+}
+
+// The browser doesn't write a recording's length into the file. ffmpeg does when it copies the
+// sound over (no quality lost). If that fails, the recording is kept as it was.
+async function addLength(file: string): Promise<void> {
+  const copy = file.replace(/\.webm$/, '-copy.webm')
+  try {
+    await runFfmpeg(['-hide_banner', '-nostats', '-v', 'error', '-y', '-i', file, '-map', '0:a:0', '-c', 'copy', copy])
+    await rename(copy, file)
+  } catch (error) {
+    console.warn("Couldn't add the length to a recording:", (error as Error).message)
+    await rm(copy, { force: true }).catch(() => {})
+  }
 }
