@@ -14,6 +14,8 @@ import { videoDuration } from './mix'
 import { aiVoiceSection, ownVoiceSection } from './voice'
 
 const VOICE_CHOICES: VoiceChoice[] = ['none', 'own', 'ai']
+// .webm: recorded in Wrenn (edit/sounds.ts)
+const VOICE_EXTS = [...AUDIO_EXTS, '.webm']
 const MAX_VOICE_BYTES = 200 * 1024 * 1024
 
 export type CheckedVoice = Pick<JobRequest, 'voice' | 'voiceFile' | 'aiVoice'>
@@ -28,7 +30,7 @@ export async function checkVoice(r: Record<string, unknown>): Promise<CheckedVoi
     const f = r.voiceFile
     if (typeof f !== 'string' || !isAbsolute(f)) throw new Error("Your voiceover couldn't be read. Try adding it again.")
     const name = basename(f)
-    if (!AUDIO_EXTS.includes(extname(f).toLowerCase())) {
+    if (!VOICE_EXTS.includes(extname(f).toLowerCase())) {
       throw new Error(`"${name}" isn't a sound file Wrenn can use. Use an MP3, WAV, M4A, AAC, OGG or FLAC file.`)
     }
     const info = await stat(f).catch(() => null)
