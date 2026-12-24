@@ -15,11 +15,11 @@ test('a GPU glitch: tries again a tiny bit to the side', async () => {
   const times: number[] = []
   const picture = await withNudge(4.5, async (t) => {
     times.push(t)
-    if (times.length < 3) throw glitch()
+    if (times.length < 4) throw glitch()
     return 'picture'
   })
   expect(picture).toBe('picture')
-  expect(times).toEqual([4.5, 4.502, 4.505])
+  expect(times).toEqual([4.5, 4.5, 4.502, 4.505])
 })
 
 test('never before the start, and never as far as the next frame', async () => {
