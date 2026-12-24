@@ -430,6 +430,13 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
     setStatus(message)
   }
 
+  // Adding, splitting and deleting are their own Undo step, even right after another change
+  function setOwnStep(next: EditorTimeline) {
+    onNewStep()
+    setTimeline(next)
+    onNewStep()
+  }
+
   // Splits the picked sound, or the video when no sound is picked
   function split() {
     if (selected?.track === 'voice' || selected?.track === 'sound') {
@@ -443,7 +450,7 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
         say('Move the playhead inside the picked sound to split it.')
         return
       }
-      setTimeline({ ...timeline, [selected.track]: next })
+      setOwnStep({ ...timeline, [selected.track]: next })
       say(`Sound split at ${clock(time)}.`)
       return
     }
@@ -456,7 +463,7 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
       say('Move the playhead inside a piece to split it.')
       return
     }
-    setTimeline({ ...timeline, video: next })
+    setOwnStep({ ...timeline, video: next })
     say(`Split at ${clock(time)}.`)
   }
 
@@ -471,14 +478,14 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
         say('The last piece stays. Trim it instead.')
         return
       }
-      setTimeline({ ...timeline, video: next })
+      setOwnStep({ ...timeline, video: next })
       say('Piece deleted.')
     } else if (selected.track === 'text') {
       deleteText(selected.id)
       return
     } else {
       // Its preview address stays alive: Undo can bring the sound back
-      setTimeline({ ...timeline, [selected.track]: timeline[selected.track].filter((c) => c.id !== selected.id) })
+      setOwnStep({ ...timeline, [selected.track]: timeline[selected.track].filter((c) => c.id !== selected.id) })
       say('Sound deleted.')
     }
     setSelected(null)
@@ -604,7 +611,7 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
   function addClip(track: 'voice' | 'sound', clip: Omit<EditorClip, 'id'>) {
     const full = { ...clip, id: newId() }
     const tl = latest.current.timeline
-    setTimeline({ ...tl, [track]: [...tl[track], full] })
+    setOwnStep({ ...tl, [track]: [...tl[track], full] })
     setSelected({ track, id: full.id })
   }
 
