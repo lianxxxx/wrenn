@@ -4,8 +4,10 @@ import {
   clipsFromKeep,
   deleteClip,
   locate,
+  MAX_AUDIO_CLIPS,
   MAX_VIDEO_CLIPS,
   playbackStep,
+  splitAudio,
   splitVideo,
   timelineLength,
   toTimeline,
@@ -428,7 +430,23 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
     setStatus(message)
   }
 
+  // Splits the picked sound, or the video when no sound is picked
   function split() {
+    if (selected?.track === 'voice' || selected?.track === 'sound') {
+      const clips = timeline[selected.track]
+      if (clips.length >= MAX_AUDIO_CLIPS) {
+        say('That is as many sounds as Wrenn can save. Delete some first.')
+        return
+      }
+      const next = splitAudio(clips, selected.id, time, newId)
+      if (next === clips) {
+        say('Move the playhead inside the picked sound to split it.')
+        return
+      }
+      setTimeline({ ...timeline, [selected.track]: next })
+      say(`Sound split at ${clock(time)}.`)
+      return
+    }
     if (timeline.video.length >= MAX_VIDEO_CLIPS) {
       say('That is as many pieces as Wrenn can save. Delete some first.')
       return
