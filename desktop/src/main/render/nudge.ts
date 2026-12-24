@@ -20,6 +20,7 @@ export async function withNudge<T>(seconds: number, take: (seconds: number) => P
     } catch (error) {
       if (!isFrameGlitch(error)) throw error
       last = error
+      console.warn(`The GPU failed on the frame at ${(seconds + nudge).toFixed(3)}s, trying a tiny bit to the side`)
     }
   }
   throw last
