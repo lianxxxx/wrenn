@@ -19,7 +19,7 @@ test('a GPU glitch: tries again a tiny bit to the side', async () => {
     return 'picture'
   })
   expect(picture).toBe('picture')
-  expect(times).toEqual([4.5, 4.498, 4.502])
+  expect(times).toEqual([4.5, 4.502, 4.505])
 })
 
 test('never before the start, and never as far as the next frame', async () => {

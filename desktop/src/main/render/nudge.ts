@@ -1,10 +1,10 @@
 // Chromium's GPU sometimes can't take one exact frame ("UnknownVizError"), and asking for the
 // same moment again fails the same way. A few thousandths of a second to the side the picture
 // looks the same to anyone watching, but the GPU draws it fresh. So: try the exact time, then
-// a little before, a little after, and so on.
+// a little after, then a little before (after first, so a frame right on a cut shows the new scene).
 
 /** Seconds to move, in the order they're tried. All far less than a frame (33 ms at 30 fps). */
-export const NUDGES = [0, -0.002, 0.002, -0.005, 0.005]
+export const NUDGES = [0, 0.002, 0.005, -0.002, -0.005]
 
 /** Is this the GPU error a nudge can help with? A crash, a cancel or a broken scene is not. */
 export function isFrameGlitch(error: unknown): boolean {
