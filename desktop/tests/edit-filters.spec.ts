@@ -377,16 +377,16 @@ test.describe('a talk video the capture window can play', () => {
 
   // A grey and an orange square, saved as HDR the way a phone does. What comes out should be
   // the same grey and orange, not the flat ones you get by ignoring the HDR.
-  for (const hdr of ['arib-std-b67', 'smpte2084']) {
-    test(`an HDR video (${hdr}) keeps its colors`, async () => {
+  for (const [hdr, levels] of [['arib-std-b67', 'tv'], ['smpte2084', 'tv'], ['arib-std-b67', 'pc']]) {
+    test(`an HDR video (${hdr}, ${levels}) keeps its colors`, async () => {
       const mov = join(dir, 'hdr.mov')
       execFileSync(FFMPEG_BIN, [
         '-v', 'error', '-f', 'lavfi', '-i', 'color=c=0x808080:s=160x160:d=1:r=10', '-f', 'lavfi', '-i', 'color=c=0xC08060:s=160x160:d=1:r=10',
         '-filter_complex',
         '[0][1]hstack,format=yuv444p,scale=out_color_matrix=bt709:out_range=tv,' +
-          `zscale=tin=bt709:pin=bt709:min=bt709:rin=tv:t=${hdr}:p=bt2020:m=bt2020nc:r=tv:npl=203,format=yuv420p10le`,
+          `zscale=tin=bt709:pin=bt709:min=bt709:rin=tv:t=${hdr}:p=bt2020:m=bt2020nc:r=${levels}:npl=203,format=yuv420p10le`,
         '-c:v', 'libx265', '-x265-params', 'log-level=none', '-tag:v', 'hvc1',
-        '-color_trc', hdr, '-color_primaries', 'bt2020', '-colorspace', 'bt2020nc', mov
+        '-color_trc', hdr, '-color_primaries', 'bt2020', '-colorspace', 'bt2020nc', '-color_range', levels, mov
       ])
       const probe = await probeVideo(mov)
       expect(probe.hdr).toBe(hdr)

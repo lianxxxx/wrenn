@@ -62,12 +62,13 @@ const BT709 = 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p'
 
 /**
  * HDR to normal color. Without it, HDR clips (many iPhone videos) come out flat and grey.
+ * zscale reads the levels (full or limited) from the video itself.
  * 203 is how bright normal white is in HDR video. Mobius keeps everything up to the bright parts
  * as it was filmed and only squeezes the highlights (measured: greys land within 1 of 255).
  */
 export function hdrFilter(hdr: Hdr): string {
   return (
-    `zscale=tin=${hdr}:pin=bt2020:min=bt2020nc:rin=tv:t=linear:npl=203,format=gbrpf32le,zscale=p=bt709,` +
+    `zscale=tin=${hdr}:pin=bt2020:min=bt2020nc:t=linear:npl=203,format=gbrpf32le,zscale=p=bt709,` +
     'tonemap=tonemap=mobius:param=0.7:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p'
   )
 }
