@@ -8,7 +8,7 @@ import { join } from 'path'
 import type { EditProbe } from '../../preload'
 import { getFfmpegPath } from '../render/render'
 import { hdrFilter, LOOKS, stillArgs } from './filters'
-import { parseHdr, parseProbe, parseSilences, parseVideoFormat, playsInChromium, type Segment, type VideoProbe } from './parse'
+import { hasNoLength, parseHdr, parseProbe, parseSilences, parseVideoFormat, playsInChromium, type Segment, type VideoProbe } from './parse'
 
 export type FfmpegRun = {
   /** Abort to stop ffmpeg (it's killed, and the promise rejects with an AbortError) */
@@ -63,10 +63,27 @@ function hasZscale(): Promise<boolean> {
   return zscale
 }
 
+// Reads the whole file without decoding it (fast) to find out how long it is. 0 when it can't.
+async function measureLength(file: string, signal?: AbortSignal): Promise<number> {
+  let seconds = 0
+  let text = ''
+  await runFfmpeg(['-hide_banner', '-nostats', '-v', 'error', '-i', file, '-map', '0:v:0', '-c', 'copy', '-progress', 'pipe:1', '-f', 'null', '-'], {
+    signal,
+    allowFail: true,
+    onStdout: (chunk) => {
+      text += chunk
+      for (const m of text.matchAll(/out_time_us=(\d+)\r?\n/g)) seconds = Number(m[1]) / 1_000_000
+      // Keep only the line still being written
+      text = text.slice(text.lastIndexOf('\n') + 1)
+    }
+  })
+  return seconds
+}
+
 /** Length, size and sound of a video. Throws a plain message when it isn't a video Wrenn can read. */
 export async function probeVideo(file: string, signal?: AbortSignal): Promise<VideoProbe> {
   const log = await runFfmpeg(['-hide_banner', '-i', file], { signal, allowFail: true })
-  const probe = parseProbe(log)
+  const probe = parseProbe(log, hasNoLength(log) ? await measureLength(file, signal) : 0)
   if (!probe) throw new Error("Wrenn can't read this video. Try an MP4, MOV or WebM file.")
   if (probe.hdr && !(await hasZscale())) delete probe.hdr
   return probe

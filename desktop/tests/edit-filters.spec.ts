@@ -3,7 +3,7 @@
 
 import { expect, test } from '@playwright/test'
 import { execFileSync, spawnSync } from 'child_process'
-import { existsSync, mkdtempSync, rmSync } from 'fs'
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { keepSegments, nearestSize, parseHdr, parseProbe, parseSilences, parseVideoFormat, playsInChromium, totalLength } from '../src/main/edit/parse'
@@ -406,6 +406,18 @@ test.describe('a talk video the capture window can play', () => {
       near(colors(await playableVideo(mov, join(dir, 'talk.mp4'))))
     })
   }
+
+  test('a screen recording with no length in the file is measured', async () => {
+    // Written to a pipe, ffmpeg can't go back to fill in the length: the same file a browser makes
+    const webm = join(dir, 'recording.webm')
+    const made = spawnSync(FFMPEG_BIN, ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc=s=320x240:d=3:r=10', '-c:v', 'libvpx', '-f', 'webm', 'pipe:1'], { maxBuffer: 50_000_000 })
+    writeFileSync(webm, made.stdout)
+    expect(spawnSync(FFMPEG_BIN, ['-hide_banner', '-i', webm], { encoding: 'utf8' }).stderr).toContain('Duration: N/A')
+    const probe = await probeVideo(webm)
+    expect(probe.duration).toBeGreaterThan(2.8)
+    expect(probe.duration).toBeLessThan(3.1)
+    expect(probe.width).toBe(320)
+  })
 
   test('an H.264 video is used as it is', async () => {
     const mp4 = join(dir, 'ok.mp4')
