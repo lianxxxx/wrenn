@@ -55,6 +55,8 @@ A scene is a folder with `index.html` that:
   `webContents.setFrameRate(240)` and grabbing the offscreen `paint` event (4.5 s, but frames
   didn't match). Seek + two rAFs + `capturePage()` at the default frame rate matched the
   Playwright render on every frame, and two runs gave byte-identical frames.
+- **Frames the GPU can't take.** Sometimes `capturePage()` fails with "UnknownVizError", and the same
+  moment fails again even in a fresh window. `nudge.ts` tries that frame again 2 to 5 ms to the side.
 - **Broken pipe.** If ffmpeg dies, writing to it gives `EPIPE`. `writeFrame` then waits for
   ffmpeg's own error (with its log) instead of reporting a bare `EPIPE`. The engine version
   in `desktop/engine/` still has the bare `EPIPE` behavior.
