@@ -13,7 +13,7 @@ import type { SizeId } from '../../preload'
 import type { AudioKind } from '../../shared/timeline'
 import { FADE_SECONDS, MARK_BOTTOM, MARK_HEIGHT, MARK_SECONDS } from '../render/watermark'
 import { assFilter, filterPath } from '../subtitles/ass'
-import { totalLength, type Segment } from './parse'
+import { totalLength, type Hdr, type Segment } from './parse'
 
 export type { EditLook } from '../../preload'
 
@@ -60,6 +60,18 @@ export function reframeFilter(size: SizeId | 'keep'): string {
 // Same as render.ts: convert with BT.709 and label it, so phones show the real colors
 const BT709 = 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p'
 
+/**
+ * HDR to normal color. Without it, HDR clips (many iPhone videos) come out flat and grey.
+ * 203 is how bright normal white is in HDR video. Mobius keeps everything up to the bright parts
+ * as it was filmed and only squeezes the highlights (measured: greys land within 1 of 255).
+ */
+export function hdrFilter(hdr: Hdr): string {
+  return (
+    `zscale=tin=${hdr}:pin=bt2020:min=bt2020nc:rin=tv:t=linear:npl=203,format=gbrpf32le,zscale=p=bt709,` +
+    'tonemap=tonemap=mobius:param=0.7:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p'
+  )
+}
+
 // Same format for every sound before they're mixed
 const FORMAT = 'aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo'
 
@@ -96,6 +108,8 @@ export type EditCommand = {
   voiceover?: string
   /** The song, where its first beat is, and the speed change from beats.ts */
   music?: { file: string; start: number; tempo: number }
+  /** Set when the video is HDR: it's turned into normal color */
+  hdr?: Hdr
 }
 
 // Step 1 and 2 of every edit: cut the video into the pieces to keep and join them, then size,
@@ -103,7 +117,7 @@ export type EditCommand = {
 // cuts (undefined when it isn't used).
 function cutAndPicture(
   graph: string[],
-  o: { segments: Segment[] | null; useOriginal: boolean; look: EditLook; size: SizeId | 'keep'; overlay?: string; mark?: Mark }
+  o: { segments: Segment[] | null; useOriginal: boolean; look: EditLook; size: SizeId | 'keep'; overlay?: string; mark?: Mark; hdr?: Hdr }
 ): string | undefined {
   let video = '[0:v]'
   let original: string | undefined = o.useOriginal ? '[0:a]' : undefined
@@ -126,14 +140,16 @@ function cutAndPicture(
   }
 
   const look = lookFilter(o.look)
+  // HDR to normal color after the size (fewer pixels to work on) and before the look
+  const size = `${reframeFilter(o.size)}${o.hdr ? `,${hdrFilter(o.hdr)}` : ''}`
   // overlay: the subtitles, drawn after the size and look so they keep their own color
   const overlay = o.overlay ? `${o.overlay},` : ''
   if (!o.mark) {
-    graph.push(`${video}${reframeFilter(o.size)},${look ? `${look},` : ''}${overlay}${BT709}[vout]`)
+    graph.push(`${video}${size},${look ? `${look},` : ''}${overlay}${BT709}[vout]`)
     return original
   }
   // The Wrenn logo on top of everything, so the look doesn't tint it
-  graph.push(`${video}${reframeFilter(o.size)},${look ? `${look},` : ''}${o.overlay ?? 'null'}[pic]`)
+  graph.push(`${video}${size},${look ? `${look},` : ''}${o.overlay ?? 'null'}[pic]`)
   graph.push(...markFilter(o.mark, '[pic]', '[marked]'))
   graph.push(`[marked]${BT709}[vout]`)
   return original
@@ -214,7 +230,7 @@ export function buildEditArgs(o: EditCommand): string[] {
   const useOriginal = o.hasAudio && o.keepOriginalSound
 
   // 1 and 2. Cut, then picture: size, look, then BT.709
-  const original = cutAndPicture(graph, { segments: o.segments, useOriginal, look: o.look, size: o.size })
+  const original = cutAndPicture(graph, { segments: o.segments, useOriginal, look: o.look, size: o.size, hdr: o.hdr })
 
   // 3. Sound
   const clean = o.cleanAudio ? `${CLEAN},` : ''
@@ -277,6 +293,8 @@ export type TimelineCommand = {
   text?: { assFile: string; fontsDir: string }
   /** The Wrenn logo on the last second, when the watermark is on: its picture and the video's final size */
   mark?: { file: string; frame: { width: number; height: number } }
+  /** Set when the video is HDR: it's turned into normal color */
+  hdr?: Hdr
 }
 
 // Music fades in and out over this much (or a third of the clip, if it's short)
@@ -300,7 +318,7 @@ export function buildTimelineArgs(o: TimelineCommand): string[] {
   const burns = [o.subtitles, o.text].filter((b) => b !== undefined).map((b) => assFilter(b.assFile, b.fontsDir))
   const overlay = burns.length ? burns.join(',') : undefined
   const mark = o.mark ? { ...o.mark, duration } : undefined
-  const original = cutAndPicture(graph, { segments: o.clips, useOriginal, look: o.look, size: o.size, overlay, mark })
+  const original = cutAndPicture(graph, { segments: o.clips, useOriginal, look: o.look, size: o.size, overlay, mark, hdr: o.hdr })
 
   // Only what plays before the end, cut short if it runs past it
   const placed = (list: PlacedSound[]): PlacedSound[] =>
@@ -363,9 +381,9 @@ export function buildTimelineArgs(o: TimelineCommand): string[] {
 }
 
 /** One small still per look, all from the same frame (one decode, one output per look). */
-export function stillArgs(input: string, at: number, outputs: { id: EditLook; file: string }[]): string[] {
+export function stillArgs(input: string, at: number, outputs: { id: EditLook; file: string }[], hdr?: Hdr): string[] {
   const n = outputs.length
-  const graph = [`[0:v]scale=-2:320,split=${n}${outputs.map((_, i) => `[p${i}]`).join('')}`]
+  const graph = [`[0:v]scale=-2:320,${hdr ? `${hdrFilter(hdr)},` : ''}split=${n}${outputs.map((_, i) => `[p${i}]`).join('')}`]
   outputs.forEach((o, i) => graph.push(`[p${i}]${lookFilter(o.id) || 'null'}[o${i}]`))
   const outs = outputs.flatMap((o, i) => ['-map', `[o${i}]`, '-frames:v', '1', '-q:v', '4', o.file])
   return ['-y', '-hide_banner', '-ss', sec(at), '-i', input, '-filter_complex', graph.join(';'), ...outs]

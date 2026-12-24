@@ -7,8 +7,8 @@ import { join } from 'path'
 
 import type { EditProbe } from '../../preload'
 import { getFfmpegPath } from '../render/render'
-import { LOOKS, stillArgs } from './filters'
-import { parseProbe, parseSilences, parseVideoFormat, playsInChromium, type Segment, type VideoProbe } from './parse'
+import { hdrFilter, LOOKS, stillArgs } from './filters'
+import { parseHdr, parseProbe, parseSilences, parseVideoFormat, playsInChromium, type Segment, type VideoProbe } from './parse'
 
 export type FfmpegRun = {
   /** Abort to stop ffmpeg (it's killed, and the promise rejects with an AbortError) */
@@ -17,6 +17,8 @@ export type FfmpegRun = {
   onStdout?: (text: string) => void
   /** Resolve with the log even when ffmpeg exits with an error ("ffmpeg -i file" always does) */
   allowFail?: boolean
+  /** Put what ffmpeg writes on stdout in the log too (its help pages go there) */
+  stdoutInLog?: boolean
 }
 
 export function abortError(): Error {
@@ -26,14 +28,17 @@ export function abortError(): Error {
 }
 
 /** Runs ffmpeg and resolves with the end of its log (stderr). */
-export function runFfmpeg(args: string[], { signal, onStdout, allowFail = false }: FfmpegRun = {}): Promise<string> {
+export function runFfmpeg(args: string[], { signal, onStdout, allowFail = false, stdoutInLog = false }: FfmpegRun = {}): Promise<string> {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(abortError())
     const ffmpeg = spawn(getFfmpegPath(), args, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
     let log = ''
     // silencedetect prints one line per pause, so keep plenty
     ffmpeg.stderr.on('data', (chunk) => (log = (log + String(chunk)).slice(-200_000)))
-    ffmpeg.stdout.on('data', (chunk) => onStdout?.(String(chunk)))
+    ffmpeg.stdout.on('data', (chunk) => {
+      if (stdoutInLog) log += String(chunk)
+      onStdout?.(String(chunk))
+    })
 
     const onAbort = (): void => {
       ffmpeg.kill('SIGKILL')
@@ -50,11 +55,20 @@ export function runFfmpeg(args: string[], { signal, onStdout, allowFail = false 
   })
 }
 
+// The HDR step needs ffmpeg's zscale filter. If this computer's ffmpeg doesn't have it, HDR
+// videos are saved without the step (a bit flat) instead of failing.
+let zscale: Promise<boolean> | undefined
+function hasZscale(): Promise<boolean> {
+  zscale ??= runFfmpeg(['-hide_banner', '-h', 'filter=zscale'], { allowFail: true, stdoutInLog: true }).then((log) => /Filter zscale/.test(log))
+  return zscale
+}
+
 /** Length, size and sound of a video. Throws a plain message when it isn't a video Wrenn can read. */
 export async function probeVideo(file: string, signal?: AbortSignal): Promise<VideoProbe> {
   const log = await runFfmpeg(['-hide_banner', '-i', file], { signal, allowFail: true })
   const probe = parseProbe(log)
   if (!probe) throw new Error("Wrenn can't read this video. Try an MP4, MOV or WebM file.")
+  if (probe.hdr && !(await hasZscale())) delete probe.hdr
   return probe
 }
 
@@ -66,6 +80,8 @@ export async function probeVideo(file: string, signal?: AbortSignal): Promise<Vi
 export async function playableVideo(input: string, output: string, o: { maxSeconds?: number; signal?: AbortSignal } = {}): Promise<string> {
   const log = await runFfmpeg(['-hide_banner', '-i', input], { signal: o.signal, allowFail: true })
   if (playsInChromium(parseVideoFormat(log))) return input
+  const hdr = parseHdr(log)
+  const toNormalColor = hdr && (await hasZscale()) ? `${hdrFilter(hdr)},` : ''
   await runFfmpeg(
     [
       '-hide_banner', '-nostats', '-v', 'error', '-y',
@@ -74,7 +90,7 @@ export async function playableVideo(input: string, output: string, o: { maxSecon
       '-map', '0:v:0', '-map', '0:a:0?',
       '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18',
       // Same colors as render.ts: BT.709, labelled, so the picture looks the same everywhere
-      '-vf', 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p',
+      '-vf', `${toNormalColor}scale=out_color_matrix=bt709:out_range=tv,format=yuv420p`,
       '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv',
       '-c:a', 'aac', '-b:a', '192k',
       '-movflags', '+faststart',
@@ -100,7 +116,7 @@ export async function probeWithLooks(file: string): Promise<EditProbe> {
   const dir = await mkdtemp(join(tmpdir(), 'wrenn-looks-'))
   try {
     const outputs = LOOKS.map((look) => ({ id: look.id, file: join(dir, `${look.id}.jpg`) }))
-    await runFfmpeg(stillArgs(file, probe.duration * 0.25, outputs))
+    await runFfmpeg(stillArgs(file, probe.duration * 0.25, outputs, probe.hdr))
     const looks = await Promise.all(
       outputs.map(async (o) => ({ id: o.id, still: `data:image/jpeg;base64,${(await readFile(o.file)).toString('base64')}` }))
     )

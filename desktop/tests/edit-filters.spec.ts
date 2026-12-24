@@ -6,8 +6,8 @@ import { execFileSync, spawnSync } from 'child_process'
 import { existsSync, mkdtempSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { keepSegments, nearestSize, parseProbe, parseSilences, parseVideoFormat, playsInChromium, totalLength } from '../src/main/edit/parse'
-import { playableVideo } from '../src/main/edit/probe'
+import { keepSegments, nearestSize, parseHdr, parseProbe, parseSilences, parseVideoFormat, playsInChromium, totalLength } from '../src/main/edit/parse'
+import { playableVideo, probeVideo, runFfmpeg } from '../src/main/edit/probe'
 import { FFMPEG as FFMPEG_BIN } from './helpers'
 import { buildEditArgs, buildTimelineArgs, LOOKS, lookFilter, reframeFilter, stillArgs } from '../src/main/edit/filters'
 
@@ -31,6 +31,13 @@ test.describe('reading ffmpeg', () => {
   test('not a video gives null', () => {
     expect(parseProbe('a.txt: Invalid data found when processing input')).toBeNull()
     expect(parseProbe('  Duration: 00:00:03.00\n  Stream #0:0: Audio: mp3, 44100 Hz')).toBeNull()
+  })
+
+  test('HDR is spotted (iPhone HLG and HDR10), normal video is not', () => {
+    const line = (color: string): string => `  Stream #0:0[0x1](und): Video: hevc (Main 10) (hvc1 / 0x31637668), yuv420p10le(${color}, progressive), 1920x1080, 30 fps`
+    expect(parseHdr(line('tv, bt2020nc/bt2020/arib-std-b67'))).toBe('arib-std-b67')
+    expect(parseHdr(line('tv, bt2020nc/bt2020/smpte2084'))).toBe('smpte2084')
+    expect(parseHdr(line('tv, bt709'))).toBeUndefined()
   })
 
   test('silences, including one that runs to the end', () => {
@@ -364,6 +371,41 @@ test.describe('a talk video the capture window can play', () => {
     // Only the part that can be in the video
     expect(parseProbe(log)!.duration).toBeLessThan(2.2)
   })
+
+  // A grey and an orange square, saved as HDR the way a phone does. What comes out should be
+  // the same grey and orange, not the flat ones you get by ignoring the HDR.
+  for (const hdr of ['arib-std-b67', 'smpte2084']) {
+    test(`an HDR video (${hdr}) keeps its colors`, async () => {
+      const mov = join(dir, 'hdr.mov')
+      execFileSync(FFMPEG_BIN, [
+        '-v', 'error', '-f', 'lavfi', '-i', 'color=c=0x808080:s=160x160:d=1:r=10', '-f', 'lavfi', '-i', 'color=c=0xC08060:s=160x160:d=1:r=10',
+        '-filter_complex',
+        '[0][1]hstack,format=yuv444p,scale=out_color_matrix=bt709:out_range=tv,' +
+          `zscale=tin=bt709:pin=bt709:min=bt709:rin=tv:t=${hdr}:p=bt2020:m=bt2020nc:r=tv:npl=203,format=yuv420p10le`,
+        '-c:v', 'libx265', '-x265-params', 'log-level=none', '-tag:v', 'hvc1',
+        '-color_trc', hdr, '-color_primaries', 'bt2020', '-colorspace', 'bt2020nc', mov
+      ])
+      const probe = await probeVideo(mov)
+      expect(probe.hdr).toBe(hdr)
+
+      // The middle of each square, read as BT.709 like phones do
+      const colors = (file: string): number[] => [
+        ...spawnSync(FFMPEG_BIN, ['-v', 'error', '-i', file, '-frames:v', '1', '-vf', 'scale=in_color_matrix=bt709:in_range=tv,format=rgb24,scale=2:1:flags=area', '-f', 'rawvideo', '-']).stdout
+      ]
+      const near = (got: number[]): void => {
+        expect(got).toHaveLength(6)
+        ;[128, 128, 128, 192, 128, 96].forEach((want, i) => expect(Math.abs(got[i] - want), `${got}`).toBeLessThanOrEqual(8))
+      }
+
+      const saved = join(dir, 'saved.mp4')
+      await runFfmpeg(buildTimelineArgs({
+        input: mov, output: saved, hasAudio: false, clips: [{ start: 0, end: 1 }], cleanAudio: false, look: 'none', size: 'keep',
+        volume: { video: 1, voice: 1, sound: 1 }, duck: false, voice: [], sound: [], hdr: probe.hdr
+      }))
+      near(colors(saved))
+      near(colors(await playableVideo(mov, join(dir, 'talk.mp4'))))
+    })
+  }
 
   test('an H.264 video is used as it is', async () => {
     const mp4 = join(dir, 'ok.mp4')

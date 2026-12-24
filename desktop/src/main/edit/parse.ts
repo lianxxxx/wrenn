@@ -10,7 +10,12 @@ export type VideoProbe = {
   width: number
   height: number
   hasAudio: boolean
+  /** Set for HDR videos (many iPhone clips): how their brightness is stored */
+  hdr?: Hdr
 }
+
+/** The two kinds of HDR, by ffmpeg's name: HLG (iPhone) and PQ (HDR10) */
+export type Hdr = 'arib-std-b67' | 'smpte2084'
 
 /** A quiet bit, or a piece to keep, in seconds from the start */
 export type Segment = { start: number; end: number }
@@ -43,7 +48,13 @@ export function parseProbe(log: string): VideoProbe | null {
   const rotation = /rotation of (-?\d+(?:\.\d+)?) degrees/.exec(log)
   if (rotation && Math.abs(Math.round(Number(rotation[1]))) % 180 === 90) [width, height] = [height, width]
 
-  return { duration, width, height, hasAudio: /Stream #\d+:\d+.*?: Audio:/.test(log) }
+  const hdr = parseHdr(log)
+  return { duration, width, height, hasAudio: /Stream #\d+:\d+.*?: Audio:/.test(log), ...(hdr ? { hdr } : {}) }
+}
+
+/** The kind of HDR from "ffmpeg -i", like "yuv420p10le(tv, bt2020nc/bt2020/arib-std-b67)". Undefined for normal video. */
+export function parseHdr(log: string): Hdr | undefined {
+  return /Stream #\d+:\d+.*?: Video: .*?\bbt2020nc\/bt2020\/(arib-std-b67|smpte2084)\b/.exec(log)?.[1] as Hdr | undefined
 }
 
 /**
