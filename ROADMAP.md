@@ -127,6 +127,8 @@ Release v1 first, then improve with the features below (Lian, 2026-11-08).
 
 - Known bug (found 2026-12-19, safety net added 2026-12-24: a frame that fails is tried again 2 to 5 ms to the side. The bug did not show up in 3 test renders that day, so the net is only proven with a pretend error): taking a frame sometimes fails with "UnknownVizError" from Chromium, mostly near the end of a scene when GPU layers (will-change, GSAP transforms) shrink to almost nothing. The test scene fails at 4.5 to 4.9 s most of the time; without will-change it drops to about 1 in 6. Turning off GPU drawing (app.disableHardwareAcceleration) lowered it but did not fix it, and retrying with a fresh window fails again at the same frame. It can break the look check stills and real renders
 
+- Found in the 2026-12-24 review, not fixed: on the template path, an iPhone screen recording (HEVC or HDR .mov) added in step 3 is copied as it is, and may show as a black box in the video. The talk video is already converted first (playableVideo). Needs a progress step, since converting a long recording takes a while
+
 - v2: more templates (promo, product showcase, testimonial, stats, tips), export all sizes at once, ElevenLabs
 - v3: edit mode (user's own video + Whisper), local TTS (Kokoro)
 - Lian's feature list (2026-11-07), after v1 is final:
