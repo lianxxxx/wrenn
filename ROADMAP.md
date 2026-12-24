@@ -163,7 +163,7 @@ Release v1 first, then improve with the features below (Lian, 2026-11-08).
 - Better looking videos (2026-12-17, after the ChatGPT test): the video worked but looked plain (the same phone shot 3 times, barely any zoom, an almost empty opening). Idea: before the final render, Wrenn takes a few still frames and shows them to the AI so it can fix what looks bad. Helps Claude, ChatGPT and the free models. Costs more time and more of the user's plan. Done 2026-12-19 (branch feat/look-check)
 - Done 2026-12-19 (branch feat/edit-video): Color presets for real videos (Lian, 2026-12-18): for "Edit my video", one-tap color looks like the free filters in Snapseed, for the user's own footage (not the animated videos). Built from ffmpeg filters (Natural, Warm, Cool, Punchy, Film, B&W, None by default), each shown on a still from the user's video. Lian: try them on real footage and say which to tune
 - Video colors (2026-12-17): the saved MP4 doesn't say which color format it uses, so some players may show the colors slightly off. Convert to bt709 and label it when encoding (desktop/src/main/render/render.ts)
-- Five features (Lian, 2026-12-21), building on branch feat/five-features, plan: docs/superpowers/plans/2026-12-21-five-features.md. In this order:
+- Done 2026-12-22 (branch feat/five-features, merged), waiting for Lian to try them: Five features (Lian, 2026-12-21), plan: docs/superpowers/plans/2026-12-21-five-features.md. In this order:
   1. Phone app overlay: a switch on the preview that shows what the TikTok and Reels buttons cover
   2. Post caption: the AI also writes the caption, hashtags and first comment (TikTok, IG, X), with Copy buttons on the Done screen
   3. Launch pack: a README GIF or WebP, an OG image and Product Hunt sizes next to the MP4
