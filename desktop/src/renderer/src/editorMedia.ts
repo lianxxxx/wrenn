@@ -50,21 +50,24 @@ export async function startRecording(): Promise<Recorder> {
     if (e.data.size > 0) chunks.push(e.data)
   }
   const started = performance.now()
-  recorder.start()
   const release = (): void => stream.getTracks().forEach((t) => t.stop())
+  // Listening from the start: if the microphone is unplugged, the recorder stops on its own,
+  // and what was recorded until then is still there when the user presses Stop
+  const finished = new Promise<Recording>((resolve) => {
+    recorder.onstop = () => {
+      release()
+      // The browser doesn't write the length into a WebM recording, so we time it ourselves
+      resolve({ blob: new Blob(chunks, { type: 'audio/webm' }), seconds: (performance.now() - started) / 1000 })
+    }
+  })
+  recorder.start()
 
   return {
-    stop: () =>
-      new Promise((resolve) => {
-        recorder.onstop = () => {
-          release()
-          // The browser doesn't write the length into a WebM recording, so we time it ourselves
-          resolve({ blob: new Blob(chunks, { type: 'audio/webm' }), seconds: (performance.now() - started) / 1000 })
-        }
-        recorder.stop()
-      }),
+    stop: () => {
+      if (recorder.state !== 'inactive') recorder.stop()
+      return finished
+    },
     cancel: () => {
-      recorder.onstop = release
       if (recorder.state !== 'inactive') recorder.stop()
       else release()
     }
