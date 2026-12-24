@@ -181,6 +181,20 @@ export function moveAudio<T extends AudioClip>(c: T, at: number): T {
   return { ...c, at: ms(Math.max(0, at)) }
 }
 
+/**
+ * Split a sound clip in two at a time on the timeline. Both halves stay where they were, so it
+ * plays the same. Not over the clip, or too close to an edge: the same list comes back.
+ */
+export function splitAudio<T extends AudioClip>(clips: T[], id: string, t: number, makeId: () => string): T[] {
+  const index = clips.findIndex((c) => c.id === id)
+  if (index < 0) return clips
+  const c = clips[index]
+  const offset = ms(t - c.at)
+  if (offset < MIN_CLIP || ms(clipLength(c) - offset) < MIN_CLIP) return clips
+  const cut = ms(c.start + offset)
+  return [...clips.slice(0, index), { ...c, end: cut }, { ...c, id: makeId(), at: ms(c.at + offset), start: cut }, ...clips.slice(index + 1)]
+}
+
 /** Drag one end of a sound clip. Trimming the start keeps the rest of the sound where it was. */
 export function trimAudio<T extends AudioClip>(c: T, edge: 'start' | 'end', delta: number): T {
   if (edge === 'end') return { ...c, end: ms(clamp(c.end + delta, c.start + MIN_CLIP, c.length)) }

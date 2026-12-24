@@ -10,7 +10,12 @@ export type VideoProbe = {
   width: number
   height: number
   hasAudio: boolean
+  /** Set for HDR videos (many iPhone clips): how their brightness is stored */
+  hdr?: Hdr
 }
+
+/** The two kinds of HDR, by ffmpeg's name: HLG (iPhone) and PQ (HDR10) */
+export type Hdr = 'arib-std-b67' | 'smpte2084'
 
 /** A quiet bit, or a piece to keep, in seconds from the start */
 export type Segment = { start: number; end: number }
@@ -28,12 +33,13 @@ const ms = (n: number): number => Math.round(n * 1000) / 1000
 /**
  * Length, size and sound of a video, from the text "ffmpeg -i file" prints.
  * Null when ffmpeg found no picture (not a video, or a broken file).
+ * measured: the length in seconds, for a file that doesn't say it (see hasNoLength).
  */
-export function parseProbe(log: string): VideoProbe | null {
+export function parseProbe(log: string, measured = 0): VideoProbe | null {
   const time = /Duration: (\d+):(\d+):(\d+(?:\.\d+)?)/.exec(log)
   const video = /Stream #\d+:\d+.*?: Video: .*?\b(\d{2,5})x(\d{2,5})\b/.exec(log)
-  if (!time || !video) return null
-  const duration = Number(time[1]) * 3600 + Number(time[2]) * 60 + Number(time[3])
+  if (!video) return null
+  const duration = time ? Number(time[1]) * 3600 + Number(time[2]) * 60 + Number(time[3]) : measured
   if (!(duration > 0)) return null
 
   let width = Number(video[1])
@@ -43,7 +49,18 @@ export function parseProbe(log: string): VideoProbe | null {
   const rotation = /rotation of (-?\d+(?:\.\d+)?) degrees/.exec(log)
   if (rotation && Math.abs(Math.round(Number(rotation[1]))) % 180 === 90) [width, height] = [height, width]
 
-  return { duration, width, height, hasAudio: /Stream #\d+:\d+.*?: Audio:/.test(log) }
+  const hdr = parseHdr(log)
+  return { duration, width, height, hasAudio: /Stream #\d+:\d+.*?: Audio:/.test(log), ...(hdr ? { hdr } : {}) }
+}
+
+/** Screen recordings made in a browser (WebM) often don't have their length in the file */
+export function hasNoLength(log: string): boolean {
+  return /Duration: N\/A/.test(log)
+}
+
+/** The kind of HDR from "ffmpeg -i", like "yuv420p10le(tv, bt2020nc/bt2020/arib-std-b67)". Undefined for normal video. */
+export function parseHdr(log: string): Hdr | undefined {
+  return /Stream #\d+:\d+.*?: Video: .*?\bbt2020nc\/bt2020\/(arib-std-b67|smpte2084)\b/.exec(log)?.[1] as Hdr | undefined
 }
 
 /**

@@ -196,3 +196,91 @@ test('AI voice, ElevenLabs says no: the video still comes out, with a short note
   expect(note).not.toContain('wrong-key')
   theVideo()
 })
+
+test('record a voiceover in step 2: it can be listened to, and the video uses it', async () => {
+  test.setTimeout(150_000)
+  const page = await open({})
+  const picture = makePicture(join(dirs.root, 'screenshot.png'))
+  // A pretend microphone: a steady tone, so the test needs no real one
+  await page.evaluate(() => {
+    navigator.mediaDevices.getUserMedia = async () => {
+      const audio = new AudioContext()
+      const tone = audio.createOscillator()
+      const out = audio.createMediaStreamDestination()
+      tone.connect(out)
+      tone.start()
+      return out.stream
+    }
+  })
+
+  await page.getByRole('button', { name: /Make from a template/ }).click()
+  await page.getByRole('button', { name: /Feature walkthrough/ }).click()
+  await page.getByRole('group', { name: 'Voiceover' }).getByText('Your own voice').click()
+  const next = page.getByRole('button', { name: 'Next' })
+  await expect(next).toBeDisabled()
+
+  // From the keyboard: the button keeps focus, so the same key stops it
+  await page.getByRole('button', { name: 'Record it now' }).focus()
+  await page.keyboard.press('Space')
+  const stop = page.getByRole('button', { name: 'Stop recording' })
+  await expect(stop).toBeFocused()
+  await expect(stop).toHaveText(/^Stop 0:02/)
+  await expect(next).toBeDisabled()
+  await page.keyboard.press('Space')
+  await expect(page.getByText('Recording saved.')).toBeVisible()
+  await expect(page.getByText('My recording.webm')).toBeVisible()
+  await expect(page.getByLabel('Listen to your voiceover')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Record a new one' })).toBeVisible()
+
+  await page.getByRole('switch', { name: 'Add subtitles' }).click()
+  await next.click()
+  await page.getByLabel('Brand name').fill('Voice Test')
+  await page.locator('input[type="file"][accept="image/*"]').first().setInputFiles(picture)
+  await page.getByRole('button', { name: 'Make my video' }).click()
+  await expect(page.getByRole('heading', { name: /Your video is/ })).toBeVisible({ timeout: 120_000 })
+
+  // The AI is told how long it is, which needs the length in the file
+  // (the recording has a folder of its own next to the job's)
+  const jobs = join(jobDir(), '..')
+  const dir = join(jobs, readdirSync(jobs).find((name) => existsSync(join(jobs, name, 'brief.json')))!)
+  expect(existsSync(join(dir, 'voice', 'own.webm'))).toBe(true)
+  const brief = JSON.parse(readFileSync(join(dir, 'brief.json'), 'utf8'))
+  expect(brief.voiceover.seconds).toBeGreaterThan(1.5)
+  expect(brief.voiceover.seconds).toBeLessThan(6)
+})
+
+test('recording in step 2: an unplugged microphone keeps the sound, and an added file wins', async () => {
+  const page = await open({})
+  await page.evaluate(() => {
+    navigator.mediaDevices.getUserMedia = async () => {
+      const audio = new AudioContext()
+      const tone = audio.createOscillator()
+      const out = audio.createMediaStreamDestination()
+      tone.connect(out)
+      tone.start()
+      ;(window as unknown as { unplug: () => void }).unplug = () => out.stream.getTracks().forEach((t) => t.stop())
+      return out.stream
+    }
+  })
+  await page.getByRole('button', { name: /Make from a template/ }).click()
+  await page.getByRole('button', { name: /Feature walkthrough/ }).click()
+  await page.getByRole('group', { name: 'Voiceover' }).getByText('Your own voice').click()
+  const stop = page.getByRole('button', { name: 'Stop recording' })
+
+  // The microphone goes away after a second: Stop still gives what was recorded
+  await page.getByRole('button', { name: 'Record it now' }).click()
+  await expect(stop).toHaveText(/^Stop 0:01/)
+  await page.evaluate(() => (window as unknown as { unplug: () => void }).unplug())
+  await stop.click()
+  await expect(page.getByText('My recording.webm')).toBeVisible()
+
+  // A file added while recording is the one that's kept
+  await page.getByRole('button', { name: 'Record a new one' }).click()
+  await expect(stop).toBeVisible()
+  const voice = join(dirs.root, 'voice.wav')
+  ffmpeg(['-y', '-f', 'lavfi', '-i', 'sine=f=300:d=2', voice])
+  await page.locator('input[type="file"]').last().setInputFiles(voice)
+  await expect(page.getByText('Recording stopped. Wrenn uses the file you added.')).toBeVisible()
+  await expect(page.getByText('voice.wav')).toBeVisible()
+  await expect(stop).toHaveCount(0)
+})

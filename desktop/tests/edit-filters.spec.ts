@@ -3,11 +3,11 @@
 
 import { expect, test } from '@playwright/test'
 import { execFileSync, spawnSync } from 'child_process'
-import { existsSync, mkdtempSync, rmSync } from 'fs'
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { keepSegments, nearestSize, parseProbe, parseSilences, parseVideoFormat, playsInChromium, totalLength } from '../src/main/edit/parse'
-import { playableVideo } from '../src/main/edit/probe'
+import { keepSegments, nearestSize, parseHdr, parseProbe, parseSilences, parseVideoFormat, playsInChromium, totalLength } from '../src/main/edit/parse'
+import { playableVideo, probeVideo, runFfmpeg } from '../src/main/edit/probe'
 import { FFMPEG as FFMPEG_BIN } from './helpers'
 import { buildEditArgs, buildTimelineArgs, LOOKS, lookFilter, reframeFilter, stillArgs } from '../src/main/edit/filters'
 
@@ -31,6 +31,13 @@ test.describe('reading ffmpeg', () => {
   test('not a video gives null', () => {
     expect(parseProbe('a.txt: Invalid data found when processing input')).toBeNull()
     expect(parseProbe('  Duration: 00:00:03.00\n  Stream #0:0: Audio: mp3, 44100 Hz')).toBeNull()
+  })
+
+  test('HDR is spotted (iPhone HLG and HDR10), normal video is not', () => {
+    const line = (color: string): string => `  Stream #0:0[0x1](und): Video: hevc (Main 10) (hvc1 / 0x31637668), yuv420p10le(${color}, progressive), 1920x1080, 30 fps`
+    expect(parseHdr(line('tv, bt2020nc/bt2020/arib-std-b67'))).toBe('arib-std-b67')
+    expect(parseHdr(line('tv, bt2020nc/bt2020/smpte2084'))).toBe('smpte2084')
+    expect(parseHdr(line('tv, bt709'))).toBeUndefined()
   })
 
   test('silences, including one that runs to the end', () => {
@@ -295,6 +302,22 @@ test.describe('the ffmpeg command from the editor timeline', () => {
     expect(graph).toContain('[orig][vo0][sx0]amix=inputs=3')
   })
 
+  test('a split song only fades at its real start and end, not at the split', () => {
+    const count = (graph: string, what: string): number => graph.split(what).length - 1
+    const first = { ...song, end: 5 }
+    const second = { ...song, at: 2, start: 5 }
+    const joined = buildTimelineArgs({ ...base, sound: [first, second] }).join(' ')
+    expect(count(joined, 'afade=t=in')).toBe(1)
+    expect(count(joined, 'afade=t=out')).toBe(1)
+    // Exactly the sound of the song that was never split, in any order
+    const whole = buildTimelineArgs({ ...base, sound: [song] })
+    expect(buildTimelineArgs({ ...base, sound: [second, first] })).toEqual(whole)
+    // Moved apart: two separate bits of music, each with its own fades
+    const apart = buildTimelineArgs({ ...base, sound: [first, { ...second, at: 2.5 }] }).join(' ')
+    expect(count(apart, 'afade=t=in')).toBe(2)
+    expect(count(apart, 'afade=t=out')).toBe(2)
+  })
+
   test('a sound effect gets no long fade', () => {
     const graph = flag(buildTimelineArgs({ ...base, sound: [{ ...song, kind: 'sfx', start: 0, end: 0.5 }] }), '-filter_complex')
     expect(graph).not.toContain('afade=t=out')
@@ -350,6 +373,53 @@ test.describe('a talk video the capture window can play', () => {
     expect(log).toMatch(/Audio: aac/)
     // Only the part that can be in the video
     expect(parseProbe(log)!.duration).toBeLessThan(2.2)
+  })
+
+  // A grey and an orange square, saved as HDR the way a phone does. What comes out should be
+  // the same grey and orange, not the flat ones you get by ignoring the HDR.
+  for (const [hdr, levels] of [['arib-std-b67', 'tv'], ['smpte2084', 'tv'], ['arib-std-b67', 'pc']]) {
+    test(`an HDR video (${hdr}, ${levels}) keeps its colors`, async () => {
+      const mov = join(dir, 'hdr.mov')
+      execFileSync(FFMPEG_BIN, [
+        '-v', 'error', '-f', 'lavfi', '-i', 'color=c=0x808080:s=160x160:d=1:r=10', '-f', 'lavfi', '-i', 'color=c=0xC08060:s=160x160:d=1:r=10',
+        '-filter_complex',
+        '[0][1]hstack,format=yuv444p,scale=out_color_matrix=bt709:out_range=tv,' +
+          `zscale=tin=bt709:pin=bt709:min=bt709:rin=tv:t=${hdr}:p=bt2020:m=bt2020nc:r=${levels}:npl=203,format=yuv420p10le`,
+        '-c:v', 'libx265', '-x265-params', 'log-level=none', '-tag:v', 'hvc1',
+        '-color_trc', hdr, '-color_primaries', 'bt2020', '-colorspace', 'bt2020nc', '-color_range', levels, mov
+      ])
+      const probe = await probeVideo(mov)
+      expect(probe.hdr).toBe(hdr)
+
+      // The middle of each square, read as BT.709 like phones do
+      const colors = (file: string): number[] => [
+        ...spawnSync(FFMPEG_BIN, ['-v', 'error', '-i', file, '-frames:v', '1', '-vf', 'scale=in_color_matrix=bt709:in_range=tv,format=rgb24,scale=2:1:flags=area', '-f', 'rawvideo', '-']).stdout
+      ]
+      const near = (got: number[]): void => {
+        expect(got).toHaveLength(6)
+        ;[128, 128, 128, 192, 128, 96].forEach((want, i) => expect(Math.abs(got[i] - want), `${got}`).toBeLessThanOrEqual(8))
+      }
+
+      const saved = join(dir, 'saved.mp4')
+      await runFfmpeg(buildTimelineArgs({
+        input: mov, output: saved, hasAudio: false, clips: [{ start: 0, end: 1 }], cleanAudio: false, look: 'none', size: 'keep',
+        volume: { video: 1, voice: 1, sound: 1 }, duck: false, voice: [], sound: [], hdr: probe.hdr
+      }))
+      near(colors(saved))
+      near(colors(await playableVideo(mov, join(dir, 'talk.mp4'))))
+    })
+  }
+
+  test('a screen recording with no length in the file is measured', async () => {
+    // Written to a pipe, ffmpeg can't go back to fill in the length: the same file a browser makes
+    const webm = join(dir, 'recording.webm')
+    const made = spawnSync(FFMPEG_BIN, ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc=s=320x240:d=3:r=10', '-c:v', 'libvpx', '-f', 'webm', 'pipe:1'], { maxBuffer: 50_000_000 })
+    writeFileSync(webm, made.stdout)
+    expect(spawnSync(FFMPEG_BIN, ['-hide_banner', '-i', webm], { encoding: 'utf8' }).stderr).toContain('Duration: N/A')
+    const probe = await probeVideo(webm)
+    expect(probe.duration).toBeGreaterThan(2.8)
+    expect(probe.duration).toBeLessThan(3.1)
+    expect(probe.width).toBe(320)
   })
 
   test('an H.264 video is used as it is', async () => {

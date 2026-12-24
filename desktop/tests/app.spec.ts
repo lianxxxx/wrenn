@@ -166,7 +166,7 @@ test('template path: voiceover choices', async () => {
   // Your own voice: the box shows right below, and Next waits for a recording
   await voice.getByText('Your own voice').click()
   await expect(page.getByRole('button', { name: 'Browse for your voiceover' })).toBeVisible()
-  await expect(page.getByText('Add your voiceover, or pick another voice option.')).toBeVisible()
+  await expect(page.getByText('Add or record your voiceover, or pick another voice option.')).toBeVisible()
   await expect(next).toBeDisabled()
   const recording = join(dirs.root, 'voice.wav')
   writeFileSync(recording, Buffer.alloc(64))

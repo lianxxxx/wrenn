@@ -49,6 +49,17 @@ If a test fails, Playwright tries it once more. A test that passes on the second
 - **Cut list.** Keeps the talking with 0.15 s of padding, cuts quiet starts and ends, leaves pauses too short to matter, drops tiny clicks between pauses, and keeps the whole video when it's all quiet.
 - **Talk videos.** The picture's codec is read from ffmpeg. An HEVC .mov (like an iPhone's) becomes an H.264 MP4 with BT.709 tags and its sound, only as long as needed. An H.264 video is used as it is.
 - **The command.** Cuts are trimmed and joined (picture and sound together), the clean-up filters, look and size before the BT.709 step, music that starts on its beat and dips under the voice, a voiceover with or without the video's sound, no audio when there's no sound at all, and the look stills.
+- **HDR clips.** A grey and an orange square saved as HDR (HLG like an iPhone, and HDR10) come out the same grey and orange in the saved edit and in a talk video.
+- **Recordings with no length.** A WebM like the ones browsers make has no length in the file: Wrenn measures it.
+- **Split songs.** A split song fades only at its real start and end, not at the split.
+
+`edit-recording.spec.ts` (a browser screen recording in the editor)
+
+- **Opens and jumps.** A WebM with no length opens in the editor, and the preview jumps to the middle.
+
+`nudge.spec.ts` (frames the GPU fails on, no window)
+
+- **Tries again.** A GPU error moves the time a few milliseconds and tries again, never before the start. A cancel or a broken scene is not tried again.
 
 `edit-video.spec.ts` (Edit my video, for real)
 
@@ -105,6 +116,7 @@ If a test fails, Playwright tries it once more. A test that passes on the second
 `voice-job.spec.ts` (voiceover end to end, with the working fake Claude Code)
 
 - **Own voiceover.** An 8 second recording on the 5 second test scene: copied to `voice/own.wav`, its length is in `brief.json`, CLAUDE.md and AGENTS.md get the voiceover section, and the video's sound is as long as the picture.
+- **Recording in step 2.** With a pretend microphone: Record it now, Stop, listen to it, and the video uses it, with its length in `brief.json`.
 - **AI voice from the screens.** Picks AI voice and George, makes the video: "Recording the voice" shows, the fake ElevenLabs (`elevenLabsUrl` in `helpers.ts`, the test-only `WRENN_TEST_ELEVENLABS_URL`, 127.0.0.1 only) gets the AI's two lines in order with the key and George's voice, and the video is done with no note.
 - **ElevenLabs says no.** The fake answers 401: the voice step still runs between rendering and the sound, it stops after the first line, the video still comes out, and the Done note is one short line without the key.
 

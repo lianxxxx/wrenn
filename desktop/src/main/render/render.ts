@@ -9,6 +9,7 @@ import { once } from 'events'
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'fs'
 import { dirname, join, resolve } from 'path'
 import ffmpegStatic from 'ffmpeg-static'
+import { withNudge } from './nudge'
 import { watermarkScript } from './watermark'
 
 export type RenderOptions = {
@@ -218,8 +219,9 @@ function toPixels(image: NativeImage, info: SceneInfo): Buffer {
 }
 
 // Chromium's GPU sometimes fails for no reason we control ("UnknownVizError",
-// "GPU state invalid"). It's rare and random, so if a render fails we try once more
-// with a fresh window. A cancel never retries.
+// "GPU state invalid"). Each frame first gets a few tries of its own (nudge.ts). If that isn't
+// enough, or something else broke, we try the whole render once more with a fresh window.
+// A cancel never retries.
 export async function renderScene(options: RenderOptions): Promise<void> {
   try {
     await renderOnce(options)
@@ -281,10 +283,11 @@ async function openScene(sceneDir: string, signal?: AbortSignal, watermark = fal
     await waitForViewport(run, info)
     if (watermark) await run(watermarkScript(info.duration))
 
-    const frameAt = async (seconds: number, ...extra: Promise<never>[]): Promise<NativeImage> => {
-      await run(`${SEEK_AND_PAINT}(${seconds})`, ...extra)
-      return Promise.race([contents.capturePage(), crashed, cancelled])
-    }
+    const frameAt = (seconds: number, ...extra: Promise<never>[]): Promise<NativeImage> =>
+      withNudge(seconds, async (t) => {
+        await run(`${SEEK_AND_PAINT}(${t})`, ...extra)
+        return Promise.race([contents.capturePage(), crashed, cancelled])
+      })
     return { win, info, run, frameAt }
   } catch (error) {
     if (!win.isDestroyed()) win.destroy()

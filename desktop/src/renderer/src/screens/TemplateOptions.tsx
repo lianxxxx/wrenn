@@ -2,6 +2,7 @@ import { Button } from '../components/Button'
 import { Toggle } from '../components/Toggle'
 import { ChoiceGroup } from '../components/ChoiceGroup'
 import { FileDrop } from '../components/FileDrop'
+import { VoiceRecorder } from '../components/VoiceRecorder'
 import { ScreenTitle } from '../components/ScreenTitle'
 import { SizePicker } from '../components/SizePicker'
 import { aiVoiceChoices, lengths, musicChoices, songTypes, vibes, voiceChoices, type TemplateDraft } from '../data'
@@ -30,7 +31,7 @@ export function TemplateOptions({ draft, onChange, hasElevenLabsKey, onOpenSetti
     : needsKey
       ? 'Add your ElevenLabs key, or pick other music.'
       : needsRecording
-        ? 'Add your voiceover, or pick another voice option.'
+        ? 'Add or record your voiceover, or pick another voice option.'
         : needsVoiceKey
           ? 'Add your ElevenLabs key, or pick another voice option.'
           : ''
@@ -117,14 +118,17 @@ export function TemplateOptions({ draft, onChange, hasElevenLabsKey, onOpenSetti
 
           {/* Right below the choice it belongs to, one column */}
           {draft.voice === 'own' && (
-            <FileDrop
-              label="Your voiceover"
-              hint="One recording. It plays from the start and the music goes quieter under it. If it's longer than the video, it fades out at the end."
-              accept={songTypes}
-              typeHint="an MP3, WAV or M4A recording"
-              files={draft.voiceFile}
-              onFiles={(voiceFile) => onChange({ voiceFile })}
-            />
+            <>
+              <FileDrop
+                label="Your voiceover"
+                hint="One recording. It plays from the start and the music goes quieter under it. If it's longer than the video, it fades out at the end."
+                accept={songTypes}
+                typeHint="an MP3, WAV or M4A recording"
+                files={draft.voiceFile}
+                onFiles={(voiceFile) => onChange({ voiceFile })}
+              />
+              <VoiceRecorder file={draft.voiceFile[0]} onFile={(file) => onChange({ voiceFile: file ? [file] : [] })} />
+            </>
           )}
 
           {draft.voice === 'ai' && hasElevenLabsKey && (

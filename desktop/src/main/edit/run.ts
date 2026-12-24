@@ -357,6 +357,7 @@ async function runEdit(edit: RunningEdit): Promise<void> {
             sound: t.sound,
             subtitles: subs.assFiles ? { assFile: subs.assFiles[i], fontsDir: subtitleFontsDir() } : undefined,
             text,
+            hdr: r.probe.hdr,
             mark: edit.marked ? { file: watermarkFile(), frame: frameFor(r, size) } : undefined
           })
           const step = (1 - from) / sizes.length
@@ -409,7 +410,8 @@ async function runEdit(edit: RunningEdit): Promise<void> {
       size: r.size,
       keepOriginalSound: r.keepOriginalSound,
       voiceover: r.voiceover,
-      music
+      music,
+      hdr: r.probe.hdr
     })
     const video = await save(edit, args, duration, { from: AFTER_MUSIC, to: 1 }, partFile, finalFile, r.size)
     send(edit, { stage: 'done', video, message: note })

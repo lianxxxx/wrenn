@@ -9,6 +9,7 @@ import {
   moveAudio,
   parseTimeline,
   playbackStep,
+  splitAudio,
   splitVideo,
   timelineLength,
   toTimeline,
@@ -109,6 +110,25 @@ test.describe('sound tracks', () => {
   test('move never goes before the start', () => {
     expect(moveAudio(voice, 5).at).toBe(5)
     expect(moveAudio(voice, -2).at).toBe(0)
+  })
+
+  test('split makes two halves that play the same, and leaves other clips alone', () => {
+    const other = { ...voice, id: 'other' }
+    const split = splitAudio([voice, other], 'v', 2.5, id)
+    expect(split.map((c) => [c.at, c.start, c.end])).toEqual([
+      [2, 1, 1.5],
+      [2.5, 1.5, 3],
+      [2, 1, 3]
+    ])
+    expect(split[0].id).toBe('v')
+    expect(new Set(split.map((c) => c.id)).size).toBe(3)
+    expect(split[1].file).toBe(voice.file)
+  })
+
+  test('split off the clip, on its edge, or with a missing clip does nothing', () => {
+    const clips = [voice]
+    for (const t of [0, 2, 2.05, 3.95, 4, 9]) expect(splitAudio(clips, 'v', t, id)).toBe(clips)
+    expect(splitAudio(clips, 'missing', 3, id)).toBe(clips)
   })
 
   test('trimming the start keeps the sound where it was in time', () => {

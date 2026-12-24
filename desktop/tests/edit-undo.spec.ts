@@ -84,3 +84,26 @@ test('the buttons undo and redo, and a new change clears redo', async () => {
   await expect(page.getByRole('radio', { name: /None/ })).toBeChecked()
   await expect(pieces()).toHaveCount(2)
 })
+
+test('S splits the picked sound, not the video, and Undo joins it again', async () => {
+  const voice = join(dirs.root, 'voice.wav')
+  ffmpeg(['-y', '-f', 'lavfi', '-i', 'sine=f=220:d=4', voice])
+  await page.getByLabel('Upload a voiceover').setInputFiles(voice)
+  const clips = page.getByRole('button', { name: /^voice.*starts at/ })
+  await expect(clips).toHaveCount(1)
+
+  // A click on the sound picks it and moves the playhead there
+  await clips.click()
+  await page.keyboard.press('s')
+  await expect(clips).toHaveCount(2)
+  await expect(page.getByText(/Sound split at 0:0/)).toBeVisible()
+  await expect(pieces()).toHaveCount(1)
+
+  await page.keyboard.press('Control+z')
+  await expect(clips).toHaveCount(1)
+
+  // Nothing picked (a click on the ruler): S splits the video like before
+  await splitInMiddle()
+  await expect(pieces()).toHaveCount(2)
+  await expect(clips).toHaveCount(1)
+})
