@@ -309,6 +309,9 @@ test.describe('the ffmpeg command from the editor timeline', () => {
     const joined = buildTimelineArgs({ ...base, sound: [first, second] }).join(' ')
     expect(count(joined, 'afade=t=in')).toBe(1)
     expect(count(joined, 'afade=t=out')).toBe(1)
+    // Exactly the sound of the song that was never split, in any order
+    const whole = buildTimelineArgs({ ...base, sound: [song] })
+    expect(buildTimelineArgs({ ...base, sound: [second, first] })).toEqual(whole)
     // Moved apart: two separate bits of music, each with its own fades
     const apart = buildTimelineArgs({ ...base, sound: [first, { ...second, at: 2.5 }] }).join(' ')
     expect(count(apart, 'afade=t=in')).toBe(2)

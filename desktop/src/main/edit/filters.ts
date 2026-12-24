@@ -300,10 +300,18 @@ export type TimelineCommand = {
 // Music fades in and out over this much (or a third of the clip, if it's short)
 const CLIP_FADE = 0.6
 
-// Two halves of a split song that still touch: b starts where a ends, on the timeline and in the file
-function playsOn(a: PlacedSound, b: PlacedSound): boolean {
+// Pieces of a split sound that still touch become one again, so there's no dip at the split and
+// the song fades out like it was never split.
+function joinSplits(list: PlacedSound[]): PlacedSound[] {
   const near = (x: number, y: number): boolean => Math.abs(x - y) < 0.002
-  return a !== b && a.kind === b.kind && a.file === b.file && near(a.end, b.start) && near(a.at + a.end - a.start, b.at)
+  const joined: PlacedSound[] = []
+  for (const c of [...list].sort((a, b) => a.at - b.at)) {
+    // The piece this one carries on from: it ends where this one starts, on the timeline and in the file
+    const before = joined.find((p) => p.kind === c.kind && p.file === c.file && near(p.end, c.start) && near(p.at + p.end - p.start, c.at))
+    if (before) before.end = c.end
+    else joined.push({ ...c })
+  }
+  return joined
 }
 
 /** The ffmpeg command for the editor: the user's own cuts, voice clips and sounds, each at its time. */
@@ -338,7 +346,7 @@ export function buildTimelineArgs(o: TimelineCommand): string[] {
     orig.push('[orig]')
   }
   const voices: string[] = []
-  placed(o.voice).forEach((c, i) => {
+  joinSplits(placed(o.voice)).forEach((c, i) => {
     inputs.push('-i', c.file)
     graph.push(
       `[${next}:a]atrim=start=${sec(c.start)}:end=${sec(c.end)},asetpts=PTS-STARTPTS,${clean}${FORMAT},` +
@@ -351,16 +359,13 @@ export function buildTimelineArgs(o: TimelineCommand): string[] {
 
   // 4. Music and sound effects. Music fades in and out, effects play as they are.
   const sounds: string[] = []
-  const placedSounds = placed(o.sound)
-  placedSounds.forEach((c, i) => {
+  joinSplits(placed(o.sound)).forEach((c, i) => {
     inputs.push('-i', c.file)
     const len = c.end - c.start
     let fades = ''
     if (c.kind === 'music') {
       const fade = Math.min(CLIP_FADE, len / 3)
-      // No fade where a split song plays straight on, or the music would dip at the split
-      if (!placedSounds.some((other) => playsOn(other, c))) fades += `afade=t=in:st=0:d=${FADE_IN},`
-      if (!placedSounds.some((other) => playsOn(c, other))) fades += `afade=t=out:st=${sec(len - fade)}:d=${sec(fade)},`
+      fades = `afade=t=in:st=0:d=${FADE_IN},afade=t=out:st=${sec(len - fade)}:d=${sec(fade)},`
     }
     graph.push(
       `[${next}:a]${FORMAT},atrim=start=${sec(c.start)}:end=${sec(c.end)},asetpts=PTS-STARTPTS,` +
