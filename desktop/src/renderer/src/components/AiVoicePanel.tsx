@@ -56,7 +56,8 @@ export function AiVoicePanel({ text, onText, voice, onVoice, onMake, making, dis
         </select>
       </label>
       <div>
-        <button type="button" className={buttonClass} onClick={onMake} disabled={disabled || making || !text.trim()}>
+        {/* Not "disabled" while it works: that would throw keyboard focus off the button */}
+        <button type="button" className={`${buttonClass} aria-disabled:cursor-not-allowed aria-disabled:opacity-40`} onClick={() => !making && onMake()} disabled={(disabled && !making) || !text.trim()} aria-disabled={making}>
           {making ? 'Making the voice...' : 'Make the voice'}
         </button>
       </div>

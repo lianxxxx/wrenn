@@ -399,9 +399,11 @@ export function applyDemo(draft: TemplateDraft, demo: GrabbedFile): TemplateDraf
 export function draftFiles(draft: TemplateDraft): JobRequest['files'] {
   const toPaths = (files: File[], role: JobRequest['files'][number]['role']) =>
     files.map((file) => ({ path: grabbedPaths.get(file) ?? window.api.getPathForFile(file), role }))
+  // Only some templates have the recordings box. A recording added for another one stays out.
+  const recordings = rulesFor(draft.templateId).needs === 'screens' ? draft.recordings : []
   return [
     ...toPaths(draft.photos, 'photo'),
-    ...toPaths(draft.recordings, 'recording'),
+    ...toPaths(recordings, 'recording'),
     ...toPaths(draft.logo, 'logo'),
     ...toPaths(draft.fonts, 'font')
   ]

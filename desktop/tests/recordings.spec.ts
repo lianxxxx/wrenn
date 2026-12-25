@@ -123,6 +123,27 @@ test('Cancel while a recording is being converted: the AI never starts', async (
   expect(existsSync(fake) ? readdirSync(fake).filter((n) => n.startsWith('pid-')) : []).toEqual([])
 })
 
+test('a recording added for another template is left out', async () => {
+  const broken = join(dirs.root, 'broken.mov')
+  writeFileSync(broken, 'not a video')
+  await page.getByRole('button', { name: /Make from a template/ }).click()
+  await page.getByRole('button', { name: /Feature walkthrough/ }).click()
+  await page.getByRole('button', { name: 'Next' }).click()
+  await page.locator('input[type="file"][accept="video/*"]').setInputFiles(broken)
+  await page.getByRole('button', { name: 'Back' }).click()
+  await expect(page.getByRole('heading', { name: 'How should it look?' })).toBeVisible()
+  await page.getByRole('button', { name: 'Back' }).click()
+  // This one has no recordings box, so there is no way to take the file out here
+  await page.getByRole('button', { name: /Moving words/ }).click()
+  await page.getByRole('button', { name: 'Next' }).click()
+  await page.getByLabel('Brand name').fill('Test Brand')
+  await page.getByLabel('Your words').fill('Stop guessing. Start tracking.')
+  await page.getByRole('button', { name: 'Make my video' }).click()
+  await expect(page.getByText('Getting started...')).toBeVisible()
+  const jobs = join(dirs.userData, 'jobs')
+  expect(readdirSync(join(jobs, readdirSync(jobs)[0], 'assets'))).not.toContain('broken.mov')
+})
+
 test('the screen shows "Getting your files ready"', async () => {
   const mov = makeIphoneMov('IMG_0002.mov')
   await page.getByRole('button', { name: /Make from a template/ }).click()

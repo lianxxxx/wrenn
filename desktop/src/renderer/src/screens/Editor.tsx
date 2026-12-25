@@ -266,6 +266,14 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
   const [voiceText, setVoiceText] = useState('')
   const [aiVoice, setAiVoice] = useState(DEFAULT_AI_VOICE)
   const [makingVoice, setMakingVoice] = useState(false)
+  // False once the editor closed: a voice that comes back after that must not touch the edit
+  const open = useRef(true)
+  useEffect(() => {
+    open.current = true
+    return () => {
+      open.current = false
+    }
+  }, [])
 
   const videoRef = useRef<HTMLVideoElement>(null)
   // The preview's box, so it can go full screen with its button
@@ -671,8 +679,10 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
     const name = aiVoiceChoices.find((v) => v.id === aiVoice)?.name ?? 'AI voice'
     setProblem('')
     setMakingVoice(true)
+    say('Making the voice...')
     try {
       const { path, data } = await window.api.speakText(voiceText, aiVoice)
+      if (!open.current) return
       const count = latest.current.timeline.voice.filter((c) => c.name.startsWith(`${name} `)).length + 1
       await placeFile('voice', 'voice', path, `${name} ${count}`, URL.createObjectURL(new Blob([data], { type: 'audio/mpeg' })), at, false)
     } catch (e) {

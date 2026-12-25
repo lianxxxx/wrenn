@@ -29,7 +29,7 @@ test.afterEach(async () => {
 })
 
 // A fake ElevenLabs: answers with a 1 second MP3, or an error
-async function fakeElevenLabs(status = 200): Promise<string> {
+async function fakeElevenLabs(status = 200, waitMs = 0): Promise<string> {
   const clip = join(dirs.root, 'clip.mp3')
   ffmpeg(['-y', '-f', 'lavfi', '-i', 'sine=f=220:d=1', '-c:a', 'libmp3lame', '-b:a', '64k', clip])
   const audio = readFileSync(clip)
@@ -38,8 +38,10 @@ async function fakeElevenLabs(status = 200): Promise<string> {
     req.on('data', (c) => (body += c))
     req.on('end', () => {
       spoken.push({ url: req.url ?? '', key: String(req.headers['xi-api-key']), text: JSON.parse(body).text })
-      res.writeHead(status, { 'Content-Type': status === 200 ? 'audio/mpeg' : 'application/json' })
-      res.end(status === 200 ? audio : JSON.stringify({ detail: { message: 'secret detail' } }))
+      setTimeout(() => {
+        res.writeHead(status, { 'Content-Type': status === 200 ? 'audio/mpeg' : 'application/json' })
+        res.end(status === 200 ? audio : JSON.stringify({ detail: { message: 'secret detail' } }))
+      }, waitMs)
     })
   })
   await new Promise<void>((resolve) => server!.listen(0, '127.0.0.1', resolve))
@@ -82,6 +84,29 @@ test('type a line, pick a voice: the clip lands on the Voice track', async () =>
   // One Undo takes it off again
   await page.getByRole('button', { name: 'Undo' }).click()
   await expect(page.getByRole('button', { name: /George 1/ })).toHaveCount(0)
+})
+
+test('leaving the editor while the voice is made: it never lands on top of newer edits', async () => {
+  const page = await open('sk_test', await fakeElevenLabs(200, 5000))
+  await openEditor(page)
+  await page.getByLabel('What should it say?').fill('Too late.')
+  await page.getByRole('button', { name: 'Make the voice' }).click()
+  await expect.poll(() => spoken.length).toBe(1)
+  // Keyboard focus stays on the button while it works
+  await expect(page.getByRole('button', { name: 'Making the voice...' })).toBeFocused()
+
+  await page.getByRole('button', { name: 'Back' }).click()
+  await page.getByRole('button', { name: 'Open the editor' }).click()
+  const ruler = page.getByTestId('ruler')
+  const box = (await ruler.boundingBox())!
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+  await page.keyboard.press('s')
+  await expect(page.getByRole('button', { name: /Video piece \d of 2/ })).toHaveCount(2)
+
+  // Past the late answer: the split is still there, and no clip came in
+  await page.waitForTimeout(6000)
+  await expect(page.getByRole('button', { name: /Video piece \d of 2/ })).toHaveCount(2)
+  await expect(page.getByRole('button', { name: /Sarah 1/ })).toHaveCount(0)
 })
 
 test('the clip is a real file in the jobs folder, so saving can mix it', async () => {

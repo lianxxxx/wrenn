@@ -380,8 +380,9 @@ async function convertRecordings(job: RunningJob): Promise<void> {
     let newName = `${stem}.mp4`
     for (let n = 2; existsSync(join(assetsDir, newName)); n++) newName = `${stem} (${n}).mp4`
     let lastPercent = 0
+    let made: string
     try {
-      await playableVideo(join(assetsDir, name), join(assetsDir, newName), {
+      made = await playableVideo(join(assetsDir, name), join(assetsDir, newName), {
         signal: job.abort.signal,
         onProgress: (part) => {
           const percent = Math.floor(part * 100)
@@ -395,7 +396,7 @@ async function convertRecordings(job: RunningJob): Promise<void> {
       throw new Error(`Wrenn couldn't read "${name}". Try another recording.`)
     }
     // Only the converted one stays, so the AI can't pick the wrong file
-    await rm(join(assetsDir, name), { force: true })
+    if (made !== join(assetsDir, name)) await rm(join(assetsDir, name), { force: true })
   }
 }
 
@@ -718,6 +719,8 @@ async function runAi(job: RunningJob): Promise<void> {
   const { helper } = job
   const exe = await helper.find()
   if (!exe) throw new Error(`Finish setting up ${helper.name} in Settings.`)
+  // Cancelled while we looked for it: never start it
+  if (job.abort.signal.aborted) return
 
   let lastActivity = ''
   const run = helper.start(exe, {
@@ -1225,8 +1228,9 @@ export async function startJob(sender: WebContents, input: unknown): Promise<{ j
         await convertRecordings(job)
         if (job.talk) await listenToTalk(job, request)
         if (job.abort.signal.aborted || !jobs.has(id)) return
-        // The AI's part of the time estimate starts now
-        job.partStartedAt = Date.now()
+        // The time estimate starts now: it doesn't know about the part before the AI
+        job.startedAt = Date.now()
+        job.partStartedAt = job.startedAt
         await startAiAndWatch(job)
       } catch (error) {
         if (job.abort.signal.aborted || !jobs.has(id)) return
@@ -1260,6 +1264,7 @@ export async function startJob(sender: WebContents, input: unknown): Promise<{ j
 // Starts the AI, then checks for done.json every 2 seconds and ticks the time left every second
 async function startAiAndWatch(job: RunningJob): Promise<void> {
   await runAi(job)
+  if (job.abort.signal.aborted) return
   job.timer = setInterval(() => void checkForDone(job), POLL_MS)
   send(job, { stage: 'waiting-for-claude', message: 'Getting started' })
   job.ticker = setInterval(() => {
