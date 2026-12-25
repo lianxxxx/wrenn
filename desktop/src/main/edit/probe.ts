@@ -94,6 +94,13 @@ export async function playsAsIs(file: string): Promise<boolean> {
   return playsInChromium(parseVideoFormat(await runFfmpeg(['-hide_banner', '-i', file], { allowFail: true })))
 }
 
+// Bigger or faster than this only makes converting slow: Wrenn's own videos are 1920 px at 30 fps.
+// Screen recordings keep a bit more, so small text stays sharp when a scene zooms in. HDR clips
+// come from the camera, and their colors are the slowest step, so those get the video's own size.
+const MAX_SIDE = 2560
+const MAX_SIDE_HDR = 1920
+const MAX_FPS = 30
+
 /**
  * A video Wrenn's capture window can play: the file itself when it's already 8-bit H.264,
  * otherwise an H.264 MP4 made from it at output (with the same BT.709 color tags as render.ts).
@@ -110,6 +117,11 @@ export async function playableVideo(
   const seconds = Math.min(parseProbe(log)?.duration ?? 0, o.maxSeconds ?? Infinity)
   const hdr = parseHdr(log)
   const toNormalColor = hdr && (await hasZscale()) ? `${hdrFilter(hdr)},` : ''
+  const fps = Number(/Stream #\d+:\d+.*?: Video: .*?([\d.]+) fps/.exec(log)?.[1] ?? 0)
+  const slower = fps > MAX_FPS + 1 ? `fps=${MAX_FPS},` : ''
+  // Smaller comes first, so the steps after it have less to work on. H.264 needs even sides.
+  const shrink = `min(1,${hdr ? MAX_SIDE_HDR : MAX_SIDE}/max(iw,ih))`
+  const smaller = `scale=w='trunc(iw*${shrink}/2)*2':h='trunc(ih*${shrink}/2)*2',`
   await runFfmpeg(
     [
       '-hide_banner', '-nostats', '-v', 'error', '-y', '-progress', 'pipe:1',
@@ -117,9 +129,8 @@ export async function playableVideo(
       ...(o.maxSeconds ? ['-t', String(o.maxSeconds)] : []),
       '-map', '0:v:0', '-map', '0:a:0?',
       '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18',
-      // Same colors as render.ts: BT.709, labelled, so the picture looks the same everywhere.
-      // H.264 needs an even width and height.
-      '-vf', `${toNormalColor}scale=trunc(iw/2)*2:trunc(ih/2)*2:out_color_matrix=bt709:out_range=tv,format=yuv420p`,
+      // Same colors as render.ts: BT.709, labelled, so the picture looks the same everywhere
+      '-vf', `${slower}${smaller}${toNormalColor}scale=out_color_matrix=bt709:out_range=tv,format=yuv420p`,
       '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv',
       '-c:a', 'aac', '-b:a', '192k',
       '-movflags', '+faststart',

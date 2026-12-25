@@ -422,6 +422,29 @@ test.describe('a talk video the capture window can play', () => {
     expect(probe.width).toBe(320)
   })
 
+  // Full 4K at 60 fps took minutes to convert, and Wrenn's videos are 1920 px at 30 fps
+  test('a big 60 fps video is made smaller and 30 fps, upright stays upright', async () => {
+    const make = (name: string, size: string, rate: number, hdr: boolean): string => {
+      const file = join(dir, name)
+      execFileSync(FFMPEG_BIN, [
+        '-v', 'error', '-f', 'lavfi', '-i', `testsrc2=s=${size}:r=${rate}:d=0.5`, '-vf', `format=${hdr ? 'yuv420p10le' : 'yuv420p'}`,
+        '-c:v', 'libx265', '-preset', 'ultrafast', '-x265-params', 'log-level=none', '-tag:v', 'hvc1',
+        ...(hdr ? ['-color_trc', 'arib-std-b67', '-color_primaries', 'bt2020', '-colorspace', 'bt2020nc', '-color_range', 'tv'] : []), file
+      ])
+      return file
+    }
+    const result = async (input: string): Promise<string> => {
+      const log = spawnSync(FFMPEG_BIN, ['-hide_banner', '-i', await playableVideo(input, `${input}.mp4`)], { encoding: 'utf8' }).stderr
+      return /(\d{3,}x\d{3,}).*?([\d.]+ fps)/.exec(log)!.slice(1).join(' ')
+    }
+    // Filmed with the camera (HDR): the size of Wrenn's own videos
+    expect(await result(make('camera.mov', '2160x3840', 60, true))).toBe('1080x1920 30 fps')
+    // A screen recording keeps more, so small text stays sharp when a scene zooms in
+    expect(await result(make('big.mov', '3840x2160', 60, false))).toBe('2560x1440 30 fps')
+    // Small and slow enough already: left alone (24 fps isn't filled up to 30)
+    expect(await result(make('small.mov', '1180x2556', 24, false))).toBe('1180x2556 24 fps')
+  })
+
   test('converting reports how far it is, and an odd size works', async () => {
     const mov = join(dir, 'odd.mov')
     execFileSync(FFMPEG_BIN, ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc=s=321x241:r=30:d=4', '-c:v', 'png', mov])
