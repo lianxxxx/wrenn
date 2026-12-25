@@ -19,7 +19,7 @@ The first run downloads Electron and NSIS, so it needs internet and takes a few 
 
 Everything lands in `desktop/dist/` (ignored by git, never commit it):
 
-- `dist/Wrenn-Setup.exe`: the installer to share. About 175 MB.
+- `dist/Wrenn-Setup.exe`: the installer to share. About 245 MB.
 - `dist/win-unpacked/Wrenn.exe`: the app without installing. Run this to test a build.
 
 The installer lets the user pick a folder, and adds a desktop shortcut and a Start menu shortcut.
@@ -77,7 +77,7 @@ No pop ups, no crash. It never runs in `npm run dev` or in the tests.
 
 ### Making a release (by hand for now)
 
-1. Raise `version` in `package.json` (for example `0.1.0` to `0.2.0`). The app only updates to a higher version.
+1. Write the release notes in `docs/releases/<version>.md`, then raise `version` in `package.json` (for example `0.1.0` to `0.2.0`). The app only updates to a higher version.
 2. `npm run dist`. It never uploads anything by itself (`--publish never`, and there's no token).
 3. On GitHub, make a new Release in `lianxxxx/wrenn` with the tag `v0.2.0` (a `v` and the same version),
    and upload these three files from `dist/`:
