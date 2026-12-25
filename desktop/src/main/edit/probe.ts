@@ -89,31 +89,49 @@ export async function probeVideo(file: string, signal?: AbortSignal): Promise<Vi
   return probe
 }
 
+/** Can the capture window play this video as it is? False too when ffmpeg can't read it. */
+export async function playsAsIs(file: string): Promise<boolean> {
+  return playsInChromium(parseVideoFormat(await runFfmpeg(['-hide_banner', '-i', file], { allowFail: true })))
+}
+
 /**
  * A video Wrenn's capture window can play: the file itself when it's already 8-bit H.264,
  * otherwise an H.264 MP4 made from it at output (with the same BT.709 color tags as render.ts).
- * maxSeconds: only this much of the start is needed. Returns the file to use.
+ * maxSeconds: only this much of the start is needed. onProgress: how much is converted, 0 to 1
+ * (never called when the file doesn't say how long it is). Returns the file to use.
  */
-export async function playableVideo(input: string, output: string, o: { maxSeconds?: number; signal?: AbortSignal } = {}): Promise<string> {
+export async function playableVideo(
+  input: string,
+  output: string,
+  o: { maxSeconds?: number; signal?: AbortSignal; onProgress?: (part: number) => void } = {}
+): Promise<string> {
   const log = await runFfmpeg(['-hide_banner', '-i', input], { signal: o.signal, allowFail: true })
   if (playsInChromium(parseVideoFormat(log))) return input
+  const seconds = Math.min(parseProbe(log)?.duration ?? 0, o.maxSeconds ?? Infinity)
   const hdr = parseHdr(log)
   const toNormalColor = hdr && (await hasZscale()) ? `${hdrFilter(hdr)},` : ''
   await runFfmpeg(
     [
-      '-hide_banner', '-nostats', '-v', 'error', '-y',
+      '-hide_banner', '-nostats', '-v', 'error', '-y', '-progress', 'pipe:1',
       '-i', input,
       ...(o.maxSeconds ? ['-t', String(o.maxSeconds)] : []),
       '-map', '0:v:0', '-map', '0:a:0?',
       '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18',
-      // Same colors as render.ts: BT.709, labelled, so the picture looks the same everywhere
-      '-vf', `${toNormalColor}scale=out_color_matrix=bt709:out_range=tv,format=yuv420p`,
+      // Same colors as render.ts: BT.709, labelled, so the picture looks the same everywhere.
+      // H.264 needs an even width and height.
+      '-vf', `${toNormalColor}scale=trunc(iw/2)*2:trunc(ih/2)*2:out_color_matrix=bt709:out_range=tv,format=yuv420p`,
       '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv',
       '-c:a', 'aac', '-b:a', '192k',
       '-movflags', '+faststart',
       output
     ],
-    { signal: o.signal }
+    {
+      signal: o.signal,
+      onStdout: (text) => {
+        const time = [...text.matchAll(/out_time_us=(\d+)/g)].at(-1)
+        if (time && seconds > 0) o.onProgress?.(Math.min(1, Number(time[1]) / 1_000_000 / seconds))
+      }
+    }
   )
   return output
 }

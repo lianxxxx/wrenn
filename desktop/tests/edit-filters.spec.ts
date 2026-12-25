@@ -422,6 +422,18 @@ test.describe('a talk video the capture window can play', () => {
     expect(probe.width).toBe(320)
   })
 
+  test('converting reports how far it is, and an odd size works', async () => {
+    const mov = join(dir, 'odd.mov')
+    execFileSync(FFMPEG_BIN, ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc=s=321x241:r=30:d=4', '-c:v', 'png', mov])
+    const parts: number[] = []
+    const out = await playableVideo(mov, join(dir, 'odd.mp4'), { onProgress: (part) => parts.push(part) })
+    const probe = await probeVideo(out)
+    expect([probe.width, probe.height]).toEqual([320, 240])
+    expect(parts.length).toBeGreaterThan(0)
+    expect(parts.at(-1)).toBeGreaterThan(0.9)
+    expect(Math.max(...parts)).toBeLessThanOrEqual(1)
+  })
+
   test('an H.264 video is used as it is', async () => {
     const mp4 = join(dir, 'ok.mp4')
     execFileSync(FFMPEG_BIN, ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc=s=320x240:d=1', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', mp4])

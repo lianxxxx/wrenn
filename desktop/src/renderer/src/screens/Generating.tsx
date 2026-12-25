@@ -16,6 +16,7 @@ type Props = {
 // The template path, driven by real events from the main process.
 // The user only waits here: Claude Code runs in the background, no typing.
 // One bar for the whole video, with about how long is left (main/eta.ts makes the guess).
+//   preparing-files    -> an iPhone recording is made into an MP4 (only when needed: event.preparing)
 //   waiting-for-claude -> Claude Code is building the scenes (message says what it's doing)
 //   checking-look      -> look check: the AI looks at stills of its video and fixes what looks bad
 //                         (only for jobs with the look check on: event.lookCheck)
@@ -49,6 +50,7 @@ function Progress({ event, onCancel }: { event: JobEvent; onCancel: () => void }
   const next = steadyProgress(shown, event)
   if (next.percent !== shown.percent || next.secondsLeft !== shown.secondsLeft) setShown(next)
 
+  const preparing = event.stage === 'preparing-files'
   const listening = event.stage === 'listening'
   const building = event.stage === 'waiting-for-claude'
   const subtitling = event.stage === 'adding-subtitles'
@@ -61,19 +63,21 @@ function Progress({ event, onCancel }: { event: JobEvent; onCancel: () => void }
   const overall = Math.round(next.percent)
   const timeLeft = timeLeftText(next.secondsLeft, overall)
   // Screen readers hear only when the step changes, not the numbers that tick every second
-  const stepNow = listening
-    ? 'Listening to your talk'
-    : subtitling
-      ? 'Adding the subtitles'
-      : building
-    ? 'Building your scenes'
-    : checking
-      ? 'Checking how it looks'
-      : rendering
-        ? 'Putting your video together'
-        : recording
-          ? 'Recording the voice'
-          : 'Adding music and sound'
+  const stepNow = preparing
+    ? 'Getting your files ready'
+    : listening
+      ? 'Listening to your talk'
+      : subtitling
+        ? 'Adding the subtitles'
+        : building
+          ? 'Building your scenes'
+          : checking
+            ? 'Checking how it looks'
+            : rendering
+              ? 'Putting your video together'
+              : recording
+                ? 'Recording the voice'
+                : 'Adding music and sound'
 
   return (
     <div className="mx-auto w-full max-w-[640px]">
@@ -104,22 +108,33 @@ function Progress({ event, onCancel }: { event: JobEvent; onCancel: () => void }
       </p>
 
       <div className="mt-lg rounded-lg border-2 border-line bg-card p-lg">
+        {event.preparing && (
+          <>
+            <Step
+              active={preparing}
+              done={!preparing}
+              title="Getting your files ready"
+              text={preparing ? `${event.message || 'Converting your recording'}...` : 'Done'}
+            />
+            <div className="my-md border-t-2 border-line" />
+          </>
+        )}
         {event.talk && (
           <>
             <Step
               active={listening}
-              done={!listening}
+              done={!listening && !preparing}
               title="Listening to your talk"
-              text={listening ? `${event.message || 'Writing down what you say'}...` : 'Done'}
+              text={listening ? `${event.message || 'Writing down what you say'}...` : preparing ? 'Up next' : 'Done'}
             />
             <div className="my-md border-t-2 border-line" />
           </>
         )}
         <Step
           active={building}
-          done={!building && !listening}
+          done={!building && !listening && !preparing}
           title="Building your scenes"
-          text={building ? `${event.message || 'Getting started'}...` : listening ? 'Up next' : 'Done'}
+          text={building ? `${event.message || 'Getting started'}...` : listening || preparing ? 'Up next' : 'Done'}
         />
         {event.lookCheck && (
           <>

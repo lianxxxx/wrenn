@@ -1,6 +1,7 @@
 // Video jobs: everything between "Generate" and a finished MP4.
 //
 // 1. startJob makes a job folder (template + the user's files + brief.json).
+//    Recordings the capture window can't play (iPhone .mov) are converted first.
 // 2. It runs the user's own Claude Code in the background in that folder ("make my video"),
 //    so the user only clicks: no window, no typing ("No prompts. Just render.").
 // 3. Every 2 seconds we look for done.json, which Claude Code writes when it's finished.
@@ -41,7 +42,7 @@ import { CUSTOM_BASE, isCustomTemplateId, rulesFor } from '../shared/templates'
 import { elevenLabsVoiceId } from '../shared/voices'
 import { DEFAULT_SUBTITLES, parseSubtitleSettings, type SubtitleSettings } from '../shared/subtitles'
 import { SIZE_PX } from './edit/filters'
-import { playableVideo } from './edit/probe'
+import { playableVideo, playsAsIs } from './edit/probe'
 import { isNetworkPath } from './edit/run'
 import { burnSubtitles, ensureModel, MODEL_MB, modelReady, transcribe, writeSubtitleFile } from './subtitles'
 import { lineRulesFor, subtitleBand, writeAss } from './subtitles/ass'
@@ -104,6 +105,8 @@ type RunningJob = {
   // "Talk + subtitles": the talk copied into the job folder, video or voice only, and how the
   // subtitles look. lines are filled in once Wrenn wrote down the talk.
   talk?: { file: string; kind: 'video' | 'audio'; subtitles: SubtitleSettings; lines?: Line[] }
+  // Recordings in assets/ (file names) to convert before the AI starts. Empty for most jobs.
+  toConvert: string[]
   // The window that started the job: progress goes back to it
   sender: WebContents
   timer?: NodeJS.Timeout
@@ -329,7 +332,9 @@ async function checkRequest(input: unknown): Promise<CheckedRequest> {
 
 // Copy the user's files into assets/. Photos, recordings and fonts keep their names
 // ("shot.png", then "shot (2).png" if the name is taken). The logo becomes logo.<ext>.
-async function copyAssets(files: JobRequest['files'], assetsDir: string): Promise<void> {
+// Returns the names the recordings got.
+async function copyAssets(files: JobRequest['files'], assetsDir: string): Promise<string[]> {
+  const recordings: string[] = []
   // Windows file names ignore upper/lower case, so we compare in lower case
   const taken = new Set<string>()
 
@@ -348,6 +353,49 @@ async function copyAssets(files: JobRequest['files'], assetsDir: string): Promis
     for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${stem} (${n})${ext}`
     taken.add(name.toLowerCase())
     await copyFile(file.path, join(assetsDir, name))
+    if (file.role === 'recording') recordings.push(name)
+  }
+  return recordings
+}
+
+// The recordings the capture window may show as a black box (an iPhone's HEVC or HDR .mov).
+// Chromium always plays WebM, so those stay as they are.
+async function recordingsToConvert(names: string[], assetsDir: string): Promise<string[]> {
+  const list: string[] = []
+  for (const name of names) {
+    if (extname(name).toLowerCase() !== '.webm' && !(await playsAsIs(join(assetsDir, name)))) list.push(name)
+  }
+  return list
+}
+
+// Makes an H.264 MP4 of each of those recordings, in its place in assets/. It can take minutes
+// for a long one, so the screen shows how far it is. Throws a plain message ("Wrenn ...") when
+// a file can't be read.
+async function convertRecordings(job: RunningJob): Promise<void> {
+  const assetsDir = join(job.dir, 'assets')
+  for (const name of job.toConvert) {
+    const message = `Converting ${name}`
+    send(job, { stage: 'preparing-files', message })
+    const stem = basename(name, extname(name))
+    let newName = `${stem}.mp4`
+    for (let n = 2; existsSync(join(assetsDir, newName)); n++) newName = `${stem} (${n}).mp4`
+    let lastPercent = 0
+    try {
+      await playableVideo(join(assetsDir, name), join(assetsDir, newName), {
+        signal: job.abort.signal,
+        onProgress: (part) => {
+          const percent = Math.floor(part * 100)
+          if (percent === lastPercent || job.abort.signal.aborted) return
+          lastPercent = percent
+          send(job, { stage: 'preparing-files', message: `${message} (${percent}%)` })
+        }
+      })
+    } catch (error) {
+      if (!job.abort.signal.aborted) console.error(`Could not convert "${name}" for job ${job.id}:`, error)
+      throw new Error(`Wrenn couldn't read "${name}". Try another recording.`)
+    }
+    // Only the converted one stays, so the AI can't pick the wrong file
+    await rm(join(assetsDir, name), { force: true })
   }
 }
 
@@ -440,13 +488,13 @@ ${asUserText(custom.prompt)}
 async function makeJobFolder(
   request: CheckedRequest,
   dir: string
-): Promise<{ ownSongFile?: string; ownVoiceFile?: string; talkFile?: string }> {
+): Promise<{ ownSongFile?: string; ownVoiceFile?: string; talkFile?: string; toConvert: string[] }> {
   // A "My own prompt" template starts from the base template, so the render rules come with it
   const base = request.custom ? CUSTOM_BASE : request.templateId
   await cp(join(templatesDir(), base, 'template'), dir, { recursive: true })
   const assetsDir = join(dir, 'assets')
   await mkdir(assetsDir, { recursive: true })
-  await copyAssets(request.files, assetsDir)
+  const toConvert = await recordingsToConvert(await copyAssets(request.files, assetsDir), assetsDir)
 
   // The user's own song goes in music/, not assets/, so Claude Code doesn't treat it as a picture
   let ownSongFile: string | undefined
@@ -503,7 +551,7 @@ async function makeJobFolder(
   // Codex (ChatGPT) only reads AGENTS.md, not CLAUDE.md. So it gets the same finished text,
   // copied last so every addition above is in both.
   await copyFile(join(dir, 'CLAUDE.md'), join(dir, 'AGENTS.md'))
-  return { ownSongFile, ownVoiceFile: voice.ownVoiceFile, talkFile }
+  return { ownSongFile, ownVoiceFile: voice.ownVoiceFile, talkFile, toConvert }
 }
 
 // ---------------------------------------------------------------------------
@@ -724,8 +772,9 @@ function stopAi(job: RunningJob): void {
 function send(job: RunningJob, event: Omit<JobEvent, 'jobId'>): void {
   // lookCheck tells the screen to show the "Checking how it looks" step
   // aiVoice tells it to show the "Recording the voice" step
+  // preparing tells it to show "Getting your files ready"
   // talk tells it to show "Listening to your talk" and "Adding the subtitles"
-  const full: JobEvent = { jobId: job.id, ...event, lookCheck: job.lookCheck, aiVoice: job.voice === 'ai', talk: !!job.talk, voiceSubtitles: !!job.voiceSubtitles && !job.talk }
+  const full: JobEvent = { jobId: job.id, ...event, lookCheck: job.lookCheck, aiVoice: job.voice === 'ai', preparing: job.toConvert.length > 0, talk: !!job.talk, voiceSubtitles: !!job.voiceSubtitles && !job.talk }
 
   // Progress events also carry how far along the whole video is and the time left
   const part = PARTS[event.stage]
@@ -1119,7 +1168,7 @@ export async function startJob(sender: WebContents, input: unknown): Promise<{ j
 
   const id = newJobId()
   const dir = join(jobsDir(), id)
-  let copied: { ownSongFile?: string; ownVoiceFile?: string; talkFile?: string }
+  let copied: Awaited<ReturnType<typeof makeJobFolder>>
   try {
     copied = await makeJobFolder(request, dir)
   } catch (error) {
@@ -1150,6 +1199,7 @@ export async function startJob(sender: WebContents, input: unknown): Promise<{ j
             subtitles: request.subtitles
           }
         : undefined,
+    toConvert: copied.toConvert,
     sender,
     abort: new AbortController(),
     busy: false,
@@ -1166,23 +1216,27 @@ export async function startJob(sender: WebContents, input: unknown): Promise<{ j
   }
   jobs.set(id, job)
 
-  // "Talk + subtitles": answer right away, then write down the talk (it can take a minute,
-  // and the first time the speech model downloads), and only then start the AI
-  if (job.talk) {
+  // Recordings to convert, or "Talk + subtitles": answer right away, then do the slow part
+  // (convert, write down the talk, the first time also download the speech model), and only
+  // then start the AI
+  if (job.talk || job.toConvert.length > 0) {
     void (async () => {
       try {
-        await listenToTalk(job, request)
+        await convertRecordings(job)
+        if (job.talk) await listenToTalk(job, request)
         if (job.abort.signal.aborted || !jobs.has(id)) return
         // The AI's part of the time estimate starts now
         job.partStartedAt = Date.now()
         await startAiAndWatch(job)
       } catch (error) {
         if (job.abort.signal.aborted || !jobs.has(id)) return
-        console.error(`Could not get the talk ready for job ${id}:`, error)
+        console.error(`Could not get the files ready for job ${id}:`, error)
         const message =
           error instanceof Error && error.message.startsWith('Wrenn ')
             ? error.message
-            : "Wrenn couldn't write down your talk. Try again, or try another file."
+            : job.talk
+              ? "Wrenn couldn't write down your talk. Try again, or try another file."
+              : "Wrenn couldn't start your video. Try making it again."
         send(job, { stage: 'failed', message })
         finish(job)
         // Like a job whose AI couldn't start: don't leave the folder behind
