@@ -89,31 +89,60 @@ export async function probeVideo(file: string, signal?: AbortSignal): Promise<Vi
   return probe
 }
 
+/** Can the capture window play this video as it is? False too when ffmpeg can't read it. */
+export async function playsAsIs(file: string): Promise<boolean> {
+  return playsInChromium(parseVideoFormat(await runFfmpeg(['-hide_banner', '-i', file], { allowFail: true })))
+}
+
+// Bigger or faster than this only makes converting slow: Wrenn's own videos are 1920 px at 30 fps.
+// Screen recordings keep a bit more, so small text stays sharp when a scene zooms in. HDR clips
+// come from the camera, and their colors are the slowest step, so those get the video's own size.
+const MAX_SIDE = 2560
+const MAX_SIDE_HDR = 1920
+const MAX_FPS = 30
+
 /**
  * A video Wrenn's capture window can play: the file itself when it's already 8-bit H.264,
  * otherwise an H.264 MP4 made from it at output (with the same BT.709 color tags as render.ts).
- * maxSeconds: only this much of the start is needed. Returns the file to use.
+ * maxSeconds: only this much of the start is needed. onProgress: how much is converted, 0 to 1
+ * (never called when the file doesn't say how long it is). Returns the file to use.
  */
-export async function playableVideo(input: string, output: string, o: { maxSeconds?: number; signal?: AbortSignal } = {}): Promise<string> {
+export async function playableVideo(
+  input: string,
+  output: string,
+  o: { maxSeconds?: number; signal?: AbortSignal; onProgress?: (part: number) => void } = {}
+): Promise<string> {
   const log = await runFfmpeg(['-hide_banner', '-i', input], { signal: o.signal, allowFail: true })
   if (playsInChromium(parseVideoFormat(log))) return input
+  const seconds = Math.min(parseProbe(log)?.duration ?? 0, o.maxSeconds ?? Infinity)
   const hdr = parseHdr(log)
   const toNormalColor = hdr && (await hasZscale()) ? `${hdrFilter(hdr)},` : ''
+  const fps = Number(/Stream #\d+:\d+.*?: Video: .*?([\d.]+) fps/.exec(log)?.[1] ?? 0)
+  const slower = fps > MAX_FPS + 1 ? `fps=${MAX_FPS},` : ''
+  // Smaller comes first, so the steps after it have less to work on. H.264 needs even sides.
+  const shrink = `min(1,${hdr ? MAX_SIDE_HDR : MAX_SIDE}/max(iw,ih))`
+  const smaller = `scale=w='trunc(iw*${shrink}/2)*2':h='trunc(ih*${shrink}/2)*2',`
   await runFfmpeg(
     [
-      '-hide_banner', '-nostats', '-v', 'error', '-y',
+      '-hide_banner', '-nostats', '-v', 'error', '-y', '-progress', 'pipe:1',
       '-i', input,
       ...(o.maxSeconds ? ['-t', String(o.maxSeconds)] : []),
       '-map', '0:v:0', '-map', '0:a:0?',
       '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18',
       // Same colors as render.ts: BT.709, labelled, so the picture looks the same everywhere
-      '-vf', `${toNormalColor}scale=out_color_matrix=bt709:out_range=tv,format=yuv420p`,
+      '-vf', `${slower}${smaller}${toNormalColor}scale=out_color_matrix=bt709:out_range=tv,format=yuv420p`,
       '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv',
       '-c:a', 'aac', '-b:a', '192k',
       '-movflags', '+faststart',
       output
     ],
-    { signal: o.signal }
+    {
+      signal: o.signal,
+      onStdout: (text) => {
+        const time = [...text.matchAll(/out_time_us=(\d+)/g)].at(-1)
+        if (time && seconds > 0) o.onProgress?.(Math.min(1, Number(time[1]) / 1_000_000 / seconds))
+      }
+    }
   )
   return output
 }

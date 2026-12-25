@@ -164,6 +164,8 @@ export type JobRequest = {
 //   waiting-for-claude -> the job folder is ready, Claude Code works in the background, waiting for done.json
 //   checking-look      -> look check (Settings): Wrenn takes stills and the AI fixes what looks bad
 //   rendering          -> turning the scene into an MP4 (frame / total)
+//   preparing-files    -> only with a recording that needs converting (iPhone), before the AI:
+//                         making an MP4 of it (message says which file and how far)
 //   listening          -> "Talk + subtitles" only, before the AI: the speech model (first time) and
 //                         writing down the talk (message says which)
 //   recording-voice    -> AI voice only: ElevenLabs reads the AI's script
@@ -175,6 +177,7 @@ export type JobRequest = {
 export type JobEvent = {
   jobId: string
   stage:
+    | 'preparing-files'
     | 'listening'
     | 'waiting-for-claude'
     | 'checking-look'
@@ -197,6 +200,8 @@ export type JobEvent = {
   lookCheck?: boolean
   // True when this job has the AI voice (the screen then shows "Recording the voice")
   aiVoice?: boolean
+  // True when a recording had to be converted (the screen then shows "Getting your files ready")
+  preparing?: boolean
   // True for "Talk + subtitles" (the screen then shows "Listening to your talk" and "Adding the subtitles")
   talk?: boolean
   // True when the voiceover gets subtitles (the screen then shows "Adding the subtitles" after the voice)
@@ -345,6 +350,8 @@ const api = {
   // for the microphone (false when the computer says no)
   editPauses: (video: string): Promise<{ start: number; end: number }[]> => ipcRenderer.invoke('edit-pauses', video),
   editSounds: (): Promise<EditSounds> => ipcRenderer.invoke('edit-sounds'),
+  // The AI voice (ElevenLabs, the user's key) reads a text: the MP3's path and its bytes
+  speakText: (text: string, voice: AiVoiceId): Promise<{ path: string; data: Uint8Array<ArrayBuffer> }> => ipcRenderer.invoke('speak-text', text, voice),
   saveRecording: (data: Uint8Array): Promise<string> => ipcRenderer.invoke('save-recording', data),
   askMicrophone: (): Promise<boolean> => ipcRenderer.invoke('ask-microphone'),
   // Subtitles: is the speech model on this computer yet, and how big the one-time download is (MB)

@@ -2,15 +2,21 @@
 //
 // - Wrenn's own songs (by vibe) and sound effects, with a wrenn-media://sound/... address so
 //   the editor can play them (media.ts serves them).
+// - An AI voice clip: ElevenLabs reads the text the user typed, with their own key. Saved in
+//   the same folder as recordings.
 // - A recording made in the editor is sent here as bytes and saved in a job folder
 //   (cleaned up after a week like the other job folders, see jobs.ts).
 
 import { app } from 'electron'
 import { randomBytes } from 'crypto'
-import { mkdir, rm, writeFile } from 'fs/promises'
+import { mkdir, readFile, rm, writeFile } from 'fs/promises'
 import { basename, join } from 'path'
 
 import type { EditSounds } from '../../preload'
+import { MAX_VOICE_TEXT } from '../../shared/limits'
+import { elevenLabsVoiceId } from '../../shared/voices'
+import { speakLine } from '../audio/speech'
+import { getSettings } from '../settings'
 import { listSfx, listSongs, SFX_TYPES } from '../audio/sounds'
 import { runFfmpeg } from './probe'
 
@@ -48,6 +54,28 @@ async function recordingsDir(): Promise<string> {
   if (!folder) folder = join(app.getPath('userData'), 'jobs', `${Date.now()}-${randomBytes(3).toString('hex')}`)
   await mkdir(folder, { recursive: true })
   return folder
+}
+
+/**
+ * The AI voice reads a text the user typed. Resolves to the MP3's path (for the save) and its
+ * bytes (so the editor can play it). Rejects with a plain message.
+ */
+export async function speakText(text: unknown, voice: unknown): Promise<{ path: string; data: Uint8Array }> {
+  const words = typeof text === 'string' ? text.trim() : ''
+  if (!words) throw new Error('Type what the voice should say.')
+  if (words.length > MAX_VOICE_TEXT) throw new Error(`Keep it under ${MAX_VOICE_TEXT} letters.`)
+  const apiKey = (await getSettings()).voiceoverKey
+  if (!apiKey) throw new Error('Add your ElevenLabs key in Settings first.')
+  const path = join(await recordingsDir(), `ai-voice-${randomBytes(4).toString('hex')}.mp3`)
+  try {
+    await speakLine({ apiKey, voiceId: elevenLabsVoiceId(voice), text: words, outFile: path })
+  } catch (error) {
+    const reason = (error as Error).message
+    console.warn(`AI voice in the editor failed (${reason})`)
+    // The short reason only (ElevenLabs' own words stay in the log)
+    throw new Error(`ElevenLabs didn't read it: ${reason.split(': ')[0]}.`)
+  }
+  return { path, data: await readFile(path) }
 }
 
 /** Saves a microphone recording (WebM sound from the editor or the voiceover step). Resolves to its path on disk. */

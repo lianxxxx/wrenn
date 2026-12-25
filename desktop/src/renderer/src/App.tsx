@@ -615,6 +615,8 @@ function App() {
                 if (!editStarting) setScreen('edit-upload')
               }}
               onExport={startEditJob}
+              hasElevenLabsKey={settings.voiceoverKey.trim() !== ''}
+              onOpenSettings={openSettings}
               watermark={settings.watermark}
               onChangeWatermark={(watermark) => saveSettings({ watermark })}
               onUndo={editHistory.undo}

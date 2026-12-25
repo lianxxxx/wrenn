@@ -201,6 +201,21 @@ If a test fails, Playwright tries it once more. A test that passes on the second
 
 - A tiny server on 127.0.0.1 stands in for Hugging Face with two small made-up files. Every file is checked with its SHA-256: a broken one is deleted and downloaded again, one that never passes gives the plain "couldn't get the speech model" message and leaves nothing behind, and a broken file already on disk is found and replaced. Two callers at once share one download. One caller cancelling doesn't stop the other, the last one cancelling stops it.
 
+`edit-ai-voice.spec.ts` (the AI voice in the editor, with a fake ElevenLabs)
+
+- **Make a voice.** Type a line, pick George: ElevenLabs gets the right voice and text, the clip lands on the Voice track, and one Undo takes it off.
+- **A real file.** The MP3 is saved in the jobs folder, like a recording.
+- **ElevenLabs says no.** A short reason shows, and the typed text stays.
+- **No key.** The panel links to Settings.
+- **Bad requests.** Empty, not text or too long: a plain message, and ElevenLabs is never called.
+
+`recordings.spec.ts` (iPhone recordings on the template path, with a fake Claude Code)
+
+- **Converted first.** An HEVC .mov becomes an H.264 MP4 before the AI starts, under a free name. MP4 (H.264) and WebM recordings stay exactly as they are and skip the step.
+- **A broken recording.** Plain message with the file's name, and no job folder left behind.
+- **Cancel.** Stops the converting, and the AI never starts.
+- **The screen.** Shows "Getting your files ready", also after it's done.
+
 `talk-job.spec.ts` ("Talk + subtitles", with a fake Claude Code)
 
 - **The screens.** The card shows, step 2 has no Voiceover choice and says the video is as long as the talk, step 3 asks for the talk, shows the subtitle choices without a switch and "Add a little motion" off.

@@ -27,6 +27,7 @@ import { Toggle } from '../components/Toggle'
 import { PhoneOverlay } from '../components/PhoneOverlay'
 import { zoneShapeFor } from '../../../shared/safeZones'
 import {
+  aiVoiceChoices,
   cleanError,
   editLooks,
   newId,
@@ -39,6 +40,8 @@ import {
   type EditorTimeline,
   type EditSounds
 } from '../data'
+import { AiVoicePanel } from '../components/AiVoicePanel'
+import { DEFAULT_AI_VOICE } from '../../../shared/voices'
 import { clock, micError, readLength, startRecording, type Recorder } from '../editorMedia'
 
 type Props = {
@@ -53,6 +56,9 @@ type Props = {
   error?: string
   // True right after the user stopped a save
   stopped?: boolean
+  // True when an ElevenLabs key is saved in Settings (for the AI voice)
+  hasElevenLabsKey: boolean
+  onOpenSettings: () => void
   // The Wrenn watermark on the last second: the same setting as on the Settings page
   watermark: boolean
   onChangeWatermark: (on: boolean) => Promise<void>
@@ -220,7 +226,7 @@ const selectClass =
 
 // "Edit my video", step 2: a simple editor. Preview on top, the side panel next to it,
 // and the timeline under both. The preview plays the original file and jumps over the cut parts.
-export function Editor({ draft, onChange, onBack, onExport, starting = false, error = '', stopped = false, watermark, onChangeWatermark, onUndo, onRedo, onNewStep = () => {}, canUndo, canRedo }: Props) {
+export function Editor({ draft, onChange, onBack, onExport, starting = false, error = '', stopped = false, hasElevenLabsKey, onOpenSettings, watermark, onChangeWatermark, onUndo, onRedo, onNewStep = () => {}, canUndo, canRedo }: Props) {
   const timeline = draft.timeline as EditorTimeline
   const probe = draft.probe!
   const total = timelineLength(timeline.video)
@@ -256,6 +262,18 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
   const [effect, setEffect] = useState('')
   const [recording, setRecording] = useState<{ recorder: Recorder; at: number; started: number } | null>(null)
   const [recordSeconds, setRecordSeconds] = useState(0)
+  // The AI voice: what it says, who says it, and true while ElevenLabs reads it
+  const [voiceText, setVoiceText] = useState('')
+  const [aiVoice, setAiVoice] = useState(DEFAULT_AI_VOICE)
+  const [makingVoice, setMakingVoice] = useState(false)
+  // False once the editor closed: a voice that comes back after that must not touch the edit
+  const open = useRef(true)
+  useEffect(() => {
+    open.current = true
+    return () => {
+      open.current = false
+    }
+  }, [])
 
   const videoRef = useRef<HTMLVideoElement>(null)
   // The preview's box, so it can go full screen with its button
@@ -536,7 +554,7 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
   }
 
   const keys = useRef({ togglePlay, split, removeSelected, deselect, undo, redo, busy: false })
-  keys.current = { togglePlay, split, removeSelected, deselect, undo, redo, busy: starting || !!recording }
+  keys.current = { togglePlay, split, removeSelected, deselect, undo, redo, busy: starting || !!recording || makingVoice }
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       const el = e.target as HTMLElement
@@ -655,6 +673,26 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
     if (picked) void placeFile('sound', 'sfx', picked.file, picked.name, picked.url, time, false)
   }
 
+  // The AI voice reads the typed text, and the clip goes where the playhead was
+  async function makeVoice() {
+    const at = time
+    const name = aiVoiceChoices.find((v) => v.id === aiVoice)?.name ?? 'AI voice'
+    setProblem('')
+    setMakingVoice(true)
+    say('Making the voice...')
+    try {
+      const { path, data } = await window.api.speakText(voiceText, aiVoice)
+      if (!open.current) return
+      const count = latest.current.timeline.voice.filter((c) => c.name.startsWith(`${name} `)).length + 1
+      await placeFile('voice', 'voice', path, `${name} ${count}`, URL.createObjectURL(new Blob([data], { type: 'audio/mpeg' })), at, false)
+    } catch (e) {
+      setProblem(cleanError(e))
+      setStatus('')
+    } finally {
+      setMakingVoice(false)
+    }
+  }
+
   // Record a voiceover from the playhead. The video plays (muted) so you can talk over it.
   async function toggleRecording() {
     if (recording) {
@@ -707,7 +745,7 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
     ...sizes.map((s) => ({ id: s.id, name: `${s.name} ${s.ratio}`, hint: s.hint })),
     { id: 'all' as const, name: 'All 4 sizes', hint: 'One video for each size' }
   ]
-  const busy = starting || !!recording
+  const busy = starting || !!recording || makingVoice
   // The text on screen at the playhead (the preview shows it)
   const shownText = (timeline.text ?? []).filter((c) => time >= c.at && time < c.end && c.text.trim())
 
@@ -1001,10 +1039,25 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
                   <p className="text-[0.8125rem] font-medium text-navy-body">Starts at the playhead. Drag it on the timeline to move it.</p>
               <div className="flex flex-wrap gap-sm">
                 <FileButton label="Upload a voiceover" accept={songTypes} onFile={(f) => addOwnFile('voice', f)} disabled={busy} />
-                <button type="button" className={recording ? TOOL_RECORDING : TOOL} onClick={toggleRecording} disabled={starting}>
+                <button type="button" className={recording ? TOOL_RECORDING : TOOL} onClick={toggleRecording} disabled={starting || makingVoice}>
                   {recording ? `Stop ${clock(recordSeconds)}` : 'Record'}
                 </button>
               </div>
+              <SubSection title="Or let AI say it">
+                <AiVoicePanel
+                  text={voiceText}
+                  onText={setVoiceText}
+                  voice={aiVoice}
+                  onVoice={setAiVoice}
+                  onMake={() => void makeVoice()}
+                  making={makingVoice}
+                  disabled={busy}
+                  hasKey={hasElevenLabsKey}
+                  onOpenSettings={onOpenSettings}
+                  buttonClass={TOOL}
+                  selectClass={selectClass}
+                />
+              </SubSection>
                 </div>
               )}
               {tab === 'music' && (

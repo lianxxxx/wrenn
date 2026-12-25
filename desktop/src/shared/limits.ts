@@ -11,6 +11,9 @@ export const AUDIO_EXTS = ['.mp3', '.wav', '.m4a', '.aac', '.ogg', '.flac']
 // "Extra instructions" under Advanced: a short note, not a whole prompt
 export const MAX_EXTRA = 1000
 
+// The AI voice in the editor: what one clip can say (about a minute of talking)
+export const MAX_VOICE_TEXT = 1000
+
 // "My own prompt" templates
 export const MAX_TEMPLATE_NAME = 60
 export const MAX_CUSTOM_PROMPT = 4000
