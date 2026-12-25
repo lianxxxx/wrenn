@@ -350,6 +350,8 @@ const api = {
   // for the microphone (false when the computer says no)
   editPauses: (video: string): Promise<{ start: number; end: number }[]> => ipcRenderer.invoke('edit-pauses', video),
   editSounds: (): Promise<EditSounds> => ipcRenderer.invoke('edit-sounds'),
+  // The AI voice (ElevenLabs, the user's key) reads a text: the MP3's path and its bytes
+  speakText: (text: string, voice: AiVoiceId): Promise<{ path: string; data: Uint8Array<ArrayBuffer> }> => ipcRenderer.invoke('speak-text', text, voice),
   saveRecording: (data: Uint8Array): Promise<string> => ipcRenderer.invoke('save-recording', data),
   askMicrophone: (): Promise<boolean> => ipcRenderer.invoke('ask-microphone'),
   // Subtitles: is the speech model on this computer yet, and how big the one-time download is (MB)
