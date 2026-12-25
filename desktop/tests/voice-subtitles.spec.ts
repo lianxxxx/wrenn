@@ -122,7 +122,9 @@ test('the Add subtitles switch shows under a voiceover, on to start with', async
   const page = await open()
   await page.getByRole('button', { name: /Make from a template/ }).click()
   await page.getByRole('button', { name: /Feature walkthrough/ }).click()
+  // Wait for the step to open: a click while it still moves in can miss the card
+  await expect(page.getByRole('heading', { name: 'How should it look?' })).toBeVisible()
   await expect(page.getByRole('switch', { name: 'Add subtitles' })).toHaveCount(0)
-  await page.getByRole('radio', { name: /Your own voice/ }).check({ force: true })
+  await page.locator('label').filter({ hasText: 'Your own voice' }).click()
   await expect(page.getByRole('switch', { name: 'Add subtitles' })).toHaveAttribute('aria-checked', 'true')
 })
