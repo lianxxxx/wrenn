@@ -2,7 +2,7 @@
 
 **No prompts. Just render.**
 
-Wrenn is a free desktop app that makes short motion graphics videos for your app or product. You give it your screenshots and your logo, pick a few options, and it makes a showreel style MP4 you can post. It uses your own Claude or ChatGPT plan to build the video. You never type a prompt or open a terminal. You just click.
+Wrenn is a free desktop app that makes short motion graphics videos for your app or product. You give it your screenshots and your logo, pick a few options, and it makes a showreel style MP4 you can post. It builds the video with your own Claude or ChatGPT plan, or with a free AI if you don't pay for either. You never type a prompt or open a terminal. You just click.
 
 ![Wrenn's home screen](desktop/templates/feature-walkthrough/sample-job/assets/light-02-home.png)
 
@@ -10,7 +10,7 @@ Wrenn is a free desktop app that makes short motion graphics videos for your app
 
 Tap. Render. Post.
 
-1. Open Wrenn. The first time, you pick Claude or ChatGPT, and Wrenn helps you install it and sign in.
+1. Open Wrenn. The first time, you pick Claude, ChatGPT or Free. For Claude or ChatGPT, Wrenn helps you install it and sign in. For Free, you paste a free key (a long code that lets Wrenn use the AI).
 2. Pick a template, then a size (Reels, Feed, Square or YouTube), a length (15, 30 or 60 seconds) and a vibe.
 3. Add your logo and screenshots (or a screen recording), your brand name and the line you want at the end. If you like, also add your brand's font files and a sentence or two about what your product does. Both are optional, but they help the video look and sound like you.
 4. Click **Make my video**. Wrenn works in the background while you wait. A progress bar shows how far along it is and about how much time is left.
@@ -25,7 +25,8 @@ Tap. Render. Post.
 ## What you need
 
 - **Windows or a Mac.** The Mac version is new and hasn't been tried on many Macs yet. If something breaks, please open an issue.
-- **A paid Claude or ChatGPT plan.** Wrenn doesn't come with its own AI. It runs Claude Code (for Claude) or Codex (for ChatGPT) on your computer, signed in to your account, so every video uses some of your own plan. If you don't have the one you picked, Wrenn can install it for you.
+- **An AI: Claude, ChatGPT or a free one.** Wrenn doesn't come with its own. With a paid Claude or ChatGPT plan, it runs Claude Code (for Claude) or Codex (for ChatGPT) on your computer, signed in to your account, so every video uses some of your own plan. If you don't have the one you picked, Wrenn can install it for you.
+- **For the free one, a key from [OpenRouter](https://openrouter.ai/) or Google Gemini.** You don't need a paid plan. Free AIs have a daily limit and get busy, so a video can take longer or ask you to try again later.
 - **An ElevenLabs key (optional).** Only if you want a new song made just for your video. Without one, Wrenn uses its own free songs, or you can add your own song, or pick no music.
 
 ## Download and install
@@ -64,7 +65,7 @@ Wrenn doesn't update itself on a Mac yet. To get a new version, download the new
 
 - Wrenn has no account, no server and no tracking. Your videos are saved on your computer.
 - Your ElevenLabs key is saved encrypted on your computer, using your computer's own protection (Windows' protection, or the Keychain on a Mac).
-- Your screenshots, logo and details go to the AI you picked (Claude or ChatGPT), because it needs them to build the video. Claude Code only gets file tools, inside the folder Wrenn makes for that video. Codex runs in its own sandbox, so it can only change files in that folder.
+- Your screenshots, logo and details go to the AI you picked (Claude, ChatGPT, or OpenRouter or Gemini if you picked Free), because it needs them to build the video. Claude Code only gets file tools, inside the folder Wrenn makes for that video. Codex runs in its own sandbox, so it can only change files in that folder.
 - If you pick the ElevenLabs song option, Wrenn sends ElevenLabs a short description of the music (the vibe and the length). Your files are never sent there.
 
 ## For developers
