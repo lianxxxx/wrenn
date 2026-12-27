@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import type { AiId } from '../../../preload'
 import { AI_COPY, API_KEY_NOTE, NO_SANDBOX_NOTE } from '../aiCopy'
 import { Button } from '../components/Button'
@@ -17,7 +17,19 @@ type AiState = 'checking' | 'ready' | 'missing' | 'installing' | 'signed-out' | 
 
 export function AiCheck({ ai }: { ai: AiId }) {
   const copy = AI_COPY[ai]
-  const [state, setState] = useState<AiState>('checking')
+  const [state, setStateOnly] = useState<AiState>('checking')
+  const stateRef = useRef(state)
+  stateRef.current = state
+  const boxRef = useRef<HTMLDivElement>(null)
+  const nameId = useId()
+
+  // The buttons change with the status. If the one in use goes away, keyboard focus moves to this
+  // whole part instead of getting lost, so the next Tab is the next button here.
+  const setState = useCallback((next: AiState) => {
+    if (next !== stateRef.current && boxRef.current?.contains(document.activeElement)) boxRef.current.focus()
+    setStateOnly(next)
+  }, [])
+
   const [version, setVersion] = useState<string>()
   const [apiKey, setApiKey] = useState(false)
   // Plain words for why the last install didn't work, or ''
@@ -41,7 +53,7 @@ export function AiCheck({ ai }: { ai: AiId }) {
     else if (!result.signedIn) setState(waitingForSignIn ? 'waiting' : 'signed-out')
     else if (result.sandboxMissing) setState('no-sandbox')
     else setState('ready')
-  }, [ai])
+  }, [ai, setState])
 
   // Check once when Settings opens
   useEffect(() => {
@@ -97,8 +109,8 @@ export function AiCheck({ ai }: { ai: AiId }) {
   }[state]
 
   return (
-    <div>
-      <div className="text-[0.9375rem] font-semibold text-navy">{copy.tool}</div>
+    <div ref={boxRef} role="group" aria-labelledby={nameId} tabIndex={-1} className="rounded-sm">
+      <div id={nameId} className="text-[0.9375rem] font-semibold text-navy">{copy.tool}</div>
       <div className="mt-sm flex items-center gap-md rounded-sm border-2 border-line bg-card px-md py-[10px]" aria-live="polite">
         <span className="flex size-8 shrink-0 items-center justify-center">
           {state === 'checking' || state === 'installing' || state === 'waiting' ? (
