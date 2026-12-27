@@ -22,8 +22,8 @@ function filePath(): string {
 // A name is one plain line: new lines, tabs and other control characters become spaces.
 // It goes into the job's CLAUDE.md outside the user's tag, so it must not start a new line there.
 function cleanName(text: string): string {
-  // eslint-disable-next-line no-control-regex
   // (\s also catches the Unicode line and paragraph separators)
+  // eslint-disable-next-line no-control-regex
   return text.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim()
 }
 

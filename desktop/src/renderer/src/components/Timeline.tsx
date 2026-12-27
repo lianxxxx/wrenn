@@ -70,6 +70,7 @@ export function Timeline({ timeline, fileLength, time, selected, onSelect, onSee
     const keep = onScreen >= 0 && onScreen <= lane.clientWidth ? onScreen : lane.clientWidth / 2
     lane.scrollLeft = Math.max(0, time * pps - keep)
     // Only after a zoom, not on every playhead move (so time and pps are left out on purpose)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [zoom])
 
   // Zoomed in and playing: when the playhead runs off the edge, turn the page

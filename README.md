@@ -102,7 +102,13 @@ cd desktop
 npm test
 ```
 
-This builds the app and runs the Playwright tests. No test starts a real video job, so none of them use up your Claude or ChatGPT plan. See [desktop/tests/README.md](desktop/tests/README.md) for what each test covers.
+To look for mistakes in the code (the first time, run `npm ci --prefix lint`):
+
+```
+npm run lint
+```
+
+`npm test` builds the app and runs the Playwright tests. No test starts a real video job, so none of them use up your Claude or ChatGPT plan. See [desktop/tests/README.md](desktop/tests/README.md) for what each test covers.
 
 ### Build the installer
 

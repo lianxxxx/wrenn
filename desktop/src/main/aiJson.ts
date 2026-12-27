@@ -10,5 +10,5 @@ export function parseAiJson(data: Buffer | string): unknown {
   if (typeof data === 'string') text = data
   else if (data[0] === 0xff && data[1] === 0xfe) text = data.subarray(2).toString('utf16le')
   else text = data.toString('utf8')
-  return JSON.parse(text.replace(/^﻿/, ''))
+  return JSON.parse(text.replace(/^\uFEFF/, ''))
 }
