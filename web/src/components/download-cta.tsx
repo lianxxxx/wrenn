@@ -25,7 +25,7 @@ export function DownloadCta() {
         >
           Download for Windows
         </a>
-        <p className="text-center text-[0.8125rem] font-medium text-navy-body">Free for Windows · No sign-up needed</p>
+        <p className="text-center text-[0.8125rem] font-medium text-navy-body">Free for Windows · No sign-up, no subscription</p>
         {/* The app isn't code signed yet, so Windows warns on first open */}
         <p className="max-w-[22rem] text-center text-[0.8125rem] text-navy-body">
           If Windows says it protected your PC, click &quot;More info&quot;, then &quot;Run anyway&quot;.

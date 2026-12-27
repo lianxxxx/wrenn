@@ -40,15 +40,24 @@ const icons = [
 export const faqs: { q: string; a: string; steps?: string[] }[] = [
   {
     q: "Is Wrenn really free?",
-    a: "Wrenn itself is free, with no sign-up and no watermark. But you need a paid Claude or ChatGPT plan, because Wrenn uses your own AI to build each video. If you already pay for one, there's nothing else to buy.",
+    a: "Yes. Wrenn is free, with no sign-up, and it can build your videos with a free AI from OpenRouter or Google Gemini. You make a free key on their site and paste it in Wrenn. If you already pay for Claude or ChatGPT, use that instead and you'll get better videos. There's a small \"Made with Wrenn\" label on the last second, and you can turn it off in Settings.",
   },
   {
     q: "How many videos can I make?",
-    a: "Wrenn has no limit. Each video uses some of your Claude or ChatGPT plan, so how many you can make in a day depends on that plan's limits. If you hit the limit, you can make more once it resets.",
+    a: "Wrenn has no limit, but the AI does. The free ones have a daily limit and get busy, so expect a few videos a day and some waiting. With Claude or ChatGPT, each video uses some of your plan. If you hit the limit, you can make more once it resets.",
   },
   {
     q: "Do I need to know video editing?",
     a: "No. You pick a template, add your photos or videos, and click Render. Wrenn handles the timing, text, motion and music for you.",
+  },
+  {
+    q: "How do I use Wrenn without a paid plan?",
+    steps: [
+      "Open Wrenn and pick Free.",
+      "Pick OpenRouter or Google Gemini, and click the link to get a free key.",
+      "Copy the key, paste it in Wrenn and click Check key.",
+    ],
+    a: "",
   },
   {
     q: "How do I set up Claude or ChatGPT?",
@@ -66,7 +75,7 @@ export const faqs: { q: string; a: string; steps?: string[] }[] = [
   },
   {
     q: "Are my photos and videos private?",
-    a: "Wrenn has no servers, so we never see your files, and your finished videos are saved on your computer. The AI you pick (Claude or ChatGPT) does get the photos and details you add, because it needs them to build your video.",
+    a: "Wrenn has no servers, so we never see your files, and your finished videos are saved on your computer. The AI you pick does get the photos and details you add, because it needs them to build your video. Some free AIs may use what you send to train their models, so don't add anything private when you use Free.",
   },
   {
     q: "What sizes can I make?",
@@ -78,7 +87,7 @@ export const faqs: { q: string; a: string; steps?: string[] }[] = [
   },
   {
     q: "What do I need to run it?",
-    a: "A Windows 10 or 11 computer (64-bit), a paid Claude or ChatGPT plan, and an internet connection while a video is being made, since the AI works online. ElevenLabs is optional.",
+    a: "A Windows 10 or 11 computer (64-bit), a free OpenRouter or Gemini key (or a paid Claude or ChatGPT plan), and an internet connection while a video is being made, since the AI works online. ElevenLabs is optional.",
   },
   {
     q: "Is there a Mac version?",
