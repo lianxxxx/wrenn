@@ -45,7 +45,7 @@ export function useEditJob({ editDraft, setScreen, setOpenVideo, setStopped, ref
         setEditEvent(event)
       }
     },
-    [refreshVideos]
+    [refreshVideos, setOpenVideo, setScreen]
   )
 
   useEffect(() => {

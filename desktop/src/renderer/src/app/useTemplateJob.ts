@@ -60,7 +60,7 @@ export function useTemplateJob({ templateDraft, setTemplateDraft, latest, lookCh
         setJobEvent(event)
       }
     },
-    [refreshVideos]
+    [refreshVideos, setOpenVideo, setScreen, setStopped]
   )
 
   // Listen for job progress for as long as the app is open. Events for other jobs are ignored.

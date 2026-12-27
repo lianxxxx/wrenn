@@ -33,6 +33,7 @@ export function useSettings(onLoaded: (settings: Settings) => void) {
       alive = false
     }
     // Once, when the app opens (onLoaded is left out on purpose)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   async function saveSettings(changes: Partial<Settings>) {
