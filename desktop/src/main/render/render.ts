@@ -193,6 +193,14 @@ const SEEK_AND_PAINT = `(async (t) => {
   await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 })`
 
+// A few frames more, for when the picture may still be the old one
+const SETTLE = `(async () => {
+  for (let i = 0; i < 4; i++) await new Promise((r) => requestAnimationFrame(r));
+})()`
+
+// A seek further than this (seconds) is a jump: everything on screen can change at once
+const JUMP_SECONDS = 0.1
+
 // The page gets its new size a moment after the window does. Wait (up to 2 seconds)
 // until the page really is width x height, so frame 0 isn't drawn at the old size.
 // If it never matches, carry on: toPixels below still makes the frames the right size.
@@ -295,10 +303,25 @@ async function openScene(
     await waitForViewport(run, info)
     if (watermark) await run(watermarkScript(info.duration))
 
+    // When a lot changes at once (a color fills the screen, a big logo comes in), Chromium can
+    // need longer than two frames and hands out the last picture again (measured 2026-12-27:
+    // the same 2 of 450 frames, every time). So after a jump we wait a little more, and a
+    // picture that is exactly the last one is taken again.
+    let lastTime = -Infinity
+    let lastPixels: Buffer | undefined
+    const capture = (): Promise<NativeImage> => Promise.race([contents.capturePage(), crashed, cancelled])
     const frameAt = (seconds: number, ...extra: Promise<never>[]): Promise<NativeImage> =>
       withNudge(seconds, async (t) => {
         await run(`${SEEK_AND_PAINT}(${t})`, ...extra)
-        return Promise.race([contents.capturePage(), crashed, cancelled])
+        if (Math.abs(t - lastTime) > JUMP_SECONDS) await run(SETTLE, ...extra)
+        let image = await capture()
+        if (lastPixels?.equals(image.toBitmap())) {
+          await run(SETTLE, ...extra)
+          image = await capture()
+        }
+        lastTime = t
+        lastPixels = image.toBitmap()
+        return image
       })
     return { win, info, run, frameAt }
   } catch (error) {
