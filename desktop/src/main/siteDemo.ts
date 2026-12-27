@@ -1,6 +1,6 @@
 // "Record a demo": a screen recording of the user's website, made without their screen.
 //
-// 1. Same checks and the same locked-down hidden window as "Grab from my site" (siteGrab.ts):
+// 1. Same checks and the same locked-down hidden window as "Grab from my site" (siteGrab/window.ts):
 //    public sites only, its own wiped session, no popups, downloads or permissions.
 // 2. Open the page at 1280x800, hide cookie banners, add a soft cursor drawn by Wrenn.
 // 3. Step through the demo frame by frame (siteDemoPath.ts): scroll, move the cursor, take a
@@ -17,7 +17,9 @@ import type { WebContents } from 'electron'
 
 import type { GrabbedFile } from '../preload'
 import { getFfmpegPath } from './render/render'
-import { cdp, namePart, openPage, SETTLE_MS, wait, withGrabWindow, type GrabRun } from './siteGrab'
+import { namePart } from './siteGrab/files'
+import { cdp, openPage, SETTLE_MS, wait } from './siteGrab/page'
+import { withGrabWindow, type GrabRun } from './siteGrab/window'
 import { DEMO_FPS, DEMO_SIZE, demoPath, type DemoTarget } from './siteDemoPath'
 
 // Loading (30 s at most), up to 20 seconds of frames, and the encode

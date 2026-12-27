@@ -1,4 +1,4 @@
-// Small checks for "Make a video from a link", kept apart from siteGrab.ts so the tests
+// Small checks for "Make a video from a link", kept apart from siteGrab/ so the tests
 // can run them without an app window. No Electron in here.
 
 import { BlockList, isIP } from 'net'

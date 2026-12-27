@@ -129,7 +129,7 @@ handle('list-custom-templates', () => listCustomTemplates())
 handle('save-custom-template', (_event, template: unknown) => saveCustomTemplate(template))
 handle('delete-custom-template', (_event, id: unknown) => deleteCustomTemplate(id))
 
-// "Grab from my site": screenshots, logo, colors and fonts from a website (see siteGrab.ts)
+// "Grab from my site": screenshots, logo, colors and fonts from a website (see siteGrab/)
 handle('grab-site', (_event, url: unknown) => grabSite(url))
 
 // "Record a demo": a screen recording of a public website, scrolled with a soft cursor (see siteDemo.ts)
