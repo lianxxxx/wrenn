@@ -5,7 +5,7 @@ import { useRef, type ReactNode } from 'react'
 // Small pill buttons for the bar under the preview and the side panel. The shape is shared,
 // each look sets its own border and text color once (so a button never gets two of them).
 const TOOL_SHAPE =
-  'press inline-flex cursor-pointer items-center gap-xs rounded-pill border-2 px-md py-xs text-[0.9375rem] font-semibold disabled:cursor-not-allowed disabled:opacity-40'
+  'press inline-flex cursor-pointer items-center gap-xs rounded-pill border-2 px-md py-xs text-[0.9375rem] font-semibold disabled:cursor-not-allowed disabled:opacity-40 aria-disabled:cursor-not-allowed aria-disabled:opacity-40'
 // Outline: most buttons
 export const TOOL = `${TOOL_SHAPE} border-navy text-navy`
 // Red: Stop while recording

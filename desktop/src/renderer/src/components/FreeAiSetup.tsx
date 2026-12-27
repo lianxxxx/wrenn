@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { FreeProvider, FreeRequestsLeft, Settings } from '../../../preload'
 import { FREE_PROVIDER_COPY, FREE_WARNING } from '../aiCopy'
 import { Button } from './Button'
@@ -30,6 +30,7 @@ export function FreeAiSetup({ provider, openrouterKey, geminiKey, onSave }: Prop
   const [draft, setDraft] = useState(savedKey)
   const [state, setState] = useState<KeyState>('idle')
   const [message, setMessage] = useState('')
+  const keyBox = useRef<HTMLInputElement>(null)
 
   // OpenRouter says how many free requests are left today. Asked again when the key changes.
   const [requests, setRequests] = useState<FreeRequestsLeft>()
@@ -63,6 +64,7 @@ export function FreeAiSetup({ provider, openrouterKey, geminiKey, onSave }: Prop
 
   // The key goes to the main process, which sends it only to the service, then saves it
   async function checkKey() {
+    if (state === 'checking') return
     const key = draft.trim()
     if (!key) {
       setState('error')
@@ -92,9 +94,12 @@ export function FreeAiSetup({ provider, openrouterKey, geminiKey, onSave }: Prop
   }
 
   async function removeKey() {
+    if (state === 'checking') return
     try {
       await onSave(provider === 'gemini' ? { geminiKey: '' } : { openrouterKey: '' })
       setDraft('')
+      // The Remove key button goes away now: keep keyboard focus here, in the empty box
+      keyBox.current?.focus()
       setState('idle')
       setMessage('')
     } catch {
@@ -143,6 +148,7 @@ export function FreeAiSetup({ provider, openrouterKey, geminiKey, onSave }: Prop
           {copy.keyLink}
         </a>
         <TextField
+          ref={keyBox}
           label={`Your ${copy.name} key`}
           hint="It stays on this computer and only goes to this service."
           type="password"
@@ -158,11 +164,17 @@ export function FreeAiSetup({ provider, openrouterKey, geminiKey, onSave }: Prop
       </div>
 
       <div className="flex flex-wrap items-center gap-md">
-        <Button onClick={checkKey} disabled={state === 'checking'}>
+        {/* aria-disabled while checking (extra clicks do nothing), so the button keeps focus */}
+        <Button onClick={checkKey} aria-disabled={state === 'checking' || undefined} className="aria-disabled:cursor-not-allowed aria-disabled:opacity-40">
           Check key
         </Button>
         {savedKey && (
-          <Button variant="ghost" onClick={removeKey} disabled={state === 'checking'}>
+          <Button
+            variant="ghost"
+            onClick={removeKey}
+            aria-disabled={state === 'checking' || undefined}
+            className="aria-disabled:cursor-not-allowed aria-disabled:opacity-40"
+          >
             Remove key
           </Button>
         )}

@@ -3,18 +3,21 @@ import { clock } from '../editorMedia'
 
 // The player bar's tools: a round icon button, quiet until hovered. Its name and key show as a
 // small tip above it on hover and on keyboard focus (the icon alone says less than words).
+// Switched off with aria-disabled (clicks do nothing): really disabling it would throw keyboard
+// focus off the button right after using it, like after the last Undo. Tab still skips it.
 function IconTool({ name, tip, keys, onClick, disabled, children }: { name: string; tip: string; keys?: string; onClick: () => void; disabled?: boolean; children: ReactNode }) {
   const tipId = useId()
   return (
     <span className="group relative inline-flex">
       <button
         type="button"
-        onClick={onClick}
-        disabled={disabled}
+        onClick={() => !disabled && onClick()}
+        aria-disabled={disabled || undefined}
+        tabIndex={disabled ? -1 : 0}
         aria-label={name}
         aria-describedby={tipId}
         aria-keyshortcuts={keys}
-        className="press flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full border-2 border-line text-navy transition-colors duration-150 hover:bg-sky-soft disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent dark:hover:bg-teal/25"
+        className="press flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full border-2 border-line text-navy transition-colors duration-150 hover:bg-sky-soft aria-disabled:cursor-not-allowed aria-disabled:opacity-40 aria-disabled:hover:bg-transparent dark:hover:bg-teal/25"
       >
         <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
           {children}
