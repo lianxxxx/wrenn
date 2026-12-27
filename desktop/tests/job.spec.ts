@@ -297,3 +297,67 @@ test('AGENTS.md (for ChatGPT) matches CLAUDE.md after every addition', async () 
   expect(claudeMd.toString()).toContain('## Extra instructions from the user')
   expect(readFileSync(join(dir, 'AGENTS.md')).equals(claudeMd)).toBe(true)
 })
+
+test("the logo's own colors go in brief.json, and the AI is told to use them", async () => {
+  const { jobId } = await startAndCancel({ files: [{ path: picture, role: 'photo' }, { path: picture, role: 'logo' }] })
+  // makePicture is one flat orange. Making the PNG can move a color by a step.
+  const colors = readBrief(jobId).logoColors as string[]
+  expect(colors).toHaveLength(1)
+  expect(colors[0]).toMatch(/^#f[c-f]b[4-9]0[0-6]$/)
+  expect(readFileSync(join(dirs.userData, 'jobs', jobId, 'CLAUDE.md'), 'utf8')).toContain("## The logo's colors")
+})
+
+test("photos added for one template don't go along with a template that has no photos box", async () => {
+  await page.getByRole('button', { name: /Make from a template/ }).click()
+  await page.getByRole('button', { name: /Feature walkthrough/ }).click()
+  await page.getByRole('button', { name: 'Next' }).click()
+  await page.locator('input[type="file"][multiple][accept="image/*"]').first().setInputFiles(picture)
+  await page.getByLabel('Brand name').fill('Test')
+  await expect(page.getByRole('button', { name: 'Make my video' })).toBeEnabled()
+
+  // Back to the templates, and pick the one that only uses words
+  await page.getByRole('button', { name: 'Back' }).click()
+  await page.getByRole('button', { name: 'Back' }).click()
+  await page.getByRole('button', { name: /Moving words/ }).click()
+  await page.getByRole('button', { name: 'Next' }).click()
+  await page.locator('textarea').first().fill('Say it loud.')
+  await page.getByRole('button', { name: 'Make my video' }).click()
+
+  await expect.poll(() => jobFolders().length).toBe(1)
+  const assets = join(dirs.userData, 'jobs', jobFolders()[0], 'assets')
+  await expect.poll(() => existsSync(join(dirs.userData, 'jobs', jobFolders()[0], 'brief.json'))).toBe(true)
+  expect(readdirSync(assets).filter((name) => name.endsWith('.png'))).toEqual([])
+})
+
+test('closing the window while a video is being made asks first', async () => {
+  // Stands in for the real message box: counts the questions and gives the answer in "answer"
+  await app.evaluate(({ dialog }) => {
+    const box = { asked: 0, answer: 0 }
+    ;(globalThis as unknown as { box: typeof box }).box = box
+    dialog.showMessageBox = (async () => {
+      box.asked++
+      return { response: box.answer, checkboxChecked: false }
+    }) as unknown as typeof dialog.showMessageBox
+  })
+  await page.evaluate(
+    (r) => (window as unknown as { api: { startJob: (r: unknown) => Promise<unknown> } }).api.startJob(r),
+    { templateId: 'feature-walkthrough', size: 'reels', length: '15', vibe: 'playful', brandName: 'Test', endingText: '', files: [{ path: picture, role: 'photo' }], music: 'none' }
+  )
+  const close = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.isVisible())!.close())
+  const asked = () => app.evaluate(() => (globalThis as unknown as { box: { asked: number } }).box.asked)
+
+  // "Keep making it": the window stays, and closing again asks again
+  await close()
+  await expect.poll(asked).toBe(1)
+  await expect(page.getByRole('heading', { name: /What are we/ })).toBeVisible()
+  await close()
+  await expect.poll(asked).toBe(2)
+
+  // "Close Wrenn"
+  await app.evaluate(() => {
+    ;(globalThis as unknown as { box: { answer: number } }).box.answer = 1
+  })
+  const closed = page.waitForEvent('close')
+  await close()
+  await closed
+})

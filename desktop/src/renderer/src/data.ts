@@ -419,14 +419,23 @@ export function applyDemo(draft: TemplateDraft, demo: GrabbedFile): TemplateDraf
   return { ...draft, recordings: [...draft.recordings.filter((f) => !isGrabbed(f)), fileFromGrab(demo)] }
 }
 
+// Only some templates have the photos and recordings boxes. Files added for another template
+// stay in the draft, but don't go along: the user can't see them on this one.
+function shownFiles(draft: TemplateDraft): { photos: File[]; recordings: File[] } {
+  const { needs } = rulesFor(draft.templateId)
+  return {
+    photos: needs === 'screens' || needs === 'talk' ? draft.photos : [],
+    recordings: needs === 'screens' ? draft.recordings : []
+  }
+}
+
 // The picked files as real paths on disk, each with its role, for startJob
 export function draftFiles(draft: TemplateDraft): JobRequest['files'] {
   const toPaths = (files: File[], role: JobRequest['files'][number]['role']) =>
     files.map((file) => ({ path: grabbedPaths.get(file) ?? window.api.getPathForFile(file), role }))
-  // Only some templates have the recordings box. A recording added for another one stays out.
-  const recordings = rulesFor(draft.templateId).needs === 'screens' ? draft.recordings : []
+  const { photos, recordings } = shownFiles(draft)
   return [
-    ...toPaths(draft.photos, 'photo'),
+    ...toPaths(photos, 'photo'),
     ...toPaths(recordings, 'recording'),
     ...toPaths(draft.logo, 'logo'),
     ...toPaths(draft.fonts, 'font')
@@ -436,8 +445,8 @@ export function draftFiles(draft: TemplateDraft): JobRequest['files'] {
 // How many files the draft sends (the same ones as draftFiles). The main process takes
 // MAX_JOB_FILES at most (shared/limits.ts).
 export function countDraftFiles(draft: TemplateDraft): number {
-  const recordings = rulesFor(draft.templateId).needs === 'screens' ? draft.recordings.length : 0
-  return draft.photos.length + recordings + draft.logo.length + draft.fonts.length
+  const { photos, recordings } = shownFiles(draft)
+  return photos.length + recordings.length + draft.logo.length + draft.fonts.length
 }
 
 // Could this be a website address? The main process checks it for real when it opens the page.
