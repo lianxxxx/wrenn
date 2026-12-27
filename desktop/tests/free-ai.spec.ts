@@ -326,6 +326,15 @@ test('every model busy: Wrenn goes around until one has room, and says it is wai
   })
 })
 
+test('the screen hears which model is working', async () => {
+  const models = [{ id: 'a/a:free', images: true, label: 'Alpha' }, { id: 'b/b:free', images: true, label: 'Beta' }]
+  const activity: string[] = []
+  await runScript([BUSY, WRITE('x'), DONE], { models, onActivity: (text) => activity.push(text) }, (result) => {
+    expect(result).toEqual({ ok: true })
+    expect(activity.slice(0, 2)).toEqual(['Alpha is working on your video', 'Beta is working on your video'])
+  })
+})
+
 test('a model that fails on pictures is asked again without them', async () => {
   const noPictures: Reply = { status: 503, body: { error: { message: 'content safety screening is temporarily unavailable' } } }
   await runScript([noPictures, WRITE('x'), DONE], {}, (result, seen) => {

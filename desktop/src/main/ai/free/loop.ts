@@ -30,7 +30,8 @@ export type FreeAgentOptions = {
   key: string
   // In the order to try them. images: does it take pictures? Then the screenshots (or the look
   // check's stills) go in as pictures.
-  models: { id: string; images: boolean }[]
+  // label: its name for the progress screen.
+  models: { id: string; images: boolean; label?: string }[]
   // The job folder
   dir: string
   // true: the look check run
@@ -266,7 +267,7 @@ const MAX_BREAKS = 2
 // Asks the current model, and goes around to the next one when it's busy or broken.
 // The conversation so far goes along, so the next model carries on where the last one stopped.
 class Chat {
-  private readonly models: { id: string; images: boolean; breaks: number }[]
+  private readonly models: { id: string; images: boolean; label?: string; breaks: number }[]
   readonly messages: ChatMessage[]
 
   constructor(private readonly options: FreeAgentOptions, rules: string) {
@@ -283,6 +284,8 @@ class Chat {
     for (;;) {
       const model = models[0]
       const startedAt = Date.now()
+      // An answer can take a minute or two, so say who's working
+      if (model.label) options.onActivity(`${model.label} is working on your video`)
       try {
         const reply = await chat(options, model.id, messages)
         options.log?.(`${model.id}: answered in ${Math.round((Date.now() - startedAt) / 1000)}s`)
