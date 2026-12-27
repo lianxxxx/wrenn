@@ -2,7 +2,7 @@ import { app, clipboard, dialog, shell, BrowserWindow, session, systemPreference
 import { join } from 'path'
 import { electronApp, optimizer } from '@electron-toolkit/utils'
 import { helperFor } from './ai'
-import { fixMacPath, onlyRunFromPath } from './ai/shell'
+import { fixMacPath, isMac, onlyRunFromPath } from './ai/shell'
 import { checkKey as checkFreeKey, freeModels, requestsLeft } from './ai/free'
 import { isAiId, isFreeProvider } from '../shared/models'
 import { reloadAfterCrash, watchForErrors } from './crashes'
@@ -156,7 +156,7 @@ handle('speak-text', (_event, text: unknown, voice: unknown) => speakText(text, 
 handle('save-recording', (_event, data: unknown) => saveRecording(data))
 // Mac asks the user once before an app can use the microphone. Windows asks in its own settings.
 handle('ask-microphone', async () => {
-  if (process.platform !== 'darwin') return true
+  if (!isMac) return true
   return systemPreferences.askForMediaAccess('microphone')
 })
 
@@ -257,7 +257,7 @@ function createWindow(): void {
   // without this Wrenn would keep running with nothing on screen. (Mac apps stay in the Dock.)
   window.on('closed', () => {
     mainWindow = undefined
-    if (process.platform !== 'darwin') app.quit()
+    if (!isMac) app.quit()
   })
 
   // In dev, load the Vite server (hot reload). In the built app, load the file.
@@ -270,7 +270,7 @@ function createWindow(): void {
 app.on('second-instance', () => {
   if (!mainWindow) {
     // Mac only: Wrenn can be open with its window closed
-    if (process.platform === 'darwin') createWindow()
+    if (isMac) createWindow()
     return
   }
   if (mainWindow.isMinimized()) mainWindow.restore()
@@ -316,7 +316,7 @@ app.on('before-quit', () => {
 })
 
 app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') {
+  if (!isMac) {
     app.quit()
   }
 })

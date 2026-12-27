@@ -7,12 +7,10 @@ import { join } from 'path'
 
 import { parseAiJson } from '../aiJson'
 import { findClaude } from '../ai/claude'
-import { openInMacTerminal, shellQuote } from '../ai/shell'
+import { isMac, isWindows, openInMacTerminal, shellQuote } from '../ai/shell'
 import { sleep } from '../sleep'
 
 import { POLL_MS, type RunningJob, jobs, send, finish } from './job'
-
-const isWindows = process.platform === 'win32'
 
 // How long the AI may work on one video before Wrenn calls it stuck
 const AI_TIME_LIMIT_MS = 20 * 60 * 1000
@@ -42,7 +40,7 @@ export async function openClaudeConsole(jobDir: string): Promise<void> {
       windowsHide: false,
       windowsVerbatimArguments: true
     }).unref()
-  } else if (process.platform === 'darwin') {
+  } else if (isMac) {
     // Mac: a new Terminal window in the job folder with Claude Code running (not tried on a real Mac yet)
     openInMacTerminal(`cd ${shellQuote(jobDir)} && ${claude}`)
   } else {

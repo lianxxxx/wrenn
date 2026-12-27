@@ -1,6 +1,7 @@
 import { app, BrowserWindow } from 'electron'
 import { autoUpdater } from 'electron-updater'
 
+import { isMac } from './ai/shell'
 import { handle } from './ipc'
 
 // ---------------------------------------------------------------------------
@@ -38,7 +39,7 @@ function logFailure(error: unknown): void {
 // Not on a Mac either: Mac updates only install on a signed app, and the Mac app isn't signed.
 // Mac users download the new version from GitHub instead.
 function updatesAllowed(): boolean {
-  return app.isPackaged && !process.env.WRENN_TEST_USER_DATA && process.platform !== 'darwin'
+  return app.isPackaged && !process.env.WRENN_TEST_USER_DATA && !isMac
 }
 
 // The "Restart" button on the banner. Registered even when updates are off,
