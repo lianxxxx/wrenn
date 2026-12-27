@@ -1,0 +1,75 @@
+# Checks the desktop app on every push to main and every pull request that changes it:
+# lint, type check, build and all the tests. Uses fake AIs only, so it needs no keys.
+
+name: Desktop checks
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['desktop/**', '.github/workflows/desktop-checks.yml']
+  pull_request:
+    paths: ['desktop/**', '.github/workflows/desktop-checks.yml']
+
+permissions:
+  contents: read
+
+# A newer push stops the older run of the same branch
+concurrency:
+  group: desktop-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    # Windows, because that's where most people use Wrenn. The tests are split in 3 parts that run
+    # side by side.
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: desktop
+        shell: bash
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            desktop/package-lock.json
+            desktop/lint/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      # sample.mp4 isn't in git (*.mp4 is ignored), but the screens import it.
+      # Make a short plain stand-in so the build works (same as mac-build.yml).
+      - name: Stand-in sample video
+        run: |
+          if [ ! -f src/renderer/src/assets/sample.mp4 ]; then
+            node_modules/ffmpeg-static/ffmpeg.exe -hide_banner -loglevel error \
+              -f lavfi -i color=c=0x1b1b1f:s=1080x1920:d=3 \
+              -c:v libx264 -pix_fmt yuv420p src/renderer/src/assets/sample.mp4
+          fi
+
+      - name: Lint
+        if: matrix.part == 1
+        run: npm ci --prefix lint && npm run lint
+
+      - name: Type check and build
+        run: npm run build
+
+      - name: Tests (part ${{ matrix.part }} of 3)
+        run: npx playwright test --shard=${{ matrix.part }}/3
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: test-results-${{ matrix.part }}
+          path: desktop/test-results
