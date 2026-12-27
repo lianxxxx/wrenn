@@ -227,3 +227,23 @@ test('My own prompt keeps the typed prompt after going to another page', async (
   await page.getByRole('button', { name: /^Got a prompt|My own prompt/ }).last().click()
   await expect(page.getByLabel('Your prompt')).toHaveValue('')
 })
+
+test('See a sample plays the template video, closes with Escape, and can start the template', async () => {
+  const page = await open()
+  await page.getByRole('button', { name: /Make from a template/ }).click()
+  // Every template has a sample, except the one where the user talks
+  const buttons = page.getByRole('button', { name: 'See a sample' })
+  await expect(buttons).toHaveCount(6)
+
+  await buttons.first().click()
+  const box = page.getByRole('dialog', { name: 'Feature walkthrough' })
+  await expect(box).toBeVisible()
+  await expect.poll(() => box.locator('video').evaluate((v: HTMLVideoElement) => v.videoWidth)).toBeGreaterThan(0)
+  await page.keyboard.press('Escape')
+  await expect(box).toHaveCount(0)
+  await expect(buttons.first()).toBeFocused()
+
+  await buttons.first().click()
+  await box.getByRole('button', { name: 'Use this template' }).click()
+  await expect(page.getByRole('button', { name: 'Next' })).toBeVisible()
+})

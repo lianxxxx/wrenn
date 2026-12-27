@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '../components/Button'
+import { SampleVideo, sampleFor } from '../components/SampleVideo'
 import { ScreenTitle } from '../components/ScreenTitle'
 import { CardEdge, CardFrame, TemplateAccent } from '../components/TemplateAccent'
 import { templates, type CustomTemplate } from '../data'
@@ -68,6 +69,10 @@ const cardLook = cardBase
 export function TemplatePick({ customTemplates, onPick, onNewCustom, onDeleteCustom }: Props) {
   const colors = customColors(customTemplates.length)
   const newCustomRef = useRef<HTMLButtonElement>(null)
+  // The template whose sample is open
+  const [sampleId, setSampleId] = useState('')
+  const sample = templates.find((t) => t.id === sampleId)
+  const sampleSrc = sampleFor(sampleId)
 
   // A deleted card takes its buttons with it, so keyboard focus moves to My own prompt
   async function deleteCustom(id: string) {
@@ -82,19 +87,33 @@ export function TemplatePick({ customTemplates, onPick, onNewCustom, onDeleteCus
       <div className="grid grid-cols-2 gap-lg">
         {templates.map((t, i) =>
           t.available ? (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => onPick(t.id)}
-              className={`press cursor-pointer ${cardLook}`}
-            >
-              <CardFrame hover={frameHover(t.color)} />
-              <CardEdge color={edgeColor(t.color)} />
-              <TemplateAccent id={t.id} color={t.color} index={i} />
-              <span className="relative font-display text-[1.875rem] leading-[1.1]">{t.name}</span>
-              <span className="relative mt-sm text-base">{t.description}</span>
-              {t.credit && <span className="relative mt-xs text-[0.8125rem] font-semibold opacity-80">Inspired by {t.credit}</span>}
-            </button>
+            <div key={t.id} className="relative flex">
+              <button
+                type="button"
+                onClick={() => onPick(t.id)}
+                className={`press w-full cursor-pointer ${cardLook} ${sampleFor(t.id) ? 'pb-[56px]' : ''}`}
+              >
+                <CardFrame hover={frameHover(t.color)} />
+                <CardEdge color={edgeColor(t.color)} />
+                <TemplateAccent id={t.id} color={t.color} index={i} />
+                <span id={`template-${t.id}`} className="relative font-display text-[1.875rem] leading-[1.1]">
+                  {t.name}
+                </span>
+                <span className="relative mt-sm text-base">{t.description}</span>
+                {t.credit && <span className="relative mt-xs text-[0.8125rem] font-semibold opacity-80">Inspired by {t.credit}</span>}
+              </button>
+              {/* Next to the card's button, not in it: a button can't hold another button */}
+              {sampleFor(t.id) && (
+                <button
+                  type="button"
+                  aria-describedby={`template-${t.id}`}
+                  onClick={() => setSampleId(t.id)}
+                  className="absolute bottom-[18px] left-[26px] cursor-pointer text-[0.9375rem] font-semibold text-navy underline underline-offset-4 hover:text-teal"
+                >
+                  See a sample
+                </button>
+              )}
+            </div>
           ) : (
             <div
               key={t.id}
@@ -133,6 +152,10 @@ export function TemplatePick({ customTemplates, onPick, onNewCustom, onDeleteCus
           <span className="mt-sm text-base text-navy-body">Got a prompt you like? Save it as your own template.</span>
         </button>
       </div>
+
+      {sample && sampleSrc && (
+        <SampleVideo name={sample.name} src={sampleSrc} onUse={() => onPick(sample.id)} onClose={() => setSampleId('')} />
+      )}
     </div>
   )
 }
