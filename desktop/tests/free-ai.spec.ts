@@ -89,7 +89,8 @@ function options(dir: string, url: string, extra: Partial<FreeAgentOptions> = {}
     baseUrl: url,
     key: 'test-key-123',
     models: [{ id: 'some/model:free', images: true }],
-    retryWaitMs: 1,
+    roundWaitMs: 1,
+    maxBusyMs: 200,
     dir,
     review: false,
     maxCalls: 12,
@@ -299,18 +300,38 @@ test('a busy model is asked again, and the video still gets made', async () => {
   })
 })
 
-test('a model that stays busy hands over to the next one, with the work so far', async () => {
+test('a busy model hands over to the next one, with the work so far', async () => {
   const models = [
     { id: 'first/sees:free', images: true },
     { id: 'second/blind:free', images: false }
   ]
-  await runScript([WRITE('x'), BUSY, BUSY, BUSY, DONE], { models }, (result, seen) => {
+  await runScript([WRITE('x'), BUSY, DONE], { models }, (result, seen) => {
     expect(result).toEqual({ ok: true })
-    expect(seen.map((s) => s.body.model)).toEqual([...Array(4).fill('first/sees:free'), 'second/blind:free'])
-    const last = seen[4].body.messages
+    expect(seen.map((s) => s.body.model)).toEqual(['first/sees:free', 'first/sees:free', 'second/blind:free'])
+    const last = seen[2].body.messages
     // The first model's file is in the conversation, but no pictures: this one can't see them
     expect(last.some((m) => m.role === 'tool' && String(m.content).includes('Saved scene/index.html'))).toBe(true)
     expect(JSON.stringify(last)).not.toContain('data:image')
+  })
+})
+
+test('every model busy: Wrenn goes around until one has room, and says it is waiting', async () => {
+  const models = ['a/a:free', 'b/b:free', 'c/c:free'].map((id) => ({ id, images: true }))
+  const activity: string[] = []
+  await runScript([BUSY, BUSY, BUSY, BUSY, WRITE('x'), DONE], { models, onActivity: (text) => activity.push(text) }, (result, seen) => {
+    expect(result).toEqual({ ok: true })
+    // Once a model answers, it stays on the job
+    expect(seen.map((s) => s.body.model[0]).join('')).toBe('abcabb')
+    expect(activity).toContain('The free AI is busy, waiting for a spot')
+  })
+})
+
+test('a model that keeps breaking is left out', async () => {
+  const models = ['a/a:free', 'b/b:free'].map((id) => ({ id, images: true }))
+  const broken: Reply = { status: 404, body: { error: { message: 'Not found' } } }
+  await runScript([broken, BUSY, broken, BUSY, BUSY, WRITE('x'), DONE], { models }, (result, seen) => {
+    expect(result).toEqual({ ok: true })
+    expect(seen.map((s) => s.body.model[0]).join('')).toBe('ababbbb')
   })
 })
 

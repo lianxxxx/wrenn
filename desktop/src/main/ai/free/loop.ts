@@ -9,7 +9,7 @@
 // At most maxCalls model answers per run (12), so one video fits in the free daily limit.
 //
 // Free models are often busy and make more mistakes than paid ones, so:
-// - a busy or broken model gets a retry, then the next model in the list carries on
+// - when a model is busy or broken, the next one in the list carries on, around and around
 // - before a video counts as done, checkScene opens it for real, and the model gets the errors
 //   back to fix. If the AI drops out later, the last version that worked is used.
 //
@@ -42,8 +42,11 @@ export type FreeAgentOptions = {
   callTimeoutMs?: number
   // Opens the scene and says what's wrong with it (render.ts). Left out: nothing is checked.
   checkScene?: () => Promise<{ broken: string[]; wrong: string[]; weak: string[] }>
-  // The first wait before asking a busy model again (tests make it short)
-  retryWaitMs?: number
+  // How long to wait when every model is busy, and when to give up (tests make them short)
+  roundWaitMs?: number
+  maxBusyMs?: number
+  // Which model answered and which was busy, for the log. Never the key or what was said.
+  log?: (line: string) => void
 }
 
 // ok: the loop finished and done.json is written (it may still say ok: false with a reason).
@@ -220,9 +223,7 @@ async function chat(options: FreeAgentOptions, model: string, messages: ChatMess
     if (options.signal?.aborted) throw new FreeAiError('Cancelled')
     throw errorForFetch(error)
   }
-  const retryAfter = Number(response.headers.get('retry-after'))
-  const waitMs = retryAfter > 0 ? retryAfter * 1000 : undefined
-  if (!response.ok) throw errorForStatus(response.status, text, waitMs)
+  if (!response.ok) throw errorForStatus(response.status, text)
   let json: { choices?: { message?: ChatMessage }[]; error?: { code?: unknown } }
   try {
     json = JSON.parse(text)
@@ -232,7 +233,7 @@ async function chat(options: FreeAgentOptions, model: string, messages: ChatMess
   // OpenRouter can answer 200 with an error inside (for example when the model's host is busy)
   if (json?.error) {
     const code = Number(json.error.code)
-    throw errorForStatus(Number.isFinite(code) ? code : 500, JSON.stringify(json.error), waitMs)
+    throw errorForStatus(Number.isFinite(code) ? code : 500, JSON.stringify(json.error))
   }
   const message = json?.choices?.[0]?.message
   if (!message || typeof message !== 'object') throw new FreeAiError(FREE_ERRORS.failed, 'model')
@@ -253,51 +254,71 @@ function wait(ms: number, signal?: AbortSignal): Promise<void> {
   })
 }
 
-// How often one model is asked again before the next one takes over
-const RETRIES = { busy: 2, model: 1, offline: 1, slow: 0, stop: 0 }
-const MAX_WAIT_MS = 60_000
+// Free models are shared by everyone, so at busy times most of them say "too many requests" and
+// one of them has room (measured 2026-12-27: 4 of 6 busy, and those answers don't count for the
+// daily limit). So Wrenn goes around the whole list until one answers, for this long at most.
+const MAX_BUSY_MS = 6 * 60 * 1000
+// Between two rounds, when every model was busy
+const ROUND_WAIT_MS = 15_000
+// A model that breaks this often is left out for the rest of the run
+const MAX_BREAKS = 2
 
-// Asks the current model, and moves on to the next one when it stays busy or broken.
+// Asks the current model, and goes around to the next one when it's busy or broken.
 // The conversation so far goes along, so the next model carries on where the last one stopped.
 class Chat {
-  private current = 0
+  private readonly models: { id: string; images: boolean; breaks: number }[]
   readonly messages: ChatMessage[]
 
   constructor(private readonly options: FreeAgentOptions, rules: string) {
-    const { models, maxCalls } = options
-    this.messages = [{ role: 'system', content: rules + toolNotes(maxCalls) }, firstMessage(options, models[0].images)]
+    this.models = options.models.map((model) => ({ ...model, breaks: 0 }))
+    this.messages = [{ role: 'system', content: rules + toolNotes(options.maxCalls) }, firstMessage(options, this.models[0].images)]
   }
 
   async ask(): Promise<ChatMessage> {
-    const { options, messages } = this
-    for (let tries = 0; ; tries++) {
+    const { options, messages, models } = this
+    const roundWait = options.roundWaitMs ?? ROUND_WAIT_MS
+    const giveUpAt = Date.now() + (options.maxBusyMs ?? MAX_BUSY_MS)
+    // Models asked since the last wait
+    let asked = 0
+    for (;;) {
+      const model = models[0]
+      const startedAt = Date.now()
       try {
-        const reply = await chat(options, options.models[this.current].id, messages)
+        const reply = await chat(options, model.id, messages)
+        options.log?.(`${model.id}: answered in ${Math.round((Date.now() - startedAt) / 1000)}s`)
         messages.push(reply)
         return reply
       } catch (error) {
         if (!(error instanceof FreeAiError) || error.kind === 'stop') throw error
-        if (tries < RETRIES[error.kind]) {
-          const usual = (options.retryWaitMs ?? 15_000) * (tries + 1)
-          await wait(Math.min(error.waitMs ?? usual, MAX_WAIT_MS), options.signal)
-          if (options.signal?.aborted) throw new FreeAiError('Cancelled')
-          continue
+        options.log?.(`${model.id}: ${error.kind} after ${Math.round((Date.now() - startedAt) / 1000)}s`)
+        if (error.kind !== 'busy' && ++model.breaks >= MAX_BREAKS) {
+          // The last model left: say what went wrong with it
+          if (models.length === 1) throw error
+          models.shift()
+        } else {
+          models.push(models.shift()!)
         }
-        if (error.kind === 'offline' || this.current + 1 >= options.models.length) throw error
-        this.nextModel()
-        tries = -1
+        asked++
+        if (asked >= models.length) {
+          if (Date.now() + roundWait > giveUpAt) throw error
+          options.onActivity('The free AI is busy, waiting for a spot')
+          await wait(roundWait, options.signal)
+          if (options.signal?.aborted) throw new FreeAiError('Cancelled')
+          asked = 0
+        }
+        if (models[0] !== model) this.handOver()
       }
     }
   }
 
-  private nextModel(): void {
-    this.current++
+  // Gets the conversation ready for another model
+  private handOver(): void {
     // Notes one model made for itself ("reasoning") can be turned down by another one
     for (const message of this.messages) {
       delete message.reasoning
       delete message.reasoning_details
     }
-    this.messages[1] = firstMessage(this.options, this.options.models[this.current].images)
+    this.messages[1] = firstMessage(this.options, this.models[0].images)
   }
 }
 

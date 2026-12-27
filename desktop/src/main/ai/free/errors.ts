@@ -18,19 +18,17 @@ export const FREE_ERRORS = {
 
 // An error the screen can show as it is
 // kind says what the loop may do about it (loop.ts): wait and retry, try another model, or stop.
-//   busy   -> too many requests right now: wait a little, then retry
-//   model  -> this model or its host failed: retry once, then try another model
-//   slow   -> no answer in time: try another model
-//   offline-> the connection dropped: retry once
+//   busy    -> too many requests right now: try the next model, and come back to this one later
+//   model   -> this model or its host failed: the same, but not forever
+//   slow    -> no answer in time: the same
+//   offline -> the connection dropped: the same
 //   stop   -> nothing to retry (wrong key, daily limit, cancelled)
 export type FreeErrorKind = 'busy' | 'model' | 'slow' | 'offline' | 'stop'
 
 export class FreeAiError extends Error {
   constructor(
     message: string,
-    readonly kind: FreeErrorKind = 'stop',
-    // How long the provider asked us to wait, if it said so
-    readonly waitMs?: number
+    readonly kind: FreeErrorKind = 'stop'
   ) {
     super(message)
   }
@@ -48,9 +46,9 @@ export function messageForStatus(status: number, body: string): string {
   return FREE_ERRORS.failed
 }
 
-export function errorForStatus(status: number, body: string, waitMs?: number): FreeAiError {
+export function errorForStatus(status: number, body: string): FreeAiError {
   const message = messageForStatus(status, body)
-  if (message === FREE_ERRORS.busy) return new FreeAiError(message, 'busy', waitMs)
+  if (message === FREE_ERRORS.busy) return new FreeAiError(message, 'busy')
   return new FreeAiError(message, message === FREE_ERRORS.failed ? 'model' : 'stop')
 }
 

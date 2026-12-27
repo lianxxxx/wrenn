@@ -43,12 +43,12 @@ const BEST = [
 // Too small, or made for something else: fine to pick by hand, but Wrenn never picks these itself
 const NOT_FOR_VIDEOS = /toolcall|nano|lightning|[-_]\d(\.\d+)?b\b/i
 
-// The models for one run, in the order to try them: the user's pick (or the best one), then two
-// more in case it's busy. needImages: the look check, which only works with models that can see.
+// The models for one run, in the order to try them: the user's pick (or the best one), then a
+// few more, because the free ones are often busy. needImages: the look check, which only works with models that can see.
 export function modelsToTry(models: FreeModel[], wanted: string, needImages: boolean): FreeModel[] {
   const picked = models.find((model) => model.id === wanted)
   const others = models.filter((model) => model !== picked && !NOT_FOR_VIDEOS.test(model.id))
-  return [...(picked ? [picked] : []), ...others].filter((model) => !needImages || model.images).slice(0, 3)
+  return [...(picked ? [picked] : []), ...others].filter((model) => !needImages || model.images).slice(0, 6)
 }
 
 // "Qwen: Qwen3 Coder (free)" -> "Qwen3 Coder"

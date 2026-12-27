@@ -106,6 +106,7 @@ function start(_exe: string, options: AiRunOptions): AiRun {
         maxCalls: options.review ? REVIEW_MAX_CALLS : MAX_CALLS,
         onActivity: options.onActivity,
         signal: abort.signal,
+        log: (line) => console.log(`Free AI: ${line}`),
         checkScene: () => checkFreeScene(options.dir, abort.signal)
       })
       if (result.ok) return { code: 0, log: '' }
