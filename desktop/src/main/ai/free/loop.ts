@@ -6,7 +6,12 @@
 // 2. The model answers with tool calls: list_files, read_file, write_file (files.ts: only
 //    inside the job folder), and done. Wrenn runs them and sends the answers back.
 // 3. done writes done.json, and the job carries on as with the other AIs (render, sound...).
-// At most maxCalls model calls per run (12), so one video fits in the free daily limit.
+// At most maxCalls model answers per run (12), so one video fits in the free daily limit.
+//
+// Free models are often busy and make more mistakes than paid ones, so:
+// - a busy or broken model gets a retry, then the next model in the list carries on
+// - before a video counts as done, checkScene opens it for real, and the model gets the errors
+//   back to fix. If the AI drops out later, the last version that worked is used.
 //
 // Plain fetch to an "OpenAI style" chat completions address (providers.ts). The key only goes
 // to that address, in the Authorization header, and is never logged.
@@ -16,16 +21,16 @@ import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from '
 import { extname, join } from 'path'
 
 import { REVIEW_PROMPT } from '../review'
-import { FREE_ERRORS, FreeAiError, messageForFetchError, messageForStatus } from './errors'
+import { errorForFetch, errorForStatus, FREE_ERRORS, FreeAiError } from './errors'
 import { FileToolError, listJobFiles, readJobFile, writeJobFile } from './files'
 
 export type FreeAgentOptions = {
   // The OpenAI style API address, like https://openrouter.ai/api/v1
   baseUrl: string
   key: string
-  model: string
-  // Does the model take pictures? Then the screenshots (or the look check's stills) go in as pictures.
-  images: boolean
+  // In the order to try them. images: does it take pictures? Then the screenshots (or the look
+  // check's stills) go in as pictures.
+  models: { id: string; images: boolean }[]
   // The job folder
   dir: string
   // true: the look check run
@@ -35,6 +40,10 @@ export type FreeAgentOptions = {
   signal?: AbortSignal
   // How long one model answer may take. Free models can be slow.
   callTimeoutMs?: number
+  // Opens the scene and says what's wrong with it (render.ts). Left out: nothing is checked.
+  checkScene?: () => Promise<{ broken: string[]; wrong: string[]; weak: string[] }>
+  // The first wait before asking a busy model again (tests make it short)
+  retryWaitMs?: number
 }
 
 // ok: the loop finished and done.json is written (it may still say ok: false with a reason).
@@ -44,6 +53,8 @@ export type FreeAgentResult = { ok: true } | { ok: false; message: string }
 type ToolCall = { id: string; type?: string; function: { name: string; arguments: string } }
 type ChatMessage = Record<string, unknown> & { role: string }
 
+// Room for a whole scene in one answer (the smaller free models allow about this much)
+const MAX_ANSWER_TOKENS = 32_000
 const MAX_PICTURES = 8
 const MAX_PICTURE_BYTES = 4 * 1024 * 1024
 const PICTURE_TYPES: Record<string, string> = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' }
@@ -115,7 +126,9 @@ function toolNotes(maxCalls: number): string {
 You have no terminal. You work only through 4 tools: list_files, read_file, write_file and done.
 Paths are relative to the job folder, like scene/index.html. write_file always writes the whole file.
 You have at most ${maxCalls} replies in total, so use few steps: call several tools in one reply when you can.
-A good plan: read scene/wrenn.js first, then write scene/index.html and scene/sound.json in one reply, then call done.
+scene/wrenn.js is already in the first message, so you don't need to read it.
+A good plan: write scene/index.html and scene/sound.json in one reply, then call done.
+When you call done, Wrenn opens your scene. If something is broken you get the errors back: fix them and call done again.
 Calling done writes done.json for you, so you don't need to write it yourself.
 Nobody reads your text replies: only the files count.`
 }
@@ -153,13 +166,13 @@ function readText(dir: string, rel: string): string {
 }
 
 // The first message: the task, the brief, the file list, and the pictures
-function firstMessage(options: FreeAgentOptions): ChatMessage {
-  const { dir, review, images } = options
+function firstMessage(options: FreeAgentOptions, images: boolean): ChatMessage {
+  const { dir, review } = options
   const parts: Record<string, unknown>[] = []
   const text = review
     ? `${REVIEW_PROMPT}\n\nWhen you're finished, call done.\n\nThe scene as it is now (scene/index.html):\n\n${readText(dir, 'scene/index.html')}`
     : `Make my video.\n\nbrief.json:\n${readText(dir, 'brief.json')}\n\nFiles in this folder:\n${listJobFiles(dir)}\n\nThe starter scene (scene/index.html):\n\n${readText(dir, 'scene/index.html')}`
-  parts.push({ type: 'text', text })
+  parts.push({ type: 'text', text: `${text}\n\nWrenn's helpers (scene/wrenn.js, you can't change this file):\n\n${readText(dir, 'scene/wrenn.js')}` })
 
   const pictures = picturesIn(dir, review ? 'review' : 'assets')
   if (images) {
@@ -179,8 +192,8 @@ function firstMessage(options: FreeAgentOptions): ChatMessage {
 }
 
 // One model call. Throws FreeAiError with words for the screen.
-async function chat(options: FreeAgentOptions, messages: ChatMessage[]): Promise<ChatMessage> {
-  const timeout = AbortSignal.timeout(options.callTimeoutMs ?? 180_000)
+async function chat(options: FreeAgentOptions, model: string, messages: ChatMessage[]): Promise<ChatMessage> {
+  const timeout = AbortSignal.timeout(options.callTimeoutMs ?? 240_000)
   const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout
   let response: Response
   try {
@@ -192,30 +205,100 @@ async function chat(options: FreeAgentOptions, messages: ChatMessage[]): Promise
         // OpenRouter shows the app's name on its activity page. No user info.
         'X-Title': 'Wrenn'
       },
-      body: JSON.stringify({ model: options.model, messages, tools: TOOLS, tool_choice: 'auto' }),
+      body: JSON.stringify({ model, messages, tools: TOOLS, tool_choice: 'auto', max_tokens: MAX_ANSWER_TOKENS }),
       signal
     })
   } catch (error) {
     if (options.signal?.aborted) throw new FreeAiError('Cancelled')
-    throw new FreeAiError(messageForFetchError(error))
+    throw errorForFetch(error)
   }
 
-  const text = await response.text().catch(() => '')
-  if (!response.ok) throw new FreeAiError(messageForStatus(response.status, text))
+  let text: string
+  try {
+    text = await response.text()
+  } catch (error) {
+    if (options.signal?.aborted) throw new FreeAiError('Cancelled')
+    throw errorForFetch(error)
+  }
+  const retryAfter = Number(response.headers.get('retry-after'))
+  const waitMs = retryAfter > 0 ? retryAfter * 1000 : undefined
+  if (!response.ok) throw errorForStatus(response.status, text, waitMs)
   let json: { choices?: { message?: ChatMessage }[]; error?: { code?: unknown } }
   try {
     json = JSON.parse(text)
   } catch {
-    throw new FreeAiError(FREE_ERRORS.failed)
+    throw new FreeAiError(FREE_ERRORS.failed, 'model')
   }
   // OpenRouter can answer 200 with an error inside (for example when the model's host is busy)
   if (json?.error) {
     const code = Number(json.error.code)
-    throw new FreeAiError(messageForStatus(Number.isFinite(code) ? code : 500, JSON.stringify(json.error)))
+    throw errorForStatus(Number.isFinite(code) ? code : 500, JSON.stringify(json.error), waitMs)
   }
   const message = json?.choices?.[0]?.message
-  if (!message || typeof message !== 'object') throw new FreeAiError(FREE_ERRORS.failed)
+  if (!message || typeof message !== 'object') throw new FreeAiError(FREE_ERRORS.failed, 'model')
   return { ...message, role: 'assistant' }
+}
+
+// Waits, but a cancel ends the wait right away
+function wait(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    if (signal?.aborted) return resolve()
+    const end = (): void => {
+      clearTimeout(timer)
+      signal?.removeEventListener('abort', end)
+      resolve()
+    }
+    const timer = setTimeout(end, ms)
+    signal?.addEventListener('abort', end, { once: true })
+  })
+}
+
+// How often one model is asked again before the next one takes over
+const RETRIES = { busy: 2, model: 1, offline: 1, slow: 0, stop: 0 }
+const MAX_WAIT_MS = 60_000
+
+// Asks the current model, and moves on to the next one when it stays busy or broken.
+// The conversation so far goes along, so the next model carries on where the last one stopped.
+class Chat {
+  private current = 0
+  readonly messages: ChatMessage[]
+
+  constructor(private readonly options: FreeAgentOptions, rules: string) {
+    const { models, maxCalls } = options
+    this.messages = [{ role: 'system', content: rules + toolNotes(maxCalls) }, firstMessage(options, models[0].images)]
+  }
+
+  async ask(): Promise<ChatMessage> {
+    const { options, messages } = this
+    for (let tries = 0; ; tries++) {
+      try {
+        const reply = await chat(options, options.models[this.current].id, messages)
+        messages.push(reply)
+        return reply
+      } catch (error) {
+        if (!(error instanceof FreeAiError) || error.kind === 'stop') throw error
+        if (tries < RETRIES[error.kind]) {
+          const usual = (options.retryWaitMs ?? 15_000) * (tries + 1)
+          await wait(Math.min(error.waitMs ?? usual, MAX_WAIT_MS), options.signal)
+          if (options.signal?.aborted) throw new FreeAiError('Cancelled')
+          continue
+        }
+        if (error.kind === 'offline' || this.current + 1 >= options.models.length) throw error
+        this.nextModel()
+        tries = -1
+      }
+    }
+  }
+
+  private nextModel(): void {
+    this.current++
+    // Notes one model made for itself ("reasoning") can be turned down by another one
+    for (const message of this.messages) {
+      delete message.reasoning
+      delete message.reasoning_details
+    }
+    this.messages[1] = firstMessage(this.options, this.options.models[this.current].images)
+  }
 }
 
 function writeDone(dir: string, ok: boolean, reason?: string): void {
@@ -224,13 +307,13 @@ function writeDone(dir: string, ok: boolean, reason?: string): void {
 }
 
 // Runs one tool call. Returns the answer for the model, and whether the run is finished.
-function runTool(dir: string, call: ToolCall, onActivity: (text: string) => void): { answer: string; finished?: boolean } {
+function runTool(dir: string, call: ToolCall, onActivity: (text: string) => void): { answer: string; finished?: 'ready' | 'gave-up' } {
   let args: Record<string, unknown>
   try {
     args = call.function.arguments ? JSON.parse(call.function.arguments) : {}
     if (!args || typeof args !== 'object') throw new Error()
   } catch {
-    return { answer: 'Error: the arguments were not valid JSON. Try again.' }
+    return { answer: 'Error: the arguments were not valid JSON, or your reply was cut off because it was too long. Try again with a shorter file.' }
   }
   try {
     switch (call.function.name) {
@@ -249,8 +332,8 @@ function runTool(dir: string, call: ToolCall, onActivity: (text: string) => void
         if (args.ok === true && !existsSync(join(dir, 'scene', 'index.html'))) {
           return { answer: 'Error: scene/index.html is missing. Write it first, then call done.' }
         }
-        writeDone(dir, args.ok === true, typeof args.reason === 'string' ? args.reason : undefined)
-        return { answer: 'Done.', finished: true }
+        if (args.ok !== true) writeDone(dir, false, typeof args.reason === 'string' ? args.reason : undefined)
+        return { answer: 'Done.', finished: args.ok === true ? 'ready' : 'gave-up' }
       default:
         return { answer: `Error: there is no tool called ${call.function.name}.` }
     }
@@ -275,22 +358,25 @@ export async function runFreeAgent(options: FreeAgentOptions): Promise<FreeAgent
   } catch {
     // Every job folder has it. Without it the tool notes still say what to do.
   }
-  const messages: ChatMessage[] = [{ role: 'system', content: rules + toolNotes(maxCalls) }, firstMessage(options)]
+  const chatting = new Chat(options, rules)
+  const { messages } = chatting
+  const scenes = new SceneKeeper(options)
   let wroteScene = false
   let nudged = false
 
   try {
-    for (let call = 0; call < maxCalls; call++) {
+    for (let call = 1; call <= maxCalls; call++) {
       if (options.signal?.aborted) return { ok: false, message: 'Cancelled' }
-      const reply = await chat(options, messages)
-      messages.push(reply)
+      const reply = await chatting.ask()
       const calls = Array.isArray(reply.tool_calls) ? (reply.tool_calls as ToolCall[]) : []
 
       if (calls.length === 0) {
         // Weaker models often just say "it's ready" instead of calling done
         if (wroteScene) {
-          writeDone(dir, true)
-          return { ok: true }
+          const problems = await scenes.problems()
+          if (!problems) return finishOk(dir)
+          messages.push({ role: 'user', content: problems })
+          continue
         }
         if (nudged) return { ok: false, message: FREE_ERRORS.outOfSteps }
         nudged = true
@@ -301,14 +387,66 @@ export async function runFreeAgent(options: FreeAgentOptions): Promise<FreeAgent
       for (const toolCall of calls) {
         if (options.signal?.aborted) return { ok: false, message: 'Cancelled' }
         const { answer, finished } = runTool(dir, toolCall, onActivity)
-        if (toolCall.function?.name === 'write_file' && answer.startsWith('Saved scene/index.html')) wroteScene = true
-        if (finished) return { ok: true }
-        messages.push({ role: 'tool', tool_call_id: toolCall.id, content: answer })
+        if (toolCall.function?.name === 'write_file' && answer.startsWith('Saved scene/')) wroteScene = true
+        if (finished === 'gave-up') return { ok: true }
+        const problems = finished ? await scenes.problems() : ''
+        if (finished && !problems) return finishOk(dir)
+        messages.push({ role: 'tool', tool_call_id: toolCall.id, content: problems || answer })
       }
     }
   } catch (error) {
-    if (error instanceof FreeAiError) return { ok: false, message: error.message }
-    return { ok: false, message: FREE_ERRORS.failed }
+    if (options.signal?.aborted) return { ok: false, message: 'Cancelled' }
+    // The AI dropped out (daily limit, no internet...), but a scene that works is still a video
+    if (wroteScene && (await scenes.useWorkingScene())) return finishOk(dir)
+    return { ok: false, message: error instanceof FreeAiError ? error.message : FREE_ERRORS.failed }
   }
+  if (options.signal?.aborted) return { ok: false, message: 'Cancelled' }
+  if (wroteScene && (await scenes.useWorkingScene())) return finishOk(dir)
   return { ok: false, message: FREE_ERRORS.outOfSteps }
+}
+
+function finishOk(dir: string): FreeAgentResult {
+  writeDone(dir, true)
+  return { ok: true }
+}
+
+// Checks the scene when the AI says it's done, and remembers the last one that worked
+class SceneKeeper {
+  private working: string | undefined
+  // Looks are only sent back once: a small thing in a corner must not use up every step
+  private toldWeak = false
+
+  constructor(private readonly options: FreeAgentOptions) {}
+
+  private get file(): string {
+    return join(this.options.dir, 'scene', 'index.html')
+  }
+
+  // What the AI must fix, or '' when the scene is good enough
+  async problems(): Promise<string> {
+    if (!this.options.checkScene) return ''
+    const { broken, wrong, weak } = await this.options.checkScene()
+    if (!broken.length) this.working = readFileSync(this.file, 'utf8')
+    const mustFix = [...broken, ...wrong]
+    if (mustFix.length) {
+      return `Error: Wrenn opened your scene and it's not right yet. Fix this, write the file again, then call done:\n- ${mustFix.join('\n- ')}`
+    }
+    if (!weak.length || this.toldWeak) return ''
+    this.toldWeak = true
+    return `Your scene works, but these look wrong. Fix them, write the file again, then call done:\n- ${weak.join('\n- ')}`
+  }
+
+  // Leaves a scene that works in the folder, if there is one: the newest, or the last that passed
+  async useWorkingScene(): Promise<boolean> {
+    if (!this.options.checkScene) return false
+    try {
+      const { broken } = await this.options.checkScene()
+      if (!broken.length) return true
+    } catch {
+      return false
+    }
+    if (this.working === undefined) return false
+    writeFileSync(this.file, this.working, 'utf8')
+    return true
+  }
 }

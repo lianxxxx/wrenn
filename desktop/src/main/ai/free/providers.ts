@@ -29,9 +29,27 @@ export function baseUrlFor(provider: FreeProvider): string {
   return PROVIDERS[provider].baseUrl
 }
 
-// Free models we know make the best videos, best first. The first one OpenRouter still has
-// gets the "Best videos" label and is used when the user hasn't picked one.
-const BEST = ['qwen/qwen3-coder', 'deepseek/deepseek-chat', 'z-ai/glm', 'moonshotai/kimi', 'openai/gpt-oss', 'deepseek/']
+// Free models worth trying first, best first (checked against OpenRouter's list 2026-12-27).
+// The ones that see pictures come first: the video is built from the user's screenshots, and only
+// they can do the look check. The first one OpenRouter still has gets the "Best videos" label and
+// is used when the user hasn't picked one.
+const BEST = [
+  'particle-ai/particle',
+  'nvidia/nemotron-3.5-super-vl',
+  'google/gemma-4-31b',
+  'google/gemma-4-26b',
+  'qwen/qwen3-coder', 'deepseek/deepseek-chat', 'z-ai/glm', 'moonshotai/kimi', 'openai/gpt-oss', 'prime-intellect/intellect', 'nvidia/nemotron-3-ultra', 'deepseek/']
+
+// Too small, or made for something else: fine to pick by hand, but Wrenn never picks these itself
+const NOT_FOR_VIDEOS = /toolcall|nano|lightning|[-_]\d(\.\d+)?b\b/i
+
+// The models for one run, in the order to try them: the user's pick (or the best one), then two
+// more in case it's busy. needImages: the look check, which only works with models that can see.
+export function modelsToTry(models: FreeModel[], wanted: string, needImages: boolean): FreeModel[] {
+  const picked = models.find((model) => model.id === wanted)
+  const others = models.filter((model) => model !== picked && !NOT_FOR_VIDEOS.test(model.id))
+  return [...(picked ? [picked] : []), ...others].filter((model) => !needImages || model.images).slice(0, 3)
+}
 
 // "Qwen: Qwen3 Coder (free)" -> "Qwen3 Coder"
 function shortLabel(name: unknown, id: string): string {

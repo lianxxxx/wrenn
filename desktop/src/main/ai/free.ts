@@ -9,7 +9,8 @@ import type { AiStatus, FreeModel, FreeProvider, InstallResult } from '../../pre
 import { getSettings } from '../settings'
 import { FREE_ERRORS, FreeAiError } from './free/errors'
 import { runFreeAgent } from './free/loop'
-import { baseUrlFor, checkFreeKey, fetchFreeModels } from './free/providers'
+import { baseUrlFor, checkFreeKey, fetchFreeModels, modelsToTry } from './free/providers'
+import { checkFreeScene } from './free/sceneCheck'
 import type { AiHelper, AiRun, AiRunEnd, AiRunOptions } from './types'
 
 // Model calls per run: one video fits in the free daily limit a few times over (see the spec).
@@ -41,21 +42,20 @@ async function savedKey(): Promise<{ provider: FreeProvider; key: string }> {
   return { provider, key: provider === 'gemini' ? settings.geminiKey : settings.openrouterKey }
 }
 
-// The model to use. wanted: from Settings, '' means "pick for me" (the best one). A model
-// OpenRouter no longer has falls back to the best one too.
-async function pickModel(provider: FreeProvider, key: string, wanted: string): Promise<FreeModel> {
+// The models to use, in the order to try them. wanted: from Settings, '' means "pick for me" (the
+// best one first). A model OpenRouter no longer has falls back to the best one too.
+async function pickModels(provider: FreeProvider, key: string, wanted: string, needImages: boolean): Promise<FreeModel[]> {
   let models: FreeModel[]
   try {
     models = await freeModels(provider, key)
   } catch (error) {
     // Can't get the list: a model the user picked can still be tried (pictures off, to be safe)
-    if (provider === 'openrouter' && wanted) return { id: wanted, label: wanted, images: false }
+    if (provider === 'openrouter' && wanted) return [{ id: wanted, label: wanted, images: false }]
     throw error
   }
-  const found = provider === 'openrouter' && wanted ? models.find((model) => model.id === wanted) : undefined
-  const model = found ?? models[0]
-  if (!model) throw new FreeAiError(FREE_ERRORS.noModel)
-  return model
+  const picked = modelsToTry(models, wanted, needImages)
+  if (!picked.length) throw new FreeAiError(FREE_ERRORS.noModel)
+  return picked
 }
 
 // Does this key work? '' if it does, or words for the screen. The key is only sent to the provider.
@@ -96,21 +96,21 @@ function start(_exe: string, options: AiRunOptions): AiRun {
     try {
       const { provider, key } = await savedKey()
       if (!key) return { code: 1, log: 'no key', message: FREE_ERRORS.badKey }
-      const model = await pickModel(provider, key, options.model)
+      const models = await pickModels(provider, key, options.model, options.review)
       const result = await runFreeAgent({
         baseUrl: baseUrlFor(provider),
         key,
-        model: model.id,
-        images: model.images,
+        models,
         dir: options.dir,
         review: options.review,
         maxCalls: options.review ? REVIEW_MAX_CALLS : MAX_CALLS,
         onActivity: options.onActivity,
-        signal: abort.signal
+        signal: abort.signal,
+        checkScene: () => checkFreeScene(options.dir, abort.signal)
       })
       if (result.ok) return { code: 0, log: '' }
       // The words come from errors.ts, never from the provider, so they're safe to log
-      return { code: 1, log: `${provider} ${model.id}: ${result.message}`, message: result.message }
+      return { code: 1, log: `${provider} ${models.map((model) => model.id).join(', ')}: ${result.message}`, message: result.message }
     } catch (error) {
       const message = error instanceof FreeAiError ? error.message : FREE_ERRORS.failed
       return { code: 1, log: message, message }
@@ -121,11 +121,12 @@ function start(_exe: string, options: AiRunOptions): AiRun {
   return { ended, isRunning: () => running, stop: () => abort.abort() }
 }
 
-// The look check needs a model that can see the stills
+// The look check needs a model that can see the stills. It doesn't have to be the one that made
+// the video: any good free model with eyes will do.
 async function lookCheckWorks(model: string): Promise<boolean> {
   try {
     const { provider, key } = await savedKey()
-    return (await pickModel(provider, key, model)).images
+    return (await pickModels(provider, key, model, true)).length > 0
   } catch {
     return false
   }

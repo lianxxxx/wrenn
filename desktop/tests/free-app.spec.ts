@@ -224,16 +224,18 @@ async function makeVideo(page: Page): Promise<{ stage: string; message?: string;
 test('a whole video with the free AI: it writes the scene, calls done, and the MP4 comes out', async () => {
   test.setTimeout(150_000)
   // The fake model writes the template's own starter scene back (it renders), then calls done
-  const starter = readFileSync(join(DESKTOP, 'templates', 'feature-walkthrough', 'template', 'scene', 'index.html'), 'utf8')
+  const starter = readFileSync(join(DESKTOP, 'templates', 'feature-walkthrough', 'template', 'scene', 'index.html'), 'utf8').replace(/duration: 8\b/g, 'duration: 15')
+  // Its first try has a typo in the script: Wrenn opens the scene, and the error goes back
   provider = await fakeProvider([
-    tools(['read_file', { path: 'brief.json' }]),
+    tools(['write_file', { path: 'scene/index.html', content: starter.replace('(async () => {', '(async () => { let = ;') }]),
+    tools(['done', { ok: true }]),
     tools(
       ['write_file', { path: 'scene/index.html', content: `${starter}\n<!-- made by the free AI -->\n` }],
       ['write_file', { path: 'scene/sound.json', content: '{ "hits": [ { "t": 0.5, "type": "pop" } ] }' }]
     ),
     tools(['done', { ok: true }])
   ])
-  // Look check on in Settings, but Qwen3 Coder ("pick for me") can't see pictures, so it's skipped
+  // Qwen3 Coder ("pick for me") can't see pictures, so the look check goes to Seer, which can
   seedSettings(dirs, { setupDone: true, ai: 'free', openrouterKey: GOOD_KEY, lookCheck: true })
   const launched = await launchApp(dirs, { hideClaude: true, freeBaseUrl: provider.url })
   app = launched.app
@@ -243,11 +245,14 @@ test('a whole video with the free AI: it writes the scene, calls done, and the M
   const last = events[events.length - 1]
   expect(last.stage, last.message).toBe('done')
   expect(events.some((e) => e.message === 'Building your scenes')).toBe(true)
-  expect(events.some((e) => e.stage === 'checking-look')).toBe(false)
-  expect(events.every((e) => e.lookCheck === false)).toBe(true)
+  expect(events.some((e) => e.stage === 'checking-look')).toBe(true)
 
-  // 3 model calls, with the best free model, and the brief in the first one
-  expect(provider.chats).toHaveLength(3)
+  // The best free model made it, with the brief in the first call and the error in the third
+  const calls = provider.chats as { model: string }[]
+  const making = calls.filter((c) => c.model === 'qwen/qwen3-coder:free')
+  expect(calls.length).toBeGreaterThan(making.length)
+  expect(calls.slice(making.length).every((c) => c.model === 'tiny/seer:free')).toBe(true)
+  expect(JSON.stringify(making[2])).toMatch(/SyntaxError/)
   const first = provider.chats[0] as { model: string; messages: { content: unknown }[] }
   expect(first.model).toBe('qwen/qwen3-coder:free')
   expect(JSON.stringify(first.messages[1].content)).toContain('Free Test')

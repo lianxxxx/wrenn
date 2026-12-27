@@ -9,8 +9,8 @@ import { dirname, extname, isAbsolute, join, posix, relative, resolve, sep, win3
 
 export class FileToolError extends Error {}
 
-// Long enough for wrenn.js (about 36 KB). Bigger files are cut.
-const MAX_READ_CHARS = 60_000
+// Long enough for wrenn.js with room to grow. Bigger files are cut.
+const MAX_READ_CHARS = 120_000
 // A scene file bigger than this is a mistake
 const MAX_WRITE_CHARS = 500_000
 const MAX_LISTED = 300

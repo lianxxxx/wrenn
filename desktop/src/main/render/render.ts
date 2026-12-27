@@ -245,13 +245,25 @@ type OpenScene = {
 // Opens sceneDir/index.html in a hidden capture window and waits until it's ready.
 // Used by both the video render and the look check stills, so a frame is always drawn the same way.
 // The caller destroys win when done. On an error the window is already gone.
-async function openScene(sceneDir: string, signal?: AbortSignal, watermark = false): Promise<OpenScene> {
+// onError gets each error the scene's page prints.
+async function openScene(
+  sceneDir: string,
+  signal?: AbortSignal,
+  watermark = false,
+  onError?: (message: string) => void
+): Promise<OpenScene> {
   const indexFile = join(resolve(sceneDir), 'index.html')
   if (!existsSync(indexFile)) throw new Error(`No index.html in ${sceneDir}`)
   if (signal?.aborted) throw abortError()
 
   const win = createCaptureWindow()
   const contents = win.webContents
+
+  if (onError) {
+    contents.on('console-message', (event) => {
+      if (event.level === 'error') onError(event.lineNumber ? `${event.message} (line ${event.lineNumber})` : event.message)
+    })
+  }
 
   // If the scene's page crashes, executeJavaScript would wait forever. This rejects instead.
   const crashed = new Promise<never>((_, reject) => {
@@ -340,6 +352,93 @@ async function stillsOnce({ sceneDir, times, outDir, signal, watermark }: Stills
   } finally {
     if (!scene.win.isDestroyed()) scene.win.destroy()
   }
+}
+
+// What checkScene found. broken: the scene can't become a video as it is.
+// wrong: it renders, but not at the size or length the user picked.
+// weak: it renders, but these look wrong (an empty frame, text in a corner).
+export type SceneProblems = { broken: string[]; wrong: string[]; weak: string[] }
+
+export type SceneCheckOptions = {
+  sceneDir: string
+  /** What the user picked */
+  expected?: { width: number; height: number; duration: number }
+  /** Seconds to look at */
+  times: number[]
+  signal?: AbortSignal
+}
+
+// Opens a scene like the render does and says what's wrong with it, in words an AI can act on.
+// The free AI uses it before it may call its video done. Throws only on a cancel.
+export async function checkScene({ sceneDir, expected, times, signal }: SceneCheckOptions): Promise<SceneProblems> {
+  const errors: string[] = []
+  // A script that doesn't even start never gets ready: stop at its error instead of waiting 30 s
+  let scriptFailed = (_error: Error): void => {}
+  const failedEarly = new Promise<never>((_, reject) => (scriptFailed = reject))
+  failedEarly.catch(() => {})
+  const stop = new AbortController()
+  const both = signal ? AbortSignal.any([signal, stop.signal]) : stop.signal
+  const opening = openScene(sceneDir, both, false, (message) => {
+    if (errors.length < 5) errors.push(message.slice(0, 400))
+    if (/Uncaught|\[wrenn\]/.test(message)) scriptFailed(new Error(message))
+  })
+
+  let scene: OpenScene
+  try {
+    scene = await Promise.race([opening, failedEarly])
+  } catch (error) {
+    // Closes the window if it's still loading
+    stop.abort()
+    await opening.then(({ win }) => win.destroy(), () => {})
+    if (signal?.aborted) throw abortError()
+    return { broken: errors.length ? errors : [(error as Error).message], wrong: [], weak: [] }
+  }
+
+  const { info, win, run, frameAt } = scene
+  try {
+    const wrong: string[] = []
+    const weak: string[] = []
+    if (expected && (info.width !== expected.width || info.height !== expected.height)) {
+      wrong.push(`The size is ${info.width}x${info.height}, but brief.json asks for ${expected.width}x${expected.height}.`)
+    }
+    if (expected && Math.abs(info.duration - expected.duration) > 0.05) {
+      wrong.push(`The duration is ${info.duration} seconds, but brief.json asks for ${expected.duration}.`)
+    }
+    for (const t of times.filter((time) => time < info.duration)) {
+      if (isOneColor(await frameAt(t))) weak.push(`The frame at ${t.toFixed(1)}s is empty: only one plain color.`)
+    }
+    // wrenn.js knows the safe area. A scene that doesn't use it is fine too.
+    const corners = await run<{ at: number; what: string; problem: string }[]>(
+      "typeof Wrenn === 'object' && Wrenn.checkSafeArea ? Wrenn.checkSafeArea({ step: 0.5 }).catch(() => []) : []",
+      timeout(20_000, 'the safe area check')
+    ).catch((error) => {
+      if (signal?.aborted) throw error
+      return []
+    })
+    for (const { at, what, problem } of corners.slice(0, 5)) weak.push(`At ${at}s, ${what}: ${problem}.`)
+    return { broken: errors, wrong, weak }
+  } catch (error) {
+    if (signal?.aborted) throw abortError()
+    return { broken: [...errors, (error as Error).message], wrong: [], weak: [] }
+  } finally {
+    if (!win.isDestroyed()) win.destroy()
+  }
+}
+
+// Is a frame one flat color? Looks at every 8th pixel each way. A few odd pixels don't count.
+function isOneColor(image: NativeImage): boolean {
+  const { width, height } = image.getSize()
+  const pixels = image.toBitmap()
+  let different = 0
+  let looked = 0
+  for (let y = 0; y < height; y += 8) {
+    for (let x = 0; x < width; x += 8) {
+      const at = (y * width + x) * 4
+      looked++
+      if ([0, 1, 2].some((c) => Math.abs(pixels[at + c] - pixels[c]) > 12)) different++
+    }
+  }
+  return different / looked < 0.001
 }
 
 async function renderOnce({ sceneDir, outFile, onProgress, signal, watermark }: RenderOptions): Promise<void> {

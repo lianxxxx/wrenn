@@ -13,7 +13,7 @@ import { join } from 'path'
 import { FREE_ERRORS, messageForStatus } from '../src/main/ai/free/errors'
 import { safeJobPath, writeJobFile } from '../src/main/ai/free/files'
 import { runFreeAgent, type FreeAgentOptions } from '../src/main/ai/free/loop'
-import { parseOpenRouterModels, pickGeminiFlash } from '../src/main/ai/free/providers'
+import { modelsToTry, parseOpenRouterModels, pickGeminiFlash } from '../src/main/ai/free/providers'
 
 // ---------------------------------------------------------------------------
 // The fake provider
@@ -88,8 +88,8 @@ function options(dir: string, url: string, extra: Partial<FreeAgentOptions> = {}
   return {
     baseUrl: url,
     key: 'test-key-123',
-    model: 'some/model:free',
-    images: true,
+    models: [{ id: 'some/model:free', images: true }],
+    retryWaitMs: 1,
     dir,
     review: false,
     maxCalls: 12,
@@ -159,7 +159,7 @@ test('a model without pictures gets no pictures, only their names', async () => 
     toolReply(['done', { ok: true }])
   ])
   try {
-    await runFreeAgent(options(dir, provider.url, { images: false }))
+    await runFreeAgent(options(dir, provider.url, { models: [{ id: 'blind/model:free', images: false }] }))
     const user = JSON.stringify(provider.seen[0].body.messages[1].content)
     expect(user).toContain('assets/shot.png')
     expect(user).not.toContain('data:image')
@@ -251,6 +251,9 @@ test('a cancel stops the loop', async () => {
 
 for (const [status, body, expected] of [
   [429, { error: { message: 'Rate limit exceeded: free-models-per-day' } }, FREE_ERRORS.limit],
+  [429, { error: { message: 'Rate limit exceeded: free-models-per-min' } }, FREE_ERRORS.busy],
+  [402, { error: { message: 'Insufficient credits' } }, FREE_ERRORS.limit],
+  [404, { error: { message: 'No endpoints found matching your data policy' } }, FREE_ERRORS.privacy],
   [401, { error: { message: 'No auth credentials found' } }, FREE_ERRORS.badKey],
   [403, { error: { message: 'Forbidden' } }, FREE_ERRORS.badKey],
   [400, [{ error: { code: 400, message: 'API key not valid. Please pass a valid API key.' } }], FREE_ERRORS.badKey],
@@ -269,9 +272,108 @@ for (const [status, body, expected] of [
   })
 }
 
+const BUSY: Reply = { status: 429, body: { error: { message: 'Provider returned error: temporarily rate-limited' } } }
+const WRITE = (content: string): Reply => toolReply(['write_file', { path: 'scene/index.html', content }])
+const DONE = toolReply(['done', { ok: true }])
+
+// Runs a script against the loop and cleans up. look: read files before the folder is gone.
+async function runScript(
+  script: Reply[],
+  extra: Partial<FreeAgentOptions>,
+  look: (result: Awaited<ReturnType<typeof runFreeAgent>>, seen: Seen[], dir: string) => void
+): Promise<void> {
+  const dir = makeJobFolder()
+  const provider = await fakeProvider(script)
+  try {
+    look(await runFreeAgent(options(dir, provider.url, extra)), provider.seen, dir)
+  } finally {
+    await provider.close()
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+test('a busy model is asked again, and the video still gets made', async () => {
+  await runScript([BUSY, WRITE('x'), BUSY, DONE], {}, (result, seen) => {
+    expect(result).toEqual({ ok: true })
+    expect(seen).toHaveLength(4)
+  })
+})
+
+test('a model that stays busy hands over to the next one, with the work so far', async () => {
+  const models = [
+    { id: 'first/sees:free', images: true },
+    { id: 'second/blind:free', images: false }
+  ]
+  await runScript([WRITE('x'), BUSY, BUSY, BUSY, DONE], { models }, (result, seen) => {
+    expect(result).toEqual({ ok: true })
+    expect(seen.map((s) => s.body.model)).toEqual([...Array(4).fill('first/sees:free'), 'second/blind:free'])
+    const last = seen[4].body.messages
+    // The first model's file is in the conversation, but no pictures: this one can't see them
+    expect(last.some((m) => m.role === 'tool' && String(m.content).includes('Saved scene/index.html'))).toBe(true)
+    expect(JSON.stringify(last)).not.toContain('data:image')
+  })
+})
+
+test('the daily limit stops right away: no retry, no other model', async () => {
+  const models = [
+    { id: 'a/a:free', images: true },
+    { id: 'b/b:free', images: true }
+  ]
+  const limit: Reply = { status: 429, body: { error: { message: 'Rate limit exceeded: free-models-per-day' } } }
+  await runScript([limit], { models }, (result, seen) => {
+    expect(result).toEqual({ ok: false, message: FREE_ERRORS.limit })
+    expect(seen).toHaveLength(1)
+  })
+})
+
+test('a broken scene goes back to the model with the error, and only a fixed one is done', async () => {
+  let checks = 0
+  const checkScene: FreeAgentOptions['checkScene'] = async () =>
+    ++checks === 1 ? { broken: ['Uncaught SyntaxError: oops (line 12)'], wrong: [], weak: [] } : { broken: [], wrong: [], weak: [] }
+  await runScript([WRITE('broken'), DONE, WRITE('fixed'), DONE], { checkScene }, (result, seen, dir) => {
+    expect(result).toEqual({ ok: true })
+    expect(JSON.stringify(seen[2].body.messages)).toContain('oops (line 12)')
+    expect(readFileSync(join(dir, 'scene', 'index.html'), 'utf8')).toBe('fixed')
+  })
+})
+
+test('looks that are wrong are sent back once, not forever', async () => {
+  const checkScene: FreeAgentOptions['checkScene'] = async () => ({ broken: [], wrong: [], weak: ['The frame at 5.0s is empty.'] })
+  await runScript([WRITE('x'), DONE, DONE], { checkScene }, (result, seen) => {
+    expect(result).toEqual({ ok: true })
+    expect(seen).toHaveLength(3)
+  })
+})
+
+test('the limit hits while fixing: the last scene that worked is still the video', async () => {
+  const checkScene = (dir: string): FreeAgentOptions['checkScene'] => async () =>
+    readFileSync(join(dir, 'scene', 'index.html'), 'utf8') === 'works'
+      ? { broken: [], wrong: [], weak: ['Text in a corner.'] }
+      : { broken: ['broken now'], wrong: [], weak: [] }
+  const dir = makeJobFolder()
+  const provider = await fakeProvider([WRITE('works'), DONE, WRITE('worse'), { status: 402, body: {} }])
+  try {
+    expect(await runFreeAgent(options(dir, provider.url, { checkScene: checkScene(dir) }))).toEqual({ ok: true })
+    expect(readFileSync(join(dir, 'scene', 'index.html'), 'utf8')).toBe('works')
+    expect(JSON.parse(readFileSync(join(dir, 'done.json'), 'utf8'))).toEqual({ ok: true })
+  } finally {
+    await provider.close()
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('the wrong length is sent back, but a video that never gets it right is still a video', async () => {
+  const checkScene: FreeAgentOptions['checkScene'] = async () => ({ broken: [], wrong: ['The duration is 8 seconds'], weak: [] })
+  await runScript([WRITE('x'), DONE], { checkScene, maxCalls: 4 }, (result, seen) => {
+    expect(result).toEqual({ ok: true })
+    expect(seen).toHaveLength(4)
+    expect(JSON.stringify(seen[2].body.messages)).toContain('The duration is 8 seconds')
+  })
+})
+
 test('an error inside a 200 answer (OpenRouter does this) is read too', async () => {
   const dir = makeJobFolder()
-  const provider = await fakeProvider([{ body: { error: { code: 429, message: 'Rate limit exceeded' } } }])
+  const provider = await fakeProvider([{ body: { error: { code: 429, message: 'Rate limit exceeded: free-models-per-day' } } }])
   try {
     expect(await runFreeAgent(options(dir, provider.url))).toEqual({ ok: false, message: FREE_ERRORS.limit })
   } finally {
@@ -401,6 +503,17 @@ test('OpenRouter: only free models that can use tools, the best one marked', () 
   expect(models[0]).toEqual({ id: 'qwen/qwen3-coder:free', label: 'Qwen3 Coder', best: true, images: false })
   expect(models[1]).toEqual({ id: 'small/model:free', label: 'Model', images: true })
   expect(parseOpenRouterModels('junk')).toEqual([])
+})
+
+test('the models to try: the pick first, then good ones, and only ones that see for the look check', () => {
+  const model = (id: string, images: boolean): { id: string; label: string; images: boolean } => ({ id, label: id, images })
+  const all = [model('best/sees:free', true), model('good/blind:free', false), model('x/tiny-1.7b:free', true), model('last/sees:free', true)]
+  const ids = (wanted: string, needImages: boolean): string[] => modelsToTry(all, wanted, needImages).map((m) => m.id)
+  expect(ids('', false)).toEqual(['best/sees:free', 'good/blind:free', 'last/sees:free'])
+  expect(ids('good/blind:free', false)).toEqual(['good/blind:free', 'best/sees:free', 'last/sees:free'])
+  expect(ids('good/blind:free', true)).toEqual(['best/sees:free', 'last/sees:free'])
+  // A tiny model only runs when the user picks it
+  expect(ids('x/tiny-1.7b:free', false)[0]).toBe('x/tiny-1.7b:free')
 })
 
 test('Gemini: picks the newest plain Flash model', () => {
