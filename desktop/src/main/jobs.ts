@@ -29,6 +29,7 @@ import { helperFor, type AiHelper, type AiRun } from './ai'
 import { findClaude } from './ai/claude'
 import { openInMacTerminal, shellQuote } from './ai/shell'
 import { getCustomTemplate } from './customTemplates'
+import { DISK_FULL, isDiskFull } from './diskFull'
 import { estimate, type EtaStage, type SoundKind, type StageTimes } from './eta'
 import { addVideo, outputDir, SIZES } from './library'
 import { notifyJobEnd } from './notify'
@@ -870,12 +871,20 @@ function videoFileName(brandName: string): string {
   return name
 }
 
-// Move a file, even to another drive (rename can't do that, so copy then delete)
+// Move a file, even to another drive (rename can't do that, so copy then delete).
+// The copy is a .part file until it's whole, so a full drive never leaves half a video in the library.
 async function moveFile(from: string, to: string): Promise<void> {
   try {
     await rename(from, to)
   } catch {
-    await copyFile(from, to)
+    const part = `${to}.part`
+    try {
+      await copyFile(from, part)
+      await rename(part, to)
+    } catch (error) {
+      await rm(part, { force: true }).catch(() => undefined)
+      throw error
+    }
     await rm(from, { force: true })
   }
 }
@@ -1083,6 +1092,8 @@ async function checkForDone(job: RunningJob): Promise<void> {
       typeof done.reason === 'string' && done.reason.trim()
         ? done.reason.trim().slice(0, 300)
         : `${job.helper.name} couldn't make this video.`
+    // It said it's finished: don't let it keep using the user's plan
+    stopAi(job)
     send(job, { stage: 'failed', message: reason })
     finish(job)
     return
@@ -1092,6 +1103,9 @@ async function checkForDone(job: RunningJob): Promise<void> {
   // That way the library never sees a half-written video.
   const tempFile = join(job.dir, 'video.mp4')
   try {
+    // The AI must be done with the scene before Wrenn takes pictures of it
+    await waitForAiToStop(job)
+    if (job.abort.signal.aborted) return
     if (job.lookCheck && !job.lookChecked) {
       await checkTheLook(job)
       // Cancel already told the screen and forgot the job
@@ -1136,8 +1150,9 @@ async function checkForDone(job: RunningJob): Promise<void> {
       console.error(`Render failed for job ${job.id}:`, error)
       send(job, {
         stage: 'failed',
-        message:
-          `Wrenn couldn't turn ${job.helper.name}'s work into a video. Try making it again.`
+        message: isDiskFull(error)
+          ? DISK_FULL
+          : `Wrenn couldn't turn ${job.helper.name}'s work into a video. Try making it again.`
       })
     }
   } finally {
@@ -1151,6 +1166,8 @@ async function checkForDone(job: RunningJob): Promise<void> {
 
 export async function startJob(sender: WebContents, input: unknown): Promise<{ jobId: string }> {
   const request = await checkRequest(input)
+  // Throws a plain message if the videos folder can't be used, before the AI does any work
+  outputDir()
 
   // The AI and model the user picked in Settings
   const settings = await getSettings()
@@ -1178,7 +1195,7 @@ export async function startJob(sender: WebContents, input: unknown): Promise<{ j
     // Don't leave a half-made folder behind
     console.error('Could not make the job folder:', error)
     await rm(dir, { recursive: true, force: true })
-    throw new Error("Wrenn couldn't get your files ready. Check they're still there and try again.")
+    throw new Error(isDiskFull(error) ? DISK_FULL : "Wrenn couldn't get your files ready. Check they're still there and try again.")
   }
 
   const job: RunningJob = {
@@ -1235,8 +1252,9 @@ export async function startJob(sender: WebContents, input: unknown): Promise<{ j
       } catch (error) {
         if (job.abort.signal.aborted || !jobs.has(id)) return
         console.error(`Could not get the files ready for job ${id}:`, error)
-        const message =
-          error instanceof Error && error.message.startsWith('Wrenn ')
+        const message = isDiskFull(error)
+          ? DISK_FULL
+          : error instanceof Error && error.message.startsWith('Wrenn ')
             ? error.message
             : job.talk
               ? "Wrenn couldn't write down your talk. Try again, or try another file."
@@ -1293,16 +1311,16 @@ export function cancelJob(jobId: unknown): void {
 // Deletes job folders older than a week, so they don't pile up on the user's computer.
 // Only folders named like a job id, and never one that's running. Errors are ignored.
 export async function cleanOldJobs(): Promise<void> {
-  try {
-    const names = await readdir(jobsDir())
-    for (const name of names) {
-      if (!JOB_ID.test(name) || jobs.has(name)) continue
-      const dir = join(jobsDir(), name)
+  const names = await readdir(jobsDir()).catch(() => [] as string[])
+  for (const name of names) {
+    if (!JOB_ID.test(name) || jobs.has(name)) continue
+    const dir = join(jobsDir(), name)
+    try {
       const info = await stat(dir)
       if (Date.now() - info.mtimeMs > KEEP_JOBS_MS) await rm(dir, { recursive: true, force: true })
+    } catch {
+      // This folder is in use: try it again next time, and go on with the others
     }
-  } catch {
-    // No jobs folder yet, or a folder is in use: try again next time
   }
 }
 

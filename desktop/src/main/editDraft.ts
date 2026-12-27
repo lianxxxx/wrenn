@@ -13,6 +13,7 @@ import { promises as fs, statSync } from 'fs'
 import { join, resolve } from 'path'
 
 import { isNetworkPath } from './edit/run'
+import { writeJsonFile } from './jsonFile'
 
 // A draft is a few KB. Anything near this is a mistake, so it isn't saved.
 const MAX_BYTES = 1_000_000
@@ -96,13 +97,8 @@ export function saveEditDraft(value: unknown): Promise<boolean> {
   const run = async (): Promise<boolean> => {
     const draft = asDraft(value)
     if (!draft) return false
-    const text = JSON.stringify(draft)
-    if (text.length > MAX_BYTES) return false
-    const target = draftPath()
-    const temp = `${target}.tmp`
-    await fs.mkdir(app.getPath('userData'), { recursive: true })
-    await fs.writeFile(temp, text, 'utf8')
-    await fs.rename(temp, target)
+    if (JSON.stringify(draft).length > MAX_BYTES) return false
+    await writeJsonFile(draftPath(), draft)
     allow(draft)
     return true
   }

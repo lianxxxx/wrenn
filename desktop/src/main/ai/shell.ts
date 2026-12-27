@@ -38,6 +38,14 @@ export function fixMacPath(): void {
   if (isMac) process.env.PATH = withMacToolDirs(process.env.PATH ?? '', homedir())
 }
 
+// Windows looks for "claude" in the current folder before the PATH. For a video job that's the job
+// folder, where the AI writes files: a "claude.cmd" in there would run in place of the real one.
+// This Windows setting turns that off, for Wrenn and every program it starts.
+// Call once when the app starts. Other systems never look in the current folder.
+export function onlyRunFromPath(): void {
+  if (isWindows) process.env.NoDefaultCurrentDirectoryInExePath = '1'
+}
+
 // The first Mac install spot that has the tool, as a quoted full path, or null.
 // Same shape as the Windows lookups ("claude" or a quoted full path).
 export function findOnMac(name: string): string | null {

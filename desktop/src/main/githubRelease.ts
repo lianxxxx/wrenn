@@ -17,6 +17,8 @@ const NO_NOTES = 'That release has no notes to show. Add a few lines to it on Gi
 const TIMEOUT_MS = 15_000
 // Release notes bigger than this are cut before reading
 const MAX_BODY_CHARS = 50_000
+// One line of notes is never this long. Endless ones would make the clean-up below freeze Wrenn.
+const MAX_LINE_CHARS = 2000
 
 // Where the API lives. Tests point Wrenn at a fake server on this computer with
 // WRENN_TEST_GITHUB_API, and only an address on this computer is accepted (like ElevenLabs).
@@ -80,6 +82,7 @@ export function cleanNotes(markdown: unknown): string[] {
     if (skipping) continue
     if (/full changelog/i.test(raw) || /made their first contribution/i.test(raw)) continue
     const line = raw
+      .slice(0, MAX_LINE_CHARS)
       // Pictures, then links (keep their words), then HTML tags
       .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
       .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')

@@ -123,13 +123,17 @@ async function runInstaller(): Promise<InstallResult> {
 const PROMPT = 'make my video'
 // Only file tools, and only inside the job folder (Claude Code's working directory)
 const TOOLS = 'Read,Write,Edit,Glob,Grep'
+// Never these, even if the user's own Claude Code settings allow them: a video needs no commands
+// and no internet, and words inside a screenshot or a website could try to talk the AI into it
+const NEVER = 'Bash,PowerShell,WebFetch,WebSearch'
 
 // The background command for a video job. Windows needs a shell because npm installs
 // Claude Code as "claude.cmd". Every part is fixed text or from our own model list
 // (no user input), so building the line ourselves is safe.
+// --strict-mcp-config: skip the user's own MCP servers (other apps Claude Code is connected to).
 // prompt is one of our own fixed lines (PROMPT or REVIEW_PROMPT), never user text.
 function command(claude: string, model: string, prompt: string): string {
-  return `${claude} -p "${prompt}" --permission-mode acceptEdits --allowedTools "${TOOLS}" --max-turns 80 --output-format stream-json --verbose --model ${model}`
+  return `${claude} -p "${prompt}" --permission-mode acceptEdits --allowedTools "${TOOLS}" --disallowedTools "${NEVER}" --strict-mcp-config --max-turns 80 --output-format stream-json --verbose --model ${model}`
 }
 
 function runCommand(claude: string, model: string): string {

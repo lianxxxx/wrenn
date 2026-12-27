@@ -5,10 +5,10 @@
 
 import { app } from 'electron'
 import { randomBytes } from 'crypto'
-import { promises as fs } from 'fs'
 import { join } from 'path'
 
 import type { CustomTemplate } from '../preload'
+import { readJsonFile, writeJsonFile } from './jsonFile'
 import { MAX_CREDIT, MAX_CUSTOM_PROMPT, MAX_CUSTOM_TEMPLATES, MAX_TEMPLATE_NAME } from '../shared/limits'
 import { isCustomTemplateId } from '../shared/templates'
 
@@ -41,28 +41,21 @@ function readEntry(value: unknown): CustomTemplate | null {
   return { id: e.id, name, prompt: e.prompt, credit, createdAt: e.createdAt }
 }
 
-// Every saved template, oldest first (the order they were made). A missing or broken file is an empty list.
+// Every saved template, oldest first (the order they were made). A missing or broken file is an
+// empty list. Throws a plain message when the file can't be opened right now: an empty list would
+// look like the templates are gone, and the next save would really delete them.
 export async function listCustomTemplates(): Promise<CustomTemplate[]> {
-  try {
-    const parsed = JSON.parse(await fs.readFile(filePath(), 'utf8'))
-    const list = Array.isArray(parsed?.templates) ? parsed.templates : []
-    return list.map(readEntry).filter((t: CustomTemplate | null): t is CustomTemplate => t !== null)
-  } catch {
-    return []
-  }
+  const parsed = await readJsonFile(filePath()).catch((error: unknown) => {
+    console.error('Could not open the saved templates:', error)
+    throw new Error("Wrenn couldn't open your saved templates. Close Wrenn, open it again, then try again.")
+  })
+  const list = (parsed as { templates?: unknown } | undefined)?.templates
+  if (!Array.isArray(list)) return []
+  return list.map(readEntry).filter((t: CustomTemplate | null): t is CustomTemplate => t !== null)
 }
 
 export async function getCustomTemplate(id: string): Promise<CustomTemplate | undefined> {
   return (await listCustomTemplates()).find((t) => t.id === id)
-}
-
-// Writes the file safely: first to a temp file, then swaps it in
-async function writeList(templates: CustomTemplate[]): Promise<void> {
-  const target = filePath()
-  const temp = `${target}.tmp`
-  await fs.mkdir(app.getPath('userData'), { recursive: true })
-  await fs.writeFile(temp, JSON.stringify({ templates }, null, 2), 'utf8')
-  await fs.rename(temp, target)
 }
 
 function queue<T>(run: () => Promise<T>): Promise<T> {
@@ -99,7 +92,7 @@ export function saveCustomTemplate(input: unknown): Promise<CustomTemplate> {
       credit: credit || undefined,
       createdAt: new Date().toISOString()
     }
-    await writeList([...list, template])
+    await writeJsonFile(filePath(), { templates: [...list, template] })
     return template
   })
 }
@@ -110,6 +103,6 @@ export function deleteCustomTemplate(id: unknown): Promise<void> {
   return queue(async () => {
     const list = await listCustomTemplates()
     const left = list.filter((t) => t.id !== id)
-    if (left.length !== list.length) await writeList(left)
+    if (left.length !== list.length) await writeJsonFile(filePath(), { templates: left })
   })
 }

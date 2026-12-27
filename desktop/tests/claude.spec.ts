@@ -23,7 +23,7 @@ test('sign in survives a Windows user name with brackets or &', () => {
 
 test("Claude's background command keeps today's limits and adds the model", () => {
   expect(claude.runCommand('claude', 'opus')).toBe(
-    'claude -p "make my video" --permission-mode acceptEdits --allowedTools "Read,Write,Edit,Glob,Grep" --max-turns 80 --output-format stream-json --verbose --model opus'
+    'claude -p "make my video" --permission-mode acceptEdits --allowedTools "Read,Write,Edit,Glob,Grep" --disallowedTools "Bash,PowerShell,WebFetch,WebSearch" --strict-mcp-config --max-turns 80 --output-format stream-json --verbose --model opus'
   )
 })
 

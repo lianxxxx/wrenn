@@ -1,5 +1,7 @@
-import { app, BrowserWindow, ipcMain } from 'electron'
+import { app, BrowserWindow } from 'electron'
 import { autoUpdater } from 'electron-updater'
+
+import { handle } from './ipc'
 
 // ---------------------------------------------------------------------------
 // Auto updates. Wrenn looks for a newer version in the GitHub Releases of
@@ -42,7 +44,7 @@ function updatesAllowed(): boolean {
 // The "Restart" button on the banner. Registered even when updates are off,
 // so a click can never fail with "no handler". It only does something once an update is downloaded.
 let updateReady = false
-ipcMain.handle('install-update', () => {
+handle('install-update', () => {
   if (!updateReady) return
   // Silent install (no setup wizard), then open Wrenn again
   autoUpdater.quitAndInstall(true, true)

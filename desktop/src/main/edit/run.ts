@@ -19,6 +19,7 @@ import type { EditEvent, EditLook, EditRequest, SizeId, VideoInfo } from '../../
 import { AUDIO_EXTS } from '../../shared/limits'
 import { isUsableSong, wrennSong } from '../audio'
 import { beatPlan } from '../audio/beats'
+import { DISK_FULL, isDiskFull } from '../diskFull'
 import { addVideo, hasWrennMark, outputDir, SIZES } from '../library'
 import { watermarkFile } from '../render/watermark'
 import { getSettings } from '../settings'
@@ -425,7 +426,7 @@ async function runEdit(edit: RunningEdit): Promise<void> {
       send(edit, { stage: 'cancelled' })
     } else {
       console.error('Edit failed:', error)
-      send(edit, { stage: 'failed', message: "Wrenn couldn't edit this video. Try again, or try another video." })
+      send(edit, { stage: 'failed', message: isDiskFull(error) ? DISK_FULL : "Wrenn couldn't edit this video. Try again, or try another video." })
     }
   } finally {
     edits.delete(edit.id)
@@ -435,6 +436,8 @@ async function runEdit(edit: RunningEdit): Promise<void> {
 /** Checks the request, then edits in the background. Progress goes to the window that asked. */
 export async function startEdit(sender: WebContents, input: unknown): Promise<{ jobId: string }> {
   const request = await checkEditRequest(input)
+  // Throws a plain message if the videos folder can't be used
+  outputDir()
   const edit: RunningEdit = { id: `edit-${randomBytes(6).toString('hex')}`, sender, controller: new AbortController(), request }
   edits.set(edit.id, edit)
   // Not awaited: the screen follows along with edit-event
@@ -466,7 +469,13 @@ export function stopAllEdits(): void {
 
 /** Deletes half-made edits and launch packs left from a Wrenn that closed midway. Runs when Wrenn opens. */
 export async function cleanPartFiles(): Promise<void> {
-  const dir = outputDir()
+  let dir: string
+  try {
+    dir = outputDir()
+  } catch {
+    // No videos folder right now (it's already in the log): nothing to clean
+    return
+  }
   const names = await readdir(dir).catch(() => [] as string[])
   for (const name of names) {
     if (name.toLowerCase().endsWith('.mp4.part')) await rm(join(dir, name), { force: true }).catch(() => {})

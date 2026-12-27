@@ -22,6 +22,12 @@ PRIVATE_V6.addSubnet('::', 128, 'ipv6')
 PRIVATE_V6.addSubnet('fc00::', 7, 'ipv6')
 PRIVATE_V6.addSubnet('fe80::', 10, 'ipv6')
 PRIVATE_V6.addSubnet('64:ff9b::', 96, 'ipv6')
+PRIVATE_V6.addSubnet('64:ff9b:1::', 48, 'ipv6')
+// Old ways to wrap an IPv4 address (6to4 and Teredo), the old local range, and multicast
+PRIVATE_V6.addSubnet('2002::', 16, 'ipv6')
+PRIVATE_V6.addSubnet('2001::', 32, 'ipv6')
+PRIVATE_V6.addSubnet('fec0::', 10, 'ipv6')
+PRIVATE_V6.addSubnet('ff00::', 8, 'ipv6')
 // Another way to write an IPv4 address in IPv6 (::ffff:0:a.b.c.d), never a real website
 PRIVATE_V6.addSubnet('::ffff:0:0:0', 96, 'ipv6')
 
@@ -81,17 +87,25 @@ export function isLocalName(host: string): boolean {
   )
 }
 
+const MAX_SVG_CHARS = 500_000
+const MAX_SVG_PASSES = 20
+
 // A logo copied from the page as SVG code: take out anything that could run.
 // Repeats until nothing changes, so pieces can't join up into a new <script> after one pass.
+// Returns '' for a drawing it can't clean: too big (real logos are a few KB), or one built so
+// that cleaning it takes ages, which would freeze Wrenn.
 export function cleanSvg(svg: string): string {
+  if (svg.length > MAX_SVG_CHARS) return ''
   let out = svg
   let before: string
+  let passes = 0
   do {
+    if (++passes > MAX_SVG_PASSES) return ''
     before = out
     out = out
       // <script> and <foreignObject> (which can hold a whole web page) with what's inside
-      .replace(/<(script|foreignObject)\b[\s\S]*?<\/\1\s*>/gi, '')
-      .replace(/<\/?(script|foreignObject)\b[^>]*>/gi, '')
+      .replace(/<(script|foreignObject)\b(?:(?!<\1\b)[\s\S])*?<\/\1\s*>/gi, '')
+      .replace(/<\/?(script|foreignObject)\b[^<>]*>/gi, '')
       // "<svg/onload=...>" is read like "<svg onload=...>": add the space so the next lines see it
       .replace(/<([a-z][\w:-]*)\/+(?=[a-z])/gi, '<$1 ')
       // onload="...", onclick=... and the like
@@ -101,5 +115,6 @@ export function cleanSvg(svg: string): string {
       // Links that go anywhere except inside the logo (#id) or to a picture
       .replace(/\s(?:xlink:)?href\s*=\s*("(?!#|data:image\/|https?:)[^"]*"|'(?!#|data:image\/|https?:)[^']*'|(?!["'#]|data:image\/|https?:)[^\s>]+)/gi, ' ')
   } while (out !== before)
-  return out
+  // An odd one that's still there (like a < inside it): better no logo than a drawing that can run
+  return /<\/?(script|foreignObject)\b/i.test(out) ? '' : out
 }

@@ -7,10 +7,10 @@
 // plain text. Never log a key.
 
 import { app, safeStorage } from 'electron'
-import { promises as fs } from 'fs'
 import { join } from 'path'
 
 import type { AiId, Settings } from '../preload'
+import { readJsonFile, writeJsonFile } from './jsonFile'
 import { DEFAULT_MODEL, isAiId, isFreeProvider, isModelFor } from '../shared/models'
 
 // No AI saved yet: Claude, on its middle model. The look check and the watermark start on.
@@ -44,6 +44,12 @@ type SettingsFile = {
 
 // Kept in memory after the first read, so we don't read the file every time
 let cache: Settings | null = null
+// The read that's running now, shared by everyone who asks, so a slow one can't bring back old settings
+let loading: Promise<Settings> | null = null
+
+// Keys that are saved but can't be opened right now (for example a locked Mac keychain), as they are
+// in the file. Saving puts them back untouched, so changing another setting never deletes a key.
+const lockedKeys = new Map<KeyField, string>()
 
 // Saves run one after another, so two quick saves can't trip over each other
 let saveQueue: Promise<unknown> = Promise.resolve()
@@ -62,6 +68,7 @@ async function decryptKey(file: SettingsFile, field: KeyField): Promise<string> 
       const { result } = await safeStorage.decryptStringAsync(Buffer.from(encrypted, 'base64'))
       return result
     } catch {
+      lockedKeys.set(field, encrypted)
       return ''
     }
   }
@@ -70,36 +77,44 @@ async function decryptKey(file: SettingsFile, field: KeyField): Promise<string> 
   return ''
 }
 
-export async function getSettings(): Promise<Settings> {
-  if (cache) return { ...cache }
-
-  let settings: Settings = { ...DEFAULTS }
-  try {
-    const text = await fs.readFile(settingsPath(), 'utf8')
-    const file = JSON.parse(text) as SettingsFile
-    if (file && typeof file === 'object') {
-      // The file could be hand-edited or from an older Wrenn: an AI or model we don't know
-      // falls back to the defaults, so junk never reaches a command line
-      const ai: AiId = isAiId(file.ai) ? file.ai : DEFAULTS.ai
-      settings = {
-        setupDone: typeof file.setupDone === 'boolean' ? file.setupDone : DEFAULTS.setupDone,
-        voiceoverKey: await decryptKey(file, 'voiceoverKey'),
-        ai,
-        model: isModelFor(ai, file.model) ? (file.model as string) : DEFAULT_MODEL[ai],
-        // Missing in settings from before the look check: on
-        lookCheck: typeof file.lookCheck === 'boolean' ? file.lookCheck : DEFAULTS.lookCheck,
-        watermark: typeof file.watermark === 'boolean' ? file.watermark : DEFAULTS.watermark,
-        freeProvider: isFreeProvider(file.freeProvider) ? file.freeProvider : DEFAULTS.freeProvider,
-        openrouterKey: await decryptKey(file, 'openrouterKey'),
-        geminiKey: await decryptKey(file, 'geminiKey')
-      }
-    }
-  } catch {
-    // Missing or broken file: start from the defaults instead of crashing
+// Reads the file. Throws only when it's there but can't be opened right now.
+async function load(): Promise<Settings> {
+  const file = (await readJsonFile(settingsPath())) as SettingsFile | undefined
+  // Missing or broken file: start from the defaults instead of crashing
+  if (!file || typeof file !== 'object') return { ...DEFAULTS }
+  // The file could be hand-edited or from an older Wrenn: an AI or model we don't know
+  // falls back to the defaults, so junk never reaches a command line
+  const ai: AiId = isAiId(file.ai) ? file.ai : DEFAULTS.ai
+  return {
+    setupDone: typeof file.setupDone === 'boolean' ? file.setupDone : DEFAULTS.setupDone,
+    voiceoverKey: await decryptKey(file, 'voiceoverKey'),
+    ai,
+    model: isModelFor(ai, file.model) ? (file.model as string) : DEFAULT_MODEL[ai],
+    // Missing in settings from before the look check: on
+    lookCheck: typeof file.lookCheck === 'boolean' ? file.lookCheck : DEFAULTS.lookCheck,
+    watermark: typeof file.watermark === 'boolean' ? file.watermark : DEFAULTS.watermark,
+    freeProvider: isFreeProvider(file.freeProvider) ? file.freeProvider : DEFAULTS.freeProvider,
+    openrouterKey: await decryptKey(file, 'openrouterKey'),
+    geminiKey: await decryptKey(file, 'geminiKey')
   }
+}
 
-  cache = settings
-  return { ...settings }
+async function loaded(): Promise<Settings> {
+  if (cache) return cache
+  loading ??= load()
+    .then((settings) => (cache = settings))
+    .finally(() => (loading = null))
+  return loading
+}
+
+export async function getSettings(): Promise<Settings> {
+  try {
+    return { ...(await loaded()) }
+  } catch (error) {
+    // Not kept in memory: the next call tries the file again
+    console.error('Could not open the settings file, using the defaults for now:', error)
+    return { ...DEFAULTS }
+  }
 }
 
 // Only keeps keys we know, with the right type. The changes come from the page,
@@ -131,9 +146,7 @@ function cleanChanges(changes: unknown, current: Settings): Partial<Settings> {
   return clean
 }
 
-// Writes the file safely: first to a temp file, then swaps it in. If the app closes
-// halfway, the old settings file is still whole.
-async function writeFile(settings: Settings): Promise<void> {
+async function writeSettings(settings: Settings): Promise<void> {
   const file: SettingsFile = {
     setupDone: settings.setupDone,
     ai: settings.ai,
@@ -145,6 +158,8 @@ async function writeFile(settings: Settings): Promise<void> {
   const canEncrypt = await safeStorage.isAsyncEncryptionAvailable()
   for (const field of KEY_FIELDS) {
     const key = settings[field]
+    const locked = lockedKeys.get(field)
+    if (!key && locked) file[`${field}Encrypted`] = locked
     if (!key) continue
     if (canEncrypt) {
       file[`${field}Encrypted`] = (await safeStorage.encryptStringAsync(key)).toString('base64')
@@ -154,19 +169,22 @@ async function writeFile(settings: Settings): Promise<void> {
     }
   }
 
-  const target = settingsPath()
-  const temp = `${target}.tmp`
-  await fs.mkdir(app.getPath('userData'), { recursive: true })
-  await fs.writeFile(temp, JSON.stringify(file, null, 2), 'utf8')
-  await fs.rename(temp, target)
+  await writeJsonFile(settingsPath(), file)
 }
 
 // The changes come straight from the page, so cleanChanges checks them first
 export async function saveSettings(changes: unknown): Promise<Settings> {
   const run = async (): Promise<Settings> => {
-    const current = await getSettings()
-    const next: Settings = { ...current, ...cleanChanges(changes, current) }
-    await writeFile(next)
+    const current = await loaded().catch((error: unknown) => {
+      // Saving now would write over settings (and keys) Wrenn hasn't seen
+      console.error('Could not open the settings file, so nothing was saved:', error)
+      throw new Error("Wrenn couldn't open your settings file, so nothing was saved. Close Wrenn, open it again, then try again.")
+    })
+    const clean = cleanChanges(changes, current)
+    // The user typed a new key, or removed it: the old one can go
+    for (const field of KEY_FIELDS) if (clean[field] !== undefined) lockedKeys.delete(field)
+    const next: Settings = { ...current, ...clean }
+    await writeSettings(next)
     cache = next
     return { ...next }
   }

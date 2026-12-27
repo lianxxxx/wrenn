@@ -48,6 +48,12 @@ Next to it, in the app's `resources` folder:
 
 Only the English language pack from Electron is kept, which saves about 40 MB.
 
+## Switched off in the finished app
+
+`electronFuses` in `electron-builder.yml` turns off Electron features Wrenn never uses: running as a
+plain Node program, `NODE_OPTIONS`, `--inspect`, and loading the app from a loose folder. They stay on
+in `npm run dev` and in the tests (Playwright needs `--inspect`), so Playwright can't open the packaged app.
+
 ## Where the app saves things
 
 - Settings and job folders: `%APPDATA%\wrenn` (the app name from `package.json`).

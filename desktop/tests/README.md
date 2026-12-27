@@ -125,6 +125,21 @@ If a test fails, Playwright tries it once more. A test that passes on the second
 - **Stills.** The render CLI's `--stills` saves one PNG per time, at the scene's size.
 - **Times.** A 30 second video gets 6 times, inside the video, sorted and evenly spread. Broken lengths give none.
 
+`app-safety.spec.ts` (Wrenn's own safety rules, in the real app)
+
+- **Who may ask.** Another page with Wrenn's bridge gets turned down by the main process.
+- **Permissions.** Microphone and full screen work. The camera, reading the clipboard and location are a no.
+- **One Wrenn at a time.** A second one closes itself, shows the first window, and leaves the first one's half-made videos alone. (Tests use their own settings folder, so they never clash with your open Wrenn.)
+- **A page that crashes** is loaded again, and the reason is in `errors.log` in the settings folder.
+- **Planted programs** (Windows). A `claude.cmd` left in the job folder never runs in place of the real one. Closing the window in the middle of that render closes Wrenn.
+- **No videos folder.** A plain message before the AI starts.
+
+`scene-lockdown.spec.ts` (what the AI's scene may touch, no app window)
+
+- **Files.** A hostile scene can read its own video's folder, but not another file on the computer.
+- **Network.** WebRTC, WebSocket and web requests to a socket on 127.0.0.1 never arrive.
+- **Crazy sizes.** A scene that says it's 10,000 px wide is turned down.
+
 `eta.spec.ts` (the time left, no window)
 
 - **Progress math.** The guess per part comes from past videos (or a first-time guess), ElevenLabs songs are timed apart from other music, the AI voice has its own part between rendering and the sound, a part that runs long never says zero, rendering uses the real frame speed, the screen never steps back, and the time left reads as "About 3 min left" or "Almost done".
@@ -182,6 +197,14 @@ If a test fails, Playwright tries it once more. A test that passes on the second
 
 - **Defaults.** New settings are Claude and Sonnet. A junk AI or model in settings.json (hand-edited, older Wrenn) falls back to them, so junk never reaches a command line.
 - **Switching.** Switching AI resets a model that belongs to the other one (Opus never goes to ChatGPT), a model from the other AI is ignored, and both survive a restart.
+
+- **A key that can't be opened** right now (a locked keychain) stays in the file when another setting changes.
+
+`json-file.spec.ts` (Wrenn's own small files, no window)
+
+- **Never lost.** Files are written whole with no temp files left, a broken one is kept as `.broken`, and one that can't be opened is an error instead of an empty list.
+- **Full drive.** Recognized from Node and from ffmpeg.
+- **The error log** holds no API keys and no user name.
 
 `codex.spec.ts` (the ChatGPT helper, no window)
 
@@ -245,6 +268,7 @@ To run the speech tests, download the model once by turning on subtitles in the 
 
 `github-release.spec.ts` ("GitHub release", with a fake GitHub API on 127.0.0.1)
 
+- **Endless notes** are cut, so they can't freeze Wrenn.
 - **Links.** Release, repo, `.git` and `/releases` links are understood. Other sites, logins in the link and odd paths are turned down.
 - **Release notes** become a few short plain lines: no headings, pictures, HTML, link addresses, "by @name" credits or "New Contributors".
 - **The API.** The latest release, a tagged one, not found, and rate limited ("GitHub is busy"). The real GitHub is never called: `WRENN_TEST_GITHUB_API` points the app at the fake (or at an address that goes nowhere).

@@ -30,7 +30,13 @@ type Sidecar = {
 export function outputDir(): string {
   // Test-only: Playwright tests use a temp folder, so they never write in the real Videos folder
   const dir = process.env.WRENN_TEST_OUTPUT_DIR || join(app.getPath('videos'), 'Wrenn')
-  mkdirSync(dir, { recursive: true })
+  try {
+    mkdirSync(dir, { recursive: true })
+  } catch (error) {
+    // For example a Videos folder on a drive that isn't plugged in
+    console.error('Could not open the videos folder:', error)
+    throw new Error("Wrenn can't open your Videos folder. Check that its drive is connected, then try again.")
+  }
   return dir
 }
 
