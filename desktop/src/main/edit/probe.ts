@@ -6,6 +6,7 @@ import { tmpdir } from 'os'
 import { join } from 'path'
 
 import type { EditProbe } from '../../preload'
+import { BT709_TAGS, TO_BT709 } from '../render/colors'
 import { getFfmpegPath } from '../render/render'
 import { hdrFilter, LOOKS, stillArgs } from './filters'
 import { hasNoLength, parseHdr, parseProbe, parseSilences, parseVideoFormat, playsInChromium, type Segment, type VideoProbe } from './parse'
@@ -130,8 +131,8 @@ export async function playableVideo(
       '-map', '0:v:0', '-map', '0:a:0?',
       '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18',
       // Same colors as render.ts: BT.709, labelled, so the picture looks the same everywhere
-      '-vf', `${slower}${smaller}${toNormalColor}scale=out_color_matrix=bt709:out_range=tv,format=yuv420p`,
-      '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv',
+      '-vf', `${slower}${smaller}${toNormalColor}${TO_BT709}`,
+      ...BT709_TAGS,
       '-c:a', 'aac', '-b:a', '192k',
       '-movflags', '+faststart',
       output

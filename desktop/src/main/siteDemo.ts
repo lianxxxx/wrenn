@@ -16,6 +16,7 @@ import { join } from 'path'
 import type { WebContents } from 'electron'
 
 import type { GrabbedFile } from '../preload'
+import { BT709_TAGS } from './render/colors'
 import { getFfmpegPath } from './render/render'
 import { namePart } from './siteGrab/files'
 import { cdp, openPage, SETTLE_MS } from './siteGrab/page'
@@ -92,10 +93,7 @@ function startFfmpeg(outFile: string) {
     '-preset', 'veryfast',
     '-crf', '20',
     '-vf', `scale=${DEMO_SIZE.width}:${DEMO_SIZE.height}:out_color_matrix=bt709:out_range=tv,format=yuv420p`,
-    '-colorspace', 'bt709',
-    '-color_primaries', 'bt709',
-    '-color_trc', 'bt709',
-    '-color_range', 'tv',
+    ...BT709_TAGS,
     '-r', String(DEMO_FPS),
     '-movflags', '+faststart',
     outFile

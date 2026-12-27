@@ -11,6 +11,7 @@
 import type { EditLook } from '../../preload'
 import type { SizeId } from '../../preload'
 import type { AudioKind } from '../../shared/timeline'
+import { BT709_TAGS, TO_BT709 } from '../render/colors'
 import { FADE_SECONDS, MARK_BOTTOM, MARK_HEIGHT, MARK_SECONDS } from '../render/watermark'
 import { assFilter, filterPath } from '../subtitles/ass'
 import { totalLength, type Hdr, type Segment } from './parse'
@@ -56,9 +57,6 @@ export function reframeFilter(size: SizeId | 'keep'): string {
   const { width: w, height: h } = SIZE_PX[size]
   return `crop='min(iw,ih*${w}/${h})':'min(ih,iw*${h}/${w})',scale=${w}:${h},setsar=1`
 }
-
-// Same as render.ts: convert with BT.709 and label it, so phones show the real colors
-const BT709 = 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p'
 
 /**
  * HDR to normal color. Without it, HDR clips (many iPhone videos) come out flat and grey.
@@ -146,13 +144,13 @@ function cutAndPicture(
   // overlay: the subtitles, drawn after the size and look so they keep their own color
   const overlay = o.overlay ? `${o.overlay},` : ''
   if (!o.mark) {
-    graph.push(`${video}${size},${look ? `${look},` : ''}${overlay}${BT709}[vout]`)
+    graph.push(`${video}${size},${look ? `${look},` : ''}${overlay}${TO_BT709}[vout]`)
     return original
   }
   // The Wrenn logo on top of everything, so the look doesn't tint it
   graph.push(`${video}${size},${look ? `${look},` : ''}${o.overlay ?? 'null'}[pic]`)
   graph.push(...markFilter(o.mark, '[pic]', '[marked]'))
-  graph.push(`[marked]${BT709}[vout]`)
+  graph.push(`[marked]${TO_BT709}[vout]`)
   return original
 }
 
@@ -211,10 +209,7 @@ function outputArgs(inputs: string[], graph: string[], sound: string | undefined
     '-c:v', 'libx264',
     '-preset', 'medium',
     '-crf', '20',
-    '-colorspace', 'bt709',
-    '-color_primaries', 'bt709',
-    '-color_trc', 'bt709',
-    '-color_range', 'tv',
+    ...BT709_TAGS,
     ...(sound ? ['-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2'] : []),
     '-t', sec(duration),
     '-movflags', '+faststart',

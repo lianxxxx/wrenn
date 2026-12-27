@@ -1,10 +1,8 @@
 // The ffmpeg command that burns an .ass file into a finished video. Plain function (no Electron,
 // no ffmpeg run), so the tests can build it and run it with ffmpeg-static themselves.
 
+import { BT709_TAGS, TO_BT709 } from '../render/colors'
 import { assFilter } from './ass'
-
-// Same as render.ts: convert with BT.709 and label it, so phones show the real colors
-const BT709 = 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p'
 
 export type BurnCommand = {
   input: string
@@ -20,16 +18,13 @@ export function burnArgs(o: BurnCommand): string[] {
     '-hide_banner',
     '-nostats',
     '-i', o.input,
-    '-vf', `${assFilter(o.assFile, o.fontsDir)},${BT709}`,
+    '-vf', `${assFilter(o.assFile, o.fontsDir)},${TO_BT709}`,
     '-map', '0:v:0',
     '-map', '0:a?',
     '-c:v', 'libx264',
     '-preset', 'medium',
     '-crf', '18',
-    '-colorspace', 'bt709',
-    '-color_primaries', 'bt709',
-    '-color_trc', 'bt709',
-    '-color_range', 'tv',
+    ...BT709_TAGS,
     '-c:a', 'copy',
     '-movflags', '+faststart',
     '-f', 'mp4',
