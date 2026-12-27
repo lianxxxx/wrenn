@@ -7,7 +7,6 @@
 // - A recording made in the editor is sent here as bytes and saved in a job folder
 //   (cleaned up after a week like the other job folders, see jobs/).
 
-import { app } from 'electron'
 import { randomBytes } from 'crypto'
 import { mkdir, readFile, rm, writeFile } from 'fs/promises'
 import { basename, join } from 'path'
@@ -16,6 +15,7 @@ import type { EditSounds } from '../../preload'
 import { MAX_VOICE_TEXT, VIBES } from '../../shared/limits'
 import { elevenLabsVoiceId } from '../../shared/voices'
 import { speakLine } from '../audio/speech'
+import { jobsDir, newJobId } from '../jobs/folder'
 import { getSettings } from '../settings'
 import { listSfx, listSongs, SFX_TYPES } from '../audio/sounds'
 import { runFfmpeg } from './probe'
@@ -50,7 +50,7 @@ export async function listEditSounds(): Promise<EditSounds> {
 // One folder for this run of Wrenn, named like a job id so the weekly clean-up finds it
 let folder: string | null = null
 async function recordingsDir(): Promise<string> {
-  if (!folder) folder = join(app.getPath('userData'), 'jobs', `${Date.now()}-${randomBytes(3).toString('hex')}`)
+  if (!folder) folder = join(jobsDir(), newJobId())
   await mkdir(folder, { recursive: true })
   return folder
 }
