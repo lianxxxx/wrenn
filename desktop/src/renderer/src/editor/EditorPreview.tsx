@@ -70,7 +70,7 @@ export function EditorPreview({ playback, timeline, probe, selected, setSelected
         src={videoUrl || undefined}
         preload="auto"
         playsInline
-        // Not a Tab stop. It takes the focus when the focused text is deleted.
+        // Not a Tab stop. It takes the focus when the focused text is deleted or let go of.
         tabIndex={-1}
         aria-label="Preview of your video"
         onLoadedMetadata={onLoaded}

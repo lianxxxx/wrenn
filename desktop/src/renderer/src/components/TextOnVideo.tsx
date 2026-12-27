@@ -19,7 +19,7 @@ type Props = {
   onEdit: (id: string | null) => void
   onChange: (clip: TextClip) => void
   onDelete: (id: string) => void
-  // Gets the keyboard focus when the focused text is deleted
+  // Gets the keyboard focus when the focused text is deleted or let go of
   focusHome: RefObject<HTMLElement | null>
 }
 
@@ -168,9 +168,13 @@ export function TextOnVideo({ clips, time, total, width, height, selectedId, edi
                     onKeyDown={(e) => {
                       e.stopPropagation()
                       if (e.key !== 'Escape' && e.key !== 'Enter') return
-                      // Back to the text itself, so the arrow keys move it. Leaving the box ends the typing (onBlur).
-                      e.currentTarget.parentElement?.focus()
-                      if (e.key === 'Escape') onSelect(null)
+                      // Enter: back to the text itself, so the arrow keys move it. Escape: let go of it.
+                      // Leaving the box ends the typing (onBlur).
+                      if (e.key === 'Enter') e.currentTarget.parentElement?.focus()
+                      else {
+                        focusHome.current?.focus()
+                        onSelect(null)
+                      }
                     }}
                     onBlur={() => finish(c)}
                     className="rounded-sm bg-[rgba(17,17,17,0.82)] px-[0.3em] text-center font-bold min-w-[2ch] outline-none [field-sizing:content]"

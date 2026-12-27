@@ -22,7 +22,8 @@ type Props = {
 const ZOOMS = [1, 2, 4, 8, 16, 32, 64]
 const MAX_PPS = 200
 
-// The small - and + buttons above the track names. aria-disabled, so the last zoom step keeps the focus.
+// The small - and + buttons above the track names. aria-disabled, so the last zoom step keeps the focus
+// (Tab still skips a switched off one).
 const ZOOM_BUTTON =
   'press flex size-7 cursor-pointer items-center justify-center rounded-full border-2 border-navy text-navy aria-disabled:cursor-not-allowed aria-disabled:opacity-40'
 
@@ -90,12 +91,12 @@ export function Timeline({ timeline, fileLength, time, selected, onSelect, onSee
         <div className="w-[128px] shrink-0 pr-md text-[0.9375rem] font-semibold text-navy">
           {/* Zoom, so short pieces don't turn into slivers on a long video */}
           <div className="flex h-7 items-start gap-xs">
-            <button type="button" className={ZOOM_BUTTON} onClick={() => canZoomOut && changeZoom(ZOOMS[ZOOMS.indexOf(zoom) - 1])} aria-disabled={!canZoomOut || undefined} aria-label="Zoom out" title="Zoom out">
+            <button type="button" className={ZOOM_BUTTON} onClick={() => canZoomOut && changeZoom(ZOOMS[ZOOMS.indexOf(zoom) - 1])} aria-disabled={!canZoomOut || undefined} tabIndex={canZoomOut ? 0 : -1} aria-label="Zoom out" title="Zoom out">
               <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden>
                 <path d="M6 12h12" />
               </svg>
             </button>
-            <button type="button" className={ZOOM_BUTTON} onClick={() => canZoomIn && changeZoom(ZOOMS[ZOOMS.indexOf(zoom) + 1])} aria-disabled={!canZoomIn || undefined} aria-label="Zoom in" title="Zoom in">
+            <button type="button" className={ZOOM_BUTTON} onClick={() => canZoomIn && changeZoom(ZOOMS[ZOOMS.indexOf(zoom) + 1])} aria-disabled={!canZoomIn || undefined} tabIndex={canZoomIn ? 0 : -1} aria-label="Zoom in" title="Zoom in">
               <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden>
                 <path d="M6 12h12M12 6v12" />
               </svg>

@@ -239,6 +239,16 @@ test('editor: typing text on the video is one stop, and Enter goes back to the t
   await page.keyboard.press('Shift+ArrowUp')
   await expect.poll(async () => (await text.boundingBox())!.y).toBeLessThan(before)
 
+  // Escape lets go of the text: the focus goes to the preview
+  await page.keyboard.press('Enter')
+  await expect(input).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(input).toHaveCount(0)
+  await expect(page.getByLabel('Preview of your video')).toBeFocused()
+  await text.focus()
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Enter')
+
   // Deleted: the focus goes to the preview, where the editor's keys work
   await page.keyboard.press('Delete')
   await expect(text).toHaveCount(0)
