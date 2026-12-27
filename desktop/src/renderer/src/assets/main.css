@@ -166,7 +166,7 @@ main:focus-visible {
   .press {
     transition: transform 120ms ease-out;
   }
-  .press:active:not(:disabled) {
+  .press:active:not(:disabled, [aria-disabled='true']) {
     transform: translateY(2px);
   }
 }

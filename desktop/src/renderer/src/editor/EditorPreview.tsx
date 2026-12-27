@@ -8,6 +8,9 @@ import type { EditorTimeline, EditProbe } from '../data'
 import { clock, textShows } from '../editorMedia'
 import type { Playback } from './usePlayback'
 
+// id: a new one each time, so saying the same thing twice ("Undone.") is read out twice
+export type EditorNote = { text: string; id: number }
+
 type Props = {
   playback: Playback
   timeline: EditorTimeline
@@ -20,8 +23,8 @@ type Props = {
   deselect: () => void
   changeText: (clip: TextClip) => void
   deleteText: (id: string) => void
-  // The short note on the picture ("Split at 0:03.2"), or ''
-  note: string
+  // The short note on the picture ("Split at 0:03.2"), if there is one
+  note: EditorNote | null
 }
 
 // The editor's preview: the video, the text on it, and its own round buttons (Play, Phone view, Full screen).
@@ -33,8 +36,19 @@ export function EditorPreview({ playback, timeline, probe, selected, setSelected
   // The preview's box, so it can go full screen with its button
   const previewRef = useRef<HTMLDivElement>(null)
   const [fullScreen, setFullScreen] = useState(false)
+  // The Full screen button is another one in full screen. Used from the keyboard: the focus moves along.
+  // (Not after a mouse click: then Space should keep playing the video.)
+  const fullButton = useRef<HTMLButtonElement>(null)
+  const moveFocus = useRef(false)
   useEffect(() => {
-    const update = (): void => setFullScreen(document.fullscreenElement === previewRef.current && !!previewRef.current)
+    if (moveFocus.current) fullButton.current?.focus()
+    moveFocus.current = false
+  }, [fullScreen])
+  useEffect(() => {
+    const update = (): void => {
+      moveFocus.current = !!fullButton.current?.matches(':focus-visible')
+      setFullScreen(document.fullscreenElement === previewRef.current && !!previewRef.current)
+    }
     document.addEventListener('fullscreenchange', update)
     return () => document.removeEventListener('fullscreenchange', update)
   }, [])
@@ -56,6 +70,8 @@ export function EditorPreview({ playback, timeline, probe, selected, setSelected
         src={videoUrl || undefined}
         preload="auto"
         playsInline
+        // Not a Tab stop. It takes the focus when the focused text is deleted.
+        tabIndex={-1}
         aria-label="Preview of your video"
         onLoadedMetadata={onLoaded}
         onError={onError}
@@ -83,11 +99,14 @@ export function EditorPreview({ playback, timeline, probe, selected, setSelected
         }}
         onChange={changeText}
         onDelete={deleteText}
+        focusHome={videoRef}
       />
       {/* At the top, unless text is showing there: then at the bottom, so it never covers it */}
       <p aria-live="polite" className={`pointer-events-none absolute inset-x-0 flex justify-center ${shownText.some((c) => c.y < 0.3) ? 'bottom-sm' : 'top-sm'}`}>
         {note && (
-          <span className="rounded-pill bg-[#023047]/75 px-md py-xs text-[0.8125rem] font-semibold text-white">{note}</span>
+          <span key={note.id} className="rounded-pill bg-[#023047]/75 px-md py-xs text-[0.8125rem] font-semibold text-white">
+            {note.text}
+          </span>
         )}
       </p>
       {/* Paused: a big play sign in the middle, so it's clear (and clickable). Not over text in the middle. */}
@@ -115,7 +134,7 @@ export function EditorPreview({ playback, timeline, probe, selected, setSelected
           <span className="text-[0.9375rem] font-semibold tabular-nums">
             {clock(time)} / {clock(total)}
           </span>
-          <button type="button" onClick={toggleFullScreen} aria-label="Exit full screen" title="Exit full screen (Esc)" className="press ml-auto flex size-10 cursor-pointer items-center justify-center rounded-full hover:bg-white/15">
+          <button ref={fullButton} type="button" onClick={toggleFullScreen} aria-label="Exit full screen" title="Exit full screen (Esc)" className="press ml-auto flex size-10 cursor-pointer items-center justify-center rounded-full hover:bg-white/15">
             <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
           {fullScreen ? <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" /> : <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />}
         </svg>
@@ -141,6 +160,7 @@ export function EditorPreview({ playback, timeline, probe, selected, setSelected
             </button>
           )}
           <button
+            ref={fullButton}
             type="button"
             onClick={toggleFullScreen}
             aria-label="Full screen"

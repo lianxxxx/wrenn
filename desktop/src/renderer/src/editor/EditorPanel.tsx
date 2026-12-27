@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { AiVoicePanel } from '../components/AiVoicePanel'
 import { ChoiceGroup } from '../components/ChoiceGroup'
 import { MoreIcon, MusicIcon, SubtitlesIcon, TextIcon, VoiceIcon } from '../components/EditorIcons'
@@ -55,15 +55,40 @@ type Props = {
 export function EditorPanel(props: Props) {
   const { tab, setTab } = props
   const [panelOpen, setPanelOpen] = useState(true)
+  const panelRef = useRef<HTMLElement>(null)
+
+  // Folding and opening swaps every button here. Used from the keyboard: the focus moves to the
+  // button that took its place. (Not after a mouse click: then Space should keep playing the video.)
+  const focusNext = useRef('')
+  useEffect(() => {
+    if (focusNext.current) panelRef.current?.querySelector<HTMLElement>(focusNext.current)?.focus()
+    focusNext.current = ''
+  }, [panelOpen])
+  function fold(e: MouseEvent<HTMLElement>, open: boolean, next = '[data-panel-toggle]') {
+    if (e.currentTarget.matches(':focus-visible')) focusNext.current = next
+    setPanelOpen(open)
+  }
+
+  // Tabs work like tabs everywhere: Tab goes to the open one, the arrow keys go to the others
+  function moveTab(e: KeyboardEvent) {
+    const now = PANEL_TABS.findIndex((t) => t.id === tab)
+    const last = PANEL_TABS.length - 1
+    const next = { ArrowRight: now === last ? 0 : now + 1, ArrowLeft: now === 0 ? last : now - 1, Home: 0, End: last }[e.key]
+    if (next === undefined) return
+    e.preventDefault()
+    setTab(PANEL_TABS[next].id)
+    panelRef.current?.querySelector<HTMLElement>(`#tab-${PANEL_TABS[next].id}`)?.focus()
+  }
 
   // Folded: a rail like the main sidebar's small one (no box, label under the icon, a circle
   // around the open tab). Clicking a tab opens the panel there
   if (!panelOpen) {
     return (
-      <aside className="flex w-[80px] shrink-0 flex-col items-center gap-xs" aria-label="Editor options">
+      <aside ref={panelRef} className="flex w-[80px] shrink-0 flex-col items-center gap-xs" aria-label="Editor options">
         <button
           type="button"
-          onClick={() => setPanelOpen(true)}
+          data-panel-toggle
+          onClick={(e) => fold(e, true)}
           aria-label="Show the side panel"
           title="Show the side panel"
           className={PANEL_TOGGLE}
@@ -76,9 +101,10 @@ export function EditorPanel(props: Props) {
             <button
               key={t.id}
               type="button"
-              onClick={() => {
+              aria-current={isOpen || undefined}
+              onClick={(e) => {
                 setTab(t.id)
-                setPanelOpen(true)
+                fold(e, true, `#tab-${t.id}`)
               }}
               className={`press relative flex w-full cursor-pointer flex-col items-center gap-[2px] rounded-md px-xs py-sm text-center text-[0.75rem] font-semibold leading-tight ${isOpen ? 'text-navy' : 'text-navy-body hover:bg-navy/5 hover:text-navy'}`}
             >
@@ -94,19 +120,20 @@ export function EditorPanel(props: Props) {
   }
 
   return (
-    <aside className="flex w-[380px] shrink-0 flex-col overflow-hidden rounded-lg border-2 border-line bg-card" aria-label="Editor options">
+    <aside ref={panelRef} className="flex w-[380px] shrink-0 flex-col overflow-hidden rounded-lg border-2 border-line bg-card" aria-label="Editor options">
       {/* The fold button first, like the menu button before the main sidebar, then the tabs */}
       <div className="flex shrink-0 items-center gap-xs border-b-2 border-line p-sm">
         <button
           type="button"
-          onClick={() => setPanelOpen(false)}
+          data-panel-toggle
+          onClick={(e) => fold(e, false)}
           aria-label="Hide the side panel"
           title="Hide the side panel"
           className={PANEL_TOGGLE}
         >
           {PANEL_ICON}
         </button>
-        <div role="tablist" aria-label="Editor tools" className="grid min-w-0 flex-1 grid-cols-5 gap-xs">
+        <div role="tablist" aria-label="Editor tools" onKeyDown={moveTab} className="grid min-w-0 flex-1 grid-cols-5 gap-xs">
           {PANEL_TABS.map((t) => (
             <button
               key={t.id}
@@ -114,7 +141,9 @@ export function EditorPanel(props: Props) {
               role="tab"
               id={`tab-${t.id}`}
               aria-selected={tab === t.id}
-              aria-controls={`panel-${t.id}`}
+              // Only the open tab has its panel on the page
+              aria-controls={tab === t.id ? `panel-${t.id}` : undefined}
+              tabIndex={tab === t.id ? 0 : -1}
               onClick={() => setTab(t.id)}
               className={`press relative flex cursor-pointer flex-col items-center gap-1 rounded-md px-xs py-sm text-[0.8125rem] font-semibold transition-colors duration-150 ${tab === t.id ? 'text-navy' : 'text-navy-body hover:bg-navy/5 hover:text-navy'}`}
             >
@@ -156,7 +185,7 @@ function VoiceTab({ sounds, starting, busy, hasElevenLabsKey, onOpenSettings }: 
       <p className="text-[0.8125rem] font-medium text-navy-body">Starts at the playhead. Drag it on the timeline to move it.</p>
       <div className="flex flex-wrap gap-sm">
         <FileButton label="Upload a voiceover" accept={songTypes} onFile={(f) => sounds.addOwnFile('voice', f)} disabled={busy} />
-        <button type="button" className={sounds.recording ? TOOL_RECORDING : TOOL} onClick={sounds.toggleRecording} disabled={starting || sounds.recordDisabled}>
+        <button type="button" className={sounds.recording ? TOOL_RECORDING : TOOL} onClick={() => !sounds.recordDisabled && sounds.toggleRecording()} disabled={starting} aria-disabled={sounds.recordDisabled || undefined}>
           {sounds.recording ? `Stop ${clock(sounds.recordSeconds)}` : 'Record'}
         </button>
       </div>

@@ -8,7 +8,7 @@ import { Timeline } from '../components/Timeline'
 import type { Selection } from '../components/TimelineTracks'
 import { cleanError, newId, type EditDraft, type EditorTab, type EditorTimeline } from '../data'
 import { EditorPanel } from '../editor/EditorPanel'
-import { EditorPreview } from '../editor/EditorPreview'
+import { EditorPreview, type EditorNote } from '../editor/EditorPreview'
 import { EditorToolbar } from '../editor/EditorToolbar'
 import { useEditorKeys } from '../editor/useEditorKeys'
 import { useEditorSounds } from '../editor/useEditorSounds'
@@ -64,11 +64,12 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
     onChange({ view: { tab: next, time: latest.current.time } })
   }
   // What just happened, read out by screen readers too ("Split at 0:03.2")
-  const [status, setStatus] = useState('')
+  const [status, setStatus] = useState<EditorNote | null>(null)
+  const noteId = useRef(0)
   // The note on the preview goes away by itself after a few seconds
   useEffect(() => {
     if (!status) return
-    const timer = setTimeout(() => setStatus(''), 3000)
+    const timer = setTimeout(() => setStatus(null), 3000)
     return () => clearTimeout(timer)
   }, [status])
   const [problem, setProblem] = useState('')
@@ -88,12 +89,12 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
 
   function say(message: string) {
     setProblem('')
-    setStatus(message)
+    setStatus({ text: message, id: ++noteId.current })
   }
 
   function fail(message: string) {
     setProblem(message)
-    setStatus('')
+    setStatus(null)
   }
 
   // Adding, splitting and deleting are their own Undo step, even right after another change
@@ -261,7 +262,13 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
         {/* Save sits top right, where video apps keep it */}
         <div className="flex shrink-0 items-center gap-md">
           <p className="text-[0.9375rem] text-navy-body tabular-nums">Your video: {clock(total)}</p>
-          <Button onClick={onExport} disabled={busy}>
+          {/* aria-disabled while it starts, so the button keeps keyboard focus if the save can't start */}
+          <Button
+            onClick={() => !starting && onExport()}
+            disabled={sounds.busy}
+            aria-disabled={starting || undefined}
+            className="aria-disabled:cursor-not-allowed aria-disabled:opacity-40"
+          >
             {starting ? 'Starting...' : 'Save my video'}
           </Button>
         </div>
@@ -288,7 +295,7 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
             deselect={deselect}
             changeText={changeText}
             deleteText={deleteText}
-            note={problem ? '' : status}
+            note={problem ? null : status}
           />
           <EditorToolbar
             playing={playing}
