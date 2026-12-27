@@ -24,6 +24,8 @@ import { REVIEW_PROMPT } from '../review'
 import { errorForFetch, errorForStatus, FREE_ERRORS, FreeAiError } from './errors'
 import { FileToolError, listJobFiles, readJobFile, writeJobFile } from './files'
 
+export type FreeAgentModel = { id: string; images: boolean; label?: string; via?: { baseUrl: string; key: string } }
+
 export type FreeAgentOptions = {
   // The OpenAI style API address, like https://openrouter.ai/api/v1
   baseUrl: string
@@ -31,7 +33,8 @@ export type FreeAgentOptions = {
   // In the order to try them. images: does it take pictures? Then the screenshots (or the look
   // check's stills) go in as pictures.
   // label: its name for the progress screen.
-  models: { id: string; images: boolean; label?: string }[]
+  // via: this model is at another service (the user's other free key), not at baseUrl.
+  models: FreeAgentModel[]
   // The job folder
   dir: string
   // true: the look check run
@@ -196,20 +199,21 @@ function firstMessage(options: FreeAgentOptions, images: boolean): ChatMessage {
 }
 
 // One model call. Throws FreeAiError with words for the screen.
-async function chat(options: FreeAgentOptions, model: string, messages: ChatMessage[]): Promise<ChatMessage> {
+async function chat(options: FreeAgentOptions, model: FreeAgentModel, messages: ChatMessage[]): Promise<ChatMessage> {
+  const { baseUrl, key } = model.via ?? options
   const timeout = AbortSignal.timeout(options.callTimeoutMs ?? 240_000)
   const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout
   let response: Response
   try {
-    response = await fetch(`${options.baseUrl}/chat/completions`, {
+    response = await fetch(`${baseUrl}/chat/completions`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${options.key}`,
+        Authorization: `Bearer ${key}`,
         // OpenRouter shows the app's name on its activity page. No user info.
         'X-Title': 'Wrenn'
       },
-      body: JSON.stringify({ model, messages, tools: TOOLS, tool_choice: 'auto', max_tokens: MAX_ANSWER_TOKENS }),
+      body: JSON.stringify({ model: model.id, messages, tools: TOOLS, tool_choice: 'auto', max_tokens: MAX_ANSWER_TOKENS }),
       signal
     })
   } catch (error) {
@@ -267,7 +271,7 @@ const MAX_BREAKS = 2
 // Asks the current model, and goes around to the next one when it's busy or broken.
 // The conversation so far goes along, so the next model carries on where the last one stopped.
 class Chat {
-  private readonly models: { id: string; images: boolean; label?: string; breaks: number }[]
+  private readonly models: (FreeAgentModel & { breaks: number })[]
   readonly messages: ChatMessage[]
 
   constructor(private readonly options: FreeAgentOptions, rules: string) {
@@ -287,12 +291,23 @@ class Chat {
       // An answer can take a minute or two, so say who's working
       if (model.label) options.onActivity(`${model.label} is working on your video`)
       try {
-        const reply = await chat(options, model.id, messages)
+        const reply = await chat(options, model, messages)
         options.log?.(`${model.id}: answered in ${Math.round((Date.now() - startedAt) / 1000)}s`)
         messages.push(reply)
         return reply
       } catch (error) {
-        if (!(error instanceof FreeAiError) || error.kind === 'stop') throw error
+        if (!(error instanceof FreeAiError) || options.signal?.aborted) throw error
+        if (error.kind === 'stop') {
+          // Today's limit is used up, or the key stopped working: every model of this service is out.
+          // The user's other free key can still finish the video.
+          const others = models.filter((other) => other.via?.baseUrl !== model.via?.baseUrl)
+          if (!others.length) throw error
+          options.log?.(`${model.id}: stop, on to the other service`)
+          models.splice(0, models.length, ...others)
+          asked = 0
+          this.handOver()
+          continue
+        }
         options.log?.(`${model.id}: ${error.kind} after ${Math.round((Date.now() - startedAt) / 1000)}s`)
         if (error.kind === 'model' && model.images && !options.review) {
           // Some hosts answer, but not with pictures (NVIDIA's picture check was down on

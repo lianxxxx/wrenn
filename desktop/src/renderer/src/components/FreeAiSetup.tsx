@@ -183,6 +183,12 @@ export function FreeAiSetup({ provider, openrouterKey, geminiKey, onSave }: Prop
         </p>
       </div>
 
+      {openrouterKey && geminiKey && (
+        <p className="text-[0.9375rem] text-navy-body">
+          Both keys are saved. When {copy.name} is full, Wrenn uses {FREE_PROVIDER_COPY[provider === 'gemini' ? 'openrouter' : 'gemini'].name}.
+        </p>
+      )}
+
       {savedKey && requests && (
         <p className="text-[0.9375rem] text-navy-body">
           {requests.left} of {requests.limit} free requests left today. One video uses up to 18.

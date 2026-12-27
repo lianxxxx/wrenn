@@ -8,7 +8,7 @@ import { shell } from 'electron'
 import type { AiStatus, FreeModel, FreeProvider, FreeRequestsLeft, InstallResult } from '../../preload'
 import { getSettings } from '../settings'
 import { FREE_ERRORS, FreeAiError } from './free/errors'
-import { runFreeAgent } from './free/loop'
+import { runFreeAgent, type FreeAgentModel } from './free/loop'
 import { baseUrlFor, checkFreeKey, fetchFreeModels, fetchRequestsLeft, modelsToTry } from './free/providers'
 import { checkFreeScene } from './free/sceneCheck'
 import type { AiHelper, AiRun, AiRunEnd, AiRunOptions } from './types'
@@ -62,6 +62,21 @@ async function pickModels(provider: FreeProvider, key: string, wanted: string, n
   return picked
 }
 
+// The user's other free service, when its key is saved too: used when every model of the picked
+// one is busy, or when today's limit is used up. No key, or no list right now: no backup.
+async function backupModels(provider: FreeProvider, needImages: boolean): Promise<FreeAgentModel[]> {
+  const settings = await getSettings()
+  const other: FreeProvider = provider === 'gemini' ? 'openrouter' : 'gemini'
+  const key = other === 'gemini' ? settings.geminiKey : settings.openrouterKey
+  if (!key) return []
+  try {
+    const via = { baseUrl: baseUrlFor(other), key }
+    return (await pickModels(other, key, '', needImages)).map((model) => ({ ...model, via }))
+  } catch {
+    return []
+  }
+}
+
 // Does this key work? '' if it does, or words for the screen. The key is only sent to the provider.
 export async function checkKey(provider: FreeProvider, key: string): Promise<string> {
   try {
@@ -110,7 +125,10 @@ function start(_exe: string, options: AiRunOptions): AiRun {
     try {
       const { provider, key } = await savedKey()
       if (!key) return { code: 1, log: 'no key', message: FREE_ERRORS.badKey }
-      const models = await pickModels(provider, key, options.model, options.review)
+      const models: FreeAgentModel[] = [
+        ...(await pickModels(provider, key, options.model, options.review)),
+        ...(await backupModels(provider, options.review))
+      ]
       const result = await runFreeAgent({
         baseUrl: baseUrlFor(provider),
         key,
