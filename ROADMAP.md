@@ -131,6 +131,7 @@ Release v1 first, then improve with the features below (Lian, 2026-11-08).
 
 - v2: more templates (promo, product showcase, testimonial, stats, tips), export all sizes at once, ElevenLabs
 - v3: edit mode (user's own video + Whisper), local TTS (Kokoro)
+- Mobile version (Lian, 2026-12-27), not planned in detail yet. Claude Code and ChatGPT (Codex) run on a computer, so a phone app would use the free AI option. To check first: can a phone render the MP4 fast enough, or does it send the job to Wrenn on the user's computer?
 - Lian's feature list (2026-11-07), after v1 is final:
   - Done 2026-12-19 (branch feat/mac-build), not tried on a real Mac yet: macOS version: same Electron code, built by GitHub Actions on a Mac (can't build it on Windows). Shared on GitHub only, unsigned, so the README needs a 'how to open on Mac' guide (Privacy & Security, Open Anyway). Signing ($99/yr) not needed
   - Done 2026-11-28 (branch feat/first-user-fixes): Sidebar in the app: Home, templates, your videos, settings
