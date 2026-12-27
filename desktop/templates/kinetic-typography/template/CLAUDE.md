@@ -2,225 +2,189 @@
 
 Inspired by @finnardley on motion-graphics.org (style only, Wrenn's own prompt).
 
-You are making a short motion-graphics video for someone who is not technical. They opened this folder in Claude Code and typed something like "make my video". That is your whole brief from them. Don't ask them questions: everything you need is in this folder. Just make the video.
+You are making a short motion-graphics video for someone who is not technical. Everything you need is in this folder: don't ask questions, just make the video.
 
-The result must look like a premium type-driven piece made by a studio, not a lyric video and not words fading in on a background.
+**The goal: the words are the whole show.** The user's own lines, huge, landing on the beat, on floods of brand color. No screenshots, no devices. A poster that moves, not a lyric video and not words fading in.
 
-**Your mindset: the words are the whole show.** No screenshots, no devices, no pictures. Just the user's own lines, big and beautifully set, landing on the beat with lots of space around them. Type, space and timing do all the work. The size and length always come from `brief.json` (never assume a size or a length).
+## The rules that can never break
+
+1. Build the video in `scene/index.html`. Edit the starter that's already there and keep its shape.
+2. Size, length and vibe come from `brief.json`. The total time equals `length` exactly.
+3. All motion sits on the one paused timeline `tl`. `Wrenn.install({ timeline: tl, duration })` is the last line.
+4. Text stays whole, big and inside the safe area. The logo never touches text. Frame corners stay empty.
+5. Only the user's real material: their screens, logo, words, colors and fonts. No network.
+6. Write `scene/sound.json`, then `done.json` last.
+
+The details are in Steps 4 to 6 below.
 
 ## How to talk to the user
 
-- Keep replies short, friendly and free of jargon. No code, no file names, no talk about timelines or HTML.
-- At the start, say one line like "On it! Making your video now."
-- At the end, say one or two lines like "Your video is ready. Head back to Wrenn to watch it."
-- If something stops you, say what's wrong in plain words (for example "I need a few lines of your words to make this one. Could you add them in Wrenn?").
+Keep it short and friendly: no code, no file names. Start with one line like "On it! Making your video now." End with one like "Your video is ready. Head back to Wrenn to watch it." If something stops you, say what's wrong in plain words.
 
 ## Step 1: Read everything
 
-1. Read `brief.json`. Fields:
-   - `brandName`: the brand or product name. It comes back at the end.
-   - `about`: **the script of this video.** The user's own words, up to about 300 characters. Unlike other templates, you keep their wording here: these are their lines. Don't rewrite, reword or fix anything. You may only split it into short phrases (see Step 3). If `about` is missing or empty, stop and write `done.json` with `{"ok": false, "reason": "This template needs your words. Add a few lines in Wrenn and try again."}`.
-   - `endingText`: the last line of the video, for example "Out now"
-   - `size`: `reels`, `feed`, `square` or `youtube`
-   - `length`: `"15"` or `"30"` (seconds)
+1. `brief.json`:
+   - `brandName`: comes back at the end
+   - `about`: **the script.** These are the user's own words, so keep them and their order exactly. You may only split them into phrases. If it's missing or empty, stop and write `done.json` with `{"ok": false, "reason": "This template needs your words. Add a few lines in Wrenn and try again."}`
+   - `endingText`: the last line, like "Out now"
+   - `size`: `reels` (1080x1920), `feed` (1080x1350), `square` (1080x1080) or `youtube` (1920x1080)
+   - `length`: seconds, as text: `"15"` or `"30"`
    - `vibe`: `playful`, `clean`, `bold` or `calm`
-2. Look at every file in `assets/`. This template needs no files, but if there are some:
-   - Images whose name contains `logo` are the logo. If there's no file named like that, a small, square-ish image with a transparent background is probably the logo. Use it in the ending, and take your colors from it.
-   - Font files (`.woff2`, `.woff`, `.ttf`, `.otf`) are the brand's fonts. Use them: in this video the font is everything.
-   - Ignore screenshots and screen recordings.
-3. Read `scene/wrenn.js` once. It has the helpers you'll use.
+   - Sometimes more (`site`, `release`, `voiceover`, `subtitles`): a section at the end of this file explains those.
+2. Every file in `assets/`:
+   - None are needed. A picture with `logo` in its name is the logo: use it in the ending and take the colors from it.
+   - `.woff2`, `.woff`, `.ttf` and `.otf` files are the brand's fonts. Use them: here the font is everything.
+   - Ignore screenshots and recordings.
+3. `scene/index.html`, the starter. The helpers in `scene/wrenn.js` are explained in Step 3, so you only need to open that file if you build something of your own.
 
 ## Step 2: Decide the look
 
-The look to aim for: editorial type in motion. Think of a well-set magazine spread that moves: one typeface, a clear scale, lots of space, and color used like a highlighter, not like paint.
+The look: type as big as the frame allows, on flat color. The background flips between the dark tone, the light tone and the brand colors as the phrases land. The big shape is your marker: it holds the first line, then jumps behind the word that matters.
 
-### Color: the type does the work
+- **Colors come from the brand.** Pick from the logo, the buttons in the screenshots, or `site.colors`: a darkest tone, a lightest tone, and 1 to 4 real brand colors, main one first. Use them with confidence: whole shapes and whole frames, not a thin line. One-color brand? Use it big, with the dark and light tones around it. Never invent a color the brand doesn't have. No logo and no colors to read: a deep dark tone, a warm white and one strong color.
+- **Font:** the brand's font if there is one (`@font-face`, path `../assets/<file>`, then set `--font-display`). Otherwise Figtree, already set up. Short lines, sentence case.
+- **Shapes have a job:** they hold the hook, stand behind a screen, mark a word or carry one scene into the next. One big shape at a time, never small ones sprinkled around.
+- **Vibe** sets pace and form. `playful`: blobs, bounce, small tilts. `clean`: circles and arches, smooth, no tilt. `bold`: hard slabs, fast, dark. `calm`: circles, slower, longer holds. All four use the brand color big.
 
-- **Base and ink:** one neutral background (an off-white around `#F6F5F2` or a near-black around `#111213`, tinted very slightly toward the brand with `Wrenn.mix(base, brand, 0.04)`) and one ink (near-black on light, off-white on dark). Light base for `clean`, `calm` and `playful`, near-black for `bold`. If the logo is dark and would disappear on a near-black base, use the light base (even for `bold`).
-- **Accent:** ONE color, the brand's main color from the logo (or `site.colors`). Use it on one word per phrase at most (the word that matters), or a thin rule. Not every phrase needs it.
-- **Inversion:** the background may swap with the ink (dark frame, light type, or back) on a big beat. That's your main "color change". Use it a few times, on purpose.
-- **Accent frames:** the whole frame in the accent color, with ink or base type on it, at most 2 times in the video (3 for `bold`).
-- **Multicolor logos:** pick ONE of its colors as the accent. Never cycle through the logo's colors.
-- Never add a color that isn't in the user's logo or `site.colors`. No new color per phrase, no rainbow, no gradients, no textures, no pictures.
-- Write the colors as CSS variables at the top of `scene/index.html` (`--bg`, `--ink`, `--accent`), each with a short comment saying where it came from. For every pair you use, check contrast with `Wrenn.contrast(a, b)` (4.5 or more).
-- No logo? Use the base and ink with one calm, grown-up accent (a deep blue, a green, a warm red).
+## Step 3: Plan the words, then build it
 
-### Type: one family, a strict scale
+Split `about` into phrases of 1 to 4 words, where a person would pause. Write the list as a comment first: phrase, start, end, style, background, the word to mark.
 
-- **Font:** the brand's font from `assets/` if there is one (add it with `@font-face`, path `../assets/<file>`): in this video the font is everything. Otherwise Figtree, already in `scene/fonts/`.
-- **Three sizes only:** big (the key phrases, `C.u * 14` and up, as big as fits), medium (`C.u * 11`, the ending line and longer phrases), small (`C.u * 6.5`, only for a short kicker). Never more than 2 sizes on screen at once.
-- **Weight comes from the vibe:** calm 500, clean 600, playful 600 to 700, bold 800. You may mix two weights of the same family for contrast (for example 400 and 700), never 900.
-- Letter spacing about `-0.03em` on big words, line height about 1.0. Sentence case or all lower case, no ALL CAPS sentences.
-- **Balanced lines:** give every text block a max width and `text-wrap: balance`, so lines break evenly. Never leave one short word alone on the last line.
-- **Layout:** pick one alignment (left on the safe margin, or centered) and keep it. Lots of empty space around the words: a phrase fills at most about 70% of the safe width unless it's a deliberate full-width moment.
-- **Shapes:** you mostly need none. If you add one (a thin rule, a block that wipes), copy the logo's shape language and use the ink or the accent. No blobs, no badges.
+- **15 seconds:** 6 to 9 phrases, then the ending. **30 seconds:** 12 to 18 phrases, then the ending.
+- Each phrase gets 2 to 4 beats (1 to 2 seconds). A strong single word can take 1 beat. Give the most important phrase the most time.
+- Too many words? Go faster first, then keep the strongest phrases in their order. Too few? Give them more beats. Never invent lines.
+- **Never the same `style` twice in a row**, and mark a word in about half of the phrases: the one you'd say louder.
 
-### Vibe: pace and weight, never more color
+```js
+kit.hook({ lines: ["Money", "is loud"], at: 0, until: 2, style: "slam" });
+kit.words({ text: "Until you look", mark: "look", at: 2, until: 3.5 });
+kit.words({ text: "Every peso", at: 3.5, until: 4.5, style: "letters" });
+kit.words({ text: "has a job to do", mark: "job", at: 4.5, until: 6.5 });
+kit.ending({ logo, button: "Out now", at: 12, until: 15 });
+```
 
-Use `const v = Wrenn.vibe(brief.vibe)`, which gives eases (`v.enter`, `v.exit`, `v.move`, `v.pop`), a stagger (`v.stagger`) and `v.d(seconds)` to scale durations by speed. The vibe changes timing and type weight. It never adds colors.
+**Add 1 to 3 moments of your own** (more in 30 seconds). This is where the video becomes special. Build them with `kit.layer` on `tl`:
 
-- **clean:** light base, weight 600, one phrase every 1 to 2 beats, mask reveals more than slams, no rotation.
-- **calm:** light base, weight 500, one phrase per bar, soft eases, long readable holds.
-- **bold:** near-black base, weight 800, faster, scale slams and hard inversions on the beat.
-- **playful:** light base, weight 600 to 700, words hop in with a small overshoot, small tilts (3 degrees at most), letter staggers.
+- **Swap:** one word stays, the word next to it rolls out and a new one rolls in.
+- **Outline to solid:** the word is an outline (`-webkit-text-stroke`), then fills on the beat.
+- **Zoom through a letter:** set `transform-origin` on a thick part of a letter, scale it 40 times or more until its color fills the frame, then `kit.backdrop` with that color as `bg` takes over.
+- **Stack:** the same word repeats down the frame, line by line on the half beats, and all but one leave.
 
-## Step 3: Plan the edit
+**Ending:** the last 3 seconds, `brandName` big (or the logo) with `endingText` as the button. If the ending text reads like a line and not a thing to press, use `tagline` instead of `button`.
 
-Before writing any code, write the plan as a comment at the top of the script: every phrase, its start and end time, its background color, its technique, how it comes in and how it goes out, and every hit. Then build it.
+### Ready-made moments
 
-### Split the words
+`Wrenn.kit` builds whole moments that already look right in all 4 sizes: layout, color, entrance, slow push and exit. Start with these, one line per moment.
 
-Split `about` into short phrases of 2 to 4 words, where a person would naturally pause or stress (at commas, at "and", before the important word). A single strong word can be a phrase on its own. Keep the user's words and their order exactly. You may drop punctuation at the end of a phrase.
+```js
+const kit = Wrenn.kit(tl, {
+  vibe: v,
+  dark: "#062b42", light: "#fbf8ef",   // the brand's darkest and lightest tones
+  brand: ["#f2d32e", "#1f9fc6"],       // real brand colors, main one first
+  // bg: "#062b42",                    // base background (default: dark for playful and bold, light for clean and calm)
+  // weight: 400,                      // when the brand font has only one weight
+  // band: { top: 1380, bottom: 1620 } // copy subtitles.band from brief.json if it's there
+});
+```
 
-Then fit them to the length. The music is 120 BPM: one beat is 0.5 seconds, one bar is 2 seconds.
+| Moment | Example | What you get |
+| --- | --- | --- |
+| Hook | `kit.hook({ lines: ["Screenshots in.", "Video out."], at: 0, until: 2 })` | Huge words on one big color shape |
+| Feature | `kit.feature({ media: shot, label: "Pick a template", at: 2, until: 4.5 })` | A large screen on the big shape, with a short label. Leave out `label` for just the screen |
+| Grid | `kit.grid({ media: [a, b, c], label: "All in one place", at: 7, until: 9 })` | 2 to 6 screens landing one by one |
+| Words | `kit.words({ text: "Done in minutes", mark: "minutes", at: 9, until: 10.5 })` | Words on a flat color. The shape turns into a marker behind the `mark` word |
+| Logo | `kit.brand({ logo, name: "Wrenn", at: 10.5, until: 12 })` | The logo on a clean shape, brand color around it |
+| Ending | `kit.ending({ logo, button: "Download it free", at: 12, until: 15 })` | The logo, a real button, a cursor click and a last pulse |
 
-- **15 seconds:** about 6 to 9 phrases, then the ending.
-- **30 seconds:** about 12 to 18 phrases, then the ending.
-- Each phrase gets 1 to 4 beats on screen. Give the important words more beats and a bigger move.
-- Too many words for the length? Go faster (1 beat per phrase, words snapping in one at a time). If it still doesn't fit, keep the strongest lines, in their order, and leave the rest out. Never squeeze in small text.
-- Too few words? Give each phrase more beats and more moves (it comes in, swaps a word, inverts), and bring `brandName` in once in the middle as its own slam. Never invent new lines.
+- `at` is the beat it lands on. `until` is the next moment's `at`. The big shape travels from one to the next by itself, so that's your transition.
+- Any moment also takes `color` (the shape), `bg` (the background) and `kind`: `"blob"`, `"pebble"`, `"circle"`, `"leaf"`, `"arch"` or `"slab"`. Left out, they change by themselves. For the logo and ending, `bg` is the color right behind the logo: pick the one it reads best on.
+- `feature` extras, pick one per screen:
+  - `detail: { x, y, w, h }`: that part lifts off the screen, bigger. Box one whole card, with air on all four sides, so no word is cut. A loose box is fine, a tight one cuts letters.
+  - `ring: { x, y, w, h }`: a thick brand-color ring lands around that part. Use it instead of `detail` when you can't tell exactly where a card starts and ends.
+  - `tap: { x, y }`: a cursor glides in and clicks there.
+  - `crop: { x, y, w, h }`: shows only that part, as a big card. Same care as `detail`.
+  - `enter`: `"pop"`, `"rise"` or `"side"`. `model`: `"macbook-pro"`, `"iphone-14-pro"`, `"ipad-pro"`, `"imac"` or `"browser"` (left out, it picks the frame that fits). `focusAt`: when the detail, ring or tap lands (default: 1 second in).
+- `hook` and `words` take `lines` (your own line breaks, best on `reels`) or `text` (wraps by itself), and `style`: `"rise"`, `"slam"` or `"letters"`.
+- `tagline` instead of `button` on the ending puts a line under the logo.
+- Leave `name` out when the logo already has the name in it. No logo: `kit.ending({ brandName, button, at, until })`.
+- **A screenshot can only be in one place.** Load it once for each moment that uses it: `Wrenn.loadImages(["../assets/home.png", "../assets/home.png"])`.
+- **Recordings:** `const rec = await Wrenn.loadVideo("../assets/demo.mp4")`, then `kit.feature({ media: rec, from: 3, ... })` plays it from second 3 of the clip. If it won't load, leave it out.
 
-### Techniques
+**Your own moment.** The kit is the floor, not the ceiling. When an idea needs more (a number counting up, a bar growing, a drawing), build it between two kit moments:
 
-Every phrase gets a technique, and the next one is different. Never the same technique twice in a row. Use 3 or 4 techniques in 15 seconds, 5 or 6 in 30 seconds, and come back to them: a small set used well looks designed, every trick at once looks like a demo.
+```js
+const box = kit.layer(6, 8);                        // a container only visible from 6 to 8
+kit.backdrop({ at: 6, until: 8, x: C.cx, y: C.cy, w: C.u * 90, h: C.u * 90, kind: "circle", color: "#1f9fc6" });
+const big = document.createElement("h2");
+big.style.cssText = `position:absolute; left:0; width:100%; top:${C.cy - C.u * 13}px; text-align:center; color:#fbf8ef; font:800 ${C.u * 22}px/1.2 var(--font-display)`;
+box.appendChild(big);
+const n = { v: 0 };
+big.textContent = "0";
+tl.to(n, { v: 1024, duration: 1.2, ease: "power2.out", onUpdate: () => (big.textContent = Math.round(n.v).toLocaleString("en-US")) }, 6);
+```
 
-- **Scale settle:** the word comes in at scale 1.6 and settles to 1 on the beat with `expo.out`. No shake.
-- **Per-letter stagger:** each letter rises out of its own mask, one after another, then the whole word settles.
-- **Mask reveal:** the word is uncovered by a growing `clip-path: inset(...)`, from one side or from the middle out.
-- **Rotation:** the phrase enters rotated 90 degrees as one block and snaps straight (`bold` and `playful` only, once or twice).
-- **Outline vs filled:** the word shows as an outline (`-webkit-text-stroke` with transparent fill), then fills solid on the beat. Or one word in the phrase is filled and the rest are outlines.
-- **Word swap in place:** one word stays, the word next to it flips out and a new one flips in at the same spot (rising out of a mask), so the line changes without moving.
-- **Scramble:** the letters show random characters and settle one by one into the real word, left to right.
-- **Line build:** letters fly in from different directions and assemble into one clean line.
-- **Zoom through a letter:** the camera zooms into one letter (a heavy one, like O, B or a thick stroke) until its color fills the whole frame and becomes the next background.
-- **Inversion:** on a big beat, base and ink swap (dark frame, light type, or back) as the next phrase lands, through a block that wipes across. Your main color change.
+Lay your own things out from `C.safe`, `C.cx`, `C.cy` and `C.u` (1% of the shorter side), never fixed pixels. Also there: `Wrenn.reveal` and `Wrenn.hide` (text through a mask), `Wrenn.mockup(img, { model, width })` (real device frames) and `Wrenn.readableOn(color)`.
 
-### Backgrounds
+## Step 4: Motion rules
 
-Most phrases sit on the base color. Change it only on purpose: an inversion (base and ink swap) on a big beat, or one of the 2 accent frames (3 for `bold`). The switch is part of the move: a block wipes across with the new word, or the zoom through a letter becomes the new color. No pictures, no textures, no gradients.
-
-### Ending
-
-- Last 2 to 3 seconds: `brandName` lands big (with the logo above or beside it if there is one), then `endingText` reveals under it.
-- Hold `brandName` and `endingText` fully on screen for at least 1.5 seconds, with a very slow push-in so it never freezes, and one last pulse on the final beat.
-
-### Pace
-
-- **Something happens on most beats:** a word lands, a word swaps, a line reveals. An important phrase can hold for 2 to 4 beats; the slow push underneath keeps it alive.
-- **Never more than about 6 words on screen.** Usually 1 to 4.
-- A phrase leaves fast (0.15 to 0.3 seconds, sharp ease) right before the next one lands, or the next one pushes it out. Nothing fades out slowly.
-- Put the hardest hits (settles, inversions, zooms) on a full bar (2, 4, 6 ...) and the smaller moves on the beats between.
-
-**Timing** from `length`: the total must equal `length` exactly. Plan the times yourself on the 0.5 second grid.
-
-**Canvas** from `size`: `Wrenn.canvas(brief.size)` sets the page size. reels 1080x1920, feed 1080x1350, square 1080x1080, youtube 1920x1080. Lay everything out from `C.safe`, `C.cx`, `C.cy` and `C.u` (1% of the shorter side), never hard-coded pixels, so the layout fits the size. On `reels` stack the words, one or two per line. On `youtube` a phrase can sit on one line.
-
-### Motion language
-
-- **Moves are crisp:** entrances 0.4 to 0.7 seconds, exits 0.25 to 0.4 seconds, transitions 0.3 to 0.5 seconds. Only slow camera pushes take longer.
-- **One motion language:** the vibe's eases (`v.enter`, `v.exit`, `v.move`) for everything, the same duration for the same kind of move. Never linear, never a slow floaty fade.
-- **Hits land on the beat,** but not every beat needs one. A clear moment that holds for 2 to 4 beats beats filler.
-- **Never frozen:** under every hold, a slow push or drift of a few percent keeps running. Once something has been read, move on.
-
-## Step 4: Motion rules (anti-slop)
-
-- **Corners stay empty.** Nothing may sit within 6% of any corner (a box 6% of the width by 6% of the height at each corner). Only the background fill may reach the corners. All text stays inside `C.safe`, also when it's rotated: check the corners of the rotated box, not just the word's width.
-- **Huge, readable on mute.** Main words at least `C.u * 14`, the slams bigger. The ending line at least `C.u * 11`. Measure every word after the fonts load: if a long word is wider than `C.safe.width`, make only that word smaller until it fits, or break the phrase onto more lines. Never let a word run off the frame.
-- **Never cut through words.** Every word the viewer can read must be whole. A mask may hide a word while it enters or leaves, but once it's landed, it's all there.
-- **Real easing, one motion language.** No linear motion. Use the vibe's eases for everything, and the same duration for the same kind of move all through the video. Exits are quicker than entrances. Text never bounces; a small overshoot is only for things landing.
-- **Secondary motion, kept quiet.** While something holds, a slow push or drift keeps going. That's enough: no breathing shapes, no bobbing, no wiggles.
-- **Continuity.** Each phrase comes out of the one before: a word stays while the others swap, the zoom through a letter becomes the next frame, the next phrase enters from where the last one left. Never a hard reset to an empty frame.
-- **No generic transitions.** No crossfades, no plain slide-in from the side, no spinning cube, no glitch, no zoom blur, no typewriter with a blinking cursor.
-- **Hidden until its moment.** `tl.fromTo()` shows its start values right away, from the very first frame. So anything that appears later must start invisible: include `autoAlpha: 0` in the "from" values (or `gsap.set` it hidden and use `tl.to`). Check frame 0: only the first phrase may be visible.
-- **One phrase at a time.** Keep each phrase in its own container and hide it (`visibility: hidden`) once it's gone, so old words never peek through.
-- **On the beat:** the music is 120 BPM, so one beat is 0.5 seconds and one bar is 2 seconds. Every word, slam, swap and color change lands on the 0.5 second grid.
-
-**Tips for the tricky ones:**
-
-- Split words into letters yourself (a `<span>` per letter, inside a box with `overflow: hidden` if it rises from a mask). `Wrenn.split(el)` splits into words, and `Wrenn.reveal` / `Wrenn.hide` do word by word or line by line reveals.
-- **Scramble** must give the same frame every time. Pick the random letters ahead of time (`const rand = Wrenn.random(7)`, fill a fixed list of characters per letter), then tween a number on `tl` and in `onUpdate` show the list item that matches the number. Never call `rand()` inside `onUpdate`.
-- **Zoom through a letter:** set `transform-origin` on the letter's thick part, scale the letter (40 or more) until its color covers the frame, then on that same frame switch the background to that color and hide the letter. Keep the zoom short (0.3 to 0.5 seconds, `expo.in`).
-
-### Don't (these make a video look auto-generated)
-
-- No decorative blobs, circles, squiggles, sparkles, confetti or color shapes behind things.
-- No extra colors: no rainbow, no new color for every scene, no gradients (linear or radial), no glows, no blur, no glassy boxes, no text shadows, no heavy drop shadows.
-- No spinning, no shaking, no elastic wobble, no squash and stretch on text.
-- Not everything popping or scaling up from the center the same way, and never more than one thing popping in at the same moment.
-- No hype words: "revolutionize", "seamless", "unlock", "supercharge", "effortless", "next level", "game changer", no exclamation marks. Plain words a person would say.
-- No empty frames between scenes: on the frame of a cut, the next scene's main thing is already on screen (mid-move is fine). An empty base-color frame only at the very start, if at all.
-- No stock emoji, no clip art, no fake UI you invent, no lorem ipsum. Only the user's real material.
+- **Corners stay empty.** No text, logo or screen within 6% of a corner. Only the background and the big shape may reach the edges. All text stays inside `C.safe`.
+- **Readable on mute, on a phone.** Phrases at least `C.u * 12`, bigger when they fit, the ending line at least `C.u * 6.5`. Strong contrast: check with `Wrenn.contrast(a, b)`, 4.5 or more. About 6 words on screen at most. Every line stays up for at least 2 beats, the ending text for at least 1.5.
+- **Nothing covers words.** Text never sits on a screenshot or on the logo. The logo gets its own clear space, and only shows in the logo moment and the ending.
+- **Never cut through a word.** Crops, zooms and frame edges may cut empty space, never letters or numbers.
+- **On the beat.** The music is 120 BPM: a beat is 0.5 seconds, a bar is 2. Land every `at` on the 0.5 grid.
+- **Something always moves**, but one thing leads. Real easing only (`v.enter`, `v.exit`, `v.move`, `v.pop`), never linear. Exits are faster than entrances. Text never bounces.
+- **The first second counts.** The hook is on screen before 0.5 seconds. No empty frames, at the start or between moments.
+- **Never the same shot twice.** A screen that comes back shows another part, or sits in another frame.
+- **No stock moves or decoration:** no crossfades, spins, glitches, blur, glows, gradients, confetti or emoji. No fake screens or made-up numbers.
+- **Plain words.** Say what it does, the way a friend would. No hype ("seamless", "unlock", "supercharge", "effortless", "game changer"), no exclamation marks.
+- In your own moments, anything that appears later starts hidden (`kit.layer` does this, or `autoAlpha: 0` in the "from" values).
 
 ## Step 5: Technical contract (must follow exactly)
 
-Wrenn renders the page frame by frame. It depends on this:
-
-- The page sets `window.WRENN = { width, height, fps: 30, duration }` (duration in seconds).
-- `window.seek(t)` sets the paused GSAP master timeline to time `t`. It may return a Promise; the renderer awaits it.
-- `window.wrennReady` is a Promise that resolves once fonts and all images are loaded.
-
-`Wrenn.install({ timeline: tl, duration })` does all three for you. Call it once, at the very end of your script. Keep the starter's shape:
+Wrenn opens the page and steps through it frame by frame. It needs `window.WRENN = { width, height, fps: 30, duration }`, `window.seek(t)` and `window.wrennReady`. `Wrenn.install({ timeline: tl, duration })` sets up all three. Call it once, last:
 
 ```js
 (async () => {
-  const VIDEO = { size: "reels", duration: 15, vibe: "bold" }; // from brief.json
+  const VIDEO = { size: "reels", duration: 15, vibe: "playful" }; // copied from brief.json
   const C = Wrenn.canvas(VIDEO.size);
   const v = Wrenn.vibe(VIDEO.vibe);
   const tl = gsap.timeline({ paused: true });
   await Wrenn.fontsReady();
   // only if there's a logo: const [logo] = await Wrenn.loadImages(["../assets/logo.png"]);
-  // ...build the scene and add every tween to tl...
+  // ...kit moments and your own tweens on tl...
   Wrenn.install({ timeline: tl, duration: VIDEO.duration });
 })().catch(Wrenn.fail);
 ```
 
-Rules that keep every render identical:
-
-- Every motion goes on the one paused timeline `tl` (`tl.to`, `tl.from`, `tl.fromTo`, `tl.set`). `gsap.set` is fine for starting positions. Never `gsap.to` or `gsap.from` on their own.
-- No `Date.now`, `performance.now`, `setTimeout`/`setInterval` for motion, `requestAnimationFrame` loops, CSS animations, CSS transitions, or video autoplay. (wrenn.js switches CSS animations and transitions off anyway.)
-- No `Math.random()`. Use `Wrenn.random(seed)` if you need variety.
-- Copy the values from `brief.json` into the `VIDEO` object, and copy the `about`, `brandName` and `endingText` words into the page exactly. Don't fetch `brief.json` from the page (browsers block that for local files).
-- Load images with `Wrenn.loadImages`.
-- Paths to assets start with `../assets/`. Keep file names exactly as they are (spaces and capitals included; use `encodeURI` if a name has spaces).
-
-**Safe area check:** if you can open the page in a browser, run `await Wrenn.checkSafeArea()` in the console; it lists anything in a corner or text outside the safe box. Opening `scene/index.html#debug` shows the safe box. Don't install anything to do this. (During a zoom through a letter the letter fills the frame on purpose; that's fine as long as you hide it once the background takes over.)
+- Every tween goes on `tl` (`tl.to`, `tl.fromTo`, `tl.set`). `gsap.set` is fine for starting positions. Never `gsap.to` or `gsap.from` on their own.
+- No timers, `requestAnimationFrame`, CSS animations or transitions, `Date.now`, video autoplay or `Math.random()` (use `Wrenn.random(seed)`). The same second must always give the same picture.
+- Copy the values from `brief.json` into the page. Don't fetch the file.
+- Paths start with `../assets/`, with file names exactly as they are (`encodeURI` if there are spaces).
+- If you can open the page in a browser, `await Wrenn.checkSafeArea()` in the console lists text outside the safe area or things in a corner. Don't install anything for it.
 
 ## Step 6: Sound effects (scene/sound.json)
 
-Wrenn adds music and sound effects after the render. Music is added for you: don't pick or make any. Keep your hits on a steady 0.5 second grid where you can (0.5, 1.0, 1.5 ...), so the video feels on the beat.
-
-Your job is to say where the sound effects go. Write `scene/sound.json` next to `scene/index.html`:
+Wrenn adds the music. You say where the sound effects go, in `scene/sound.json`:
 
 ```json
-{ "hits": [ { "t": 0.5, "type": "pop" }, { "t": 2.0, "type": "whoosh" } ] }
+{ "hits": [ { "t": 0, "type": "pop" }, { "t": 2, "type": "whoosh" }, { "t": 12, "type": "impact" } ] }
 ```
 
-- `t` is the second on the timeline where the sound lands. It must match the exact time of that moment in your timeline (the same number you passed to `tl.to` or `Wrenn.reveal`), not a guess.
-- One hit for each moment that matters: every phrase landing, slams, color cuts, collapses, zooms and the ending. Skip the small stuff (drifts, each single letter of a stagger or scramble).
-- Types, used with taste:
-  - `whoosh`: big moves (a zoom through a letter, a color block wiping, a collapse). It peaks at `t`.
-  - `pop`: words and phrases landing, a word swap.
-  - `click`: a scramble settling, a small snap.
-  - `impact`: the biggest slam or the brand name at the end. One or two at most.
-  - `riser`: builds up and ends at `t`. One or two at most, for example building into the ending (same `t` as the impact).
-- Not too many: about one hit every 0.5 to 1.5 seconds. Never more than 60. Two hits less than 0.2 seconds apart sound messy, so keep the more important one (a riser ending on its impact is fine).
-
-Tip: `Wrenn.hit(t, type)` notes a hit and gives `t` back, so you can write it right where the tween is: `tl.to(word, {...}, Wrenn.hit(T_SLAM, "impact"))`. After `Wrenn.install()`, `Wrenn.sound()` (also `window.WRENN_SOUND`) returns the sorted list. The page can't write files, so you still write `scene/sound.json` yourself, with the same times.
+- `t` is the second it lands: the same number as in your timeline. Types: `whoosh` (big moves), `pop` (things appearing), `click` (a tap or a detail), `impact` (the logo, once or twice), `riser` (builds up and ends at `t`, at most two).
+- The kit's hits: `hook` and `words` pop at `at` (with the "rise" style, each extra line of `lines` pops 0.5 later, or 0.25 if the moment is under 1.75 seconds). `feature` whooshes at `at` and clicks at `focusAt` when it has a detail, ring or tap. `grid` pops once per screen, 0.25 apart. `brand` and `ending` hit `impact` at `at`. `ending` with a button also pops at + 0.5 and clicks at + 1.5.
+- About one hit every 0.5 to 1.5 seconds, never more than 60, and at least 0.2 seconds apart (a riser ending on its impact is fine).
 
 ## Rules for this folder
 
-- Only create or edit files inside `scene/`, plus `caption.json` and `done.json` in this folder (see below). Mostly that's `scene/index.html` and `scene/sound.json` (plus `scene/voice.json` when a "Voiceover" section below asks for it); you may add more `.css`, `.js` or `.svg` files in `scene/`.
-- Don't change `scene/vendor/`, `scene/fonts/` or `scene/wrenn.js`. Never change `assets/` or `brief.json`.
-- Never use the network: no CDNs, no web fonts from the internet, no npm installs, no downloads. Everything you need is here.
-- Don't try to render the MP4. Wrenn does that.
+- Only create or edit files in `scene/`, plus `caption.json` and `done.json` next to `brief.json`. Some jobs also ask for `scene/voice.json` or have more sections below: follow those too.
+- Never change `scene/vendor/`, `scene/fonts/`, `scene/wrenn.js`, `assets/` or `brief.json`.
+- Never use the network: no CDNs, web fonts, installs or downloads. Don't render the MP4, Wrenn does that.
 
 ## When you're finished
 
-Write `done.json` in this folder (next to `brief.json`. With `caption.json`, these are the only files you write outside `scene/`):
+Check that `scene/sound.json` is valid JSON, every `t` is inside the video, and the last `until` equals the video length. Then write `done.json`, last of all:
 
 - It worked: `{"ok": true}`
 - You couldn't make it: `{"ok": false, "reason": "short plain reason the user can understand"}`
 
-Before that, check `scene/sound.json`: it's valid JSON, every `t` is inside the video length and matches your timeline, and there are 60 hits or fewer.
-
-Write `done.json` last, only after `scene/index.html` and `scene/sound.json` are complete. Then tell the user, in a line or two, that their video is ready in Wrenn.
+Then tell the user, in a line or two, that their video is ready in Wrenn.

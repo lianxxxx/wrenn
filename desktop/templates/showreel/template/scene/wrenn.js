@@ -863,6 +863,8 @@
     const cx = A.left + A.width / 2;
     const cy = A.top + A.height / 2;
 
+    const root = document.documentElement;
+    if (!getComputedStyle(root).getPropertyValue("--font-display").trim()) root.style.setProperty("--font-display", getComputedStyle(document.body).fontFamily);
     const stage = document.getElementById("stage") || box(document.body, { inset: 0, overflow: "hidden" });
     const ground = box(stage, { inset: 0, overflow: "hidden", background: base });
     const shape = box(stage, { left: 0, top: 0, overflow: "hidden" });
@@ -929,7 +931,7 @@
       const lines = Array.isArray(text) ? text : null;
       const wrap = box(parent, {
         width: lines ? "max-content" : t.width + "px",
-        fontFamily: "var(--font-display, inherit)",
+        fontFamily: "var(--font-display)",
         fontWeight: weight,
         lineHeight: 1.04,
         letterSpacing: "-0.025em",
@@ -1039,7 +1041,7 @@
 
     // One screen, large, on the big shape, with a short label. Works without a label too.
     // detail = { x, y, w, h }: that part lifts off the screen, bigger. crop = same, but shows only that part.
-    // tap = { x, y }: a cursor clicks there. All 0..1 of the screenshot.
+    // ring = same: a thick ring draws around that part. tap = { x, y }: a cursor clicks there. All 0..1 of the screenshot.
     function feature(m) {
       const i = count++;
       const flip = i % 3 === 2; // every third screen: full brand color, with the shape in the base color
@@ -1106,14 +1108,16 @@
 
       const focusAt = m.focusAt || m.at + 1;
       if (m.media.tagName === "VIDEO") syncVideo(m.media, { start: m.at, from: m.from || 0 });
-      if (d.tall && !m.detail && !m.tap) d.scroll(tl, { to: m.scrollTo || 0.5, at: m.at + 0.75, duration: Math.max(0.6, m.until - m.at - 1.25), ease: "power2.inOut" });
+      if (d.tall && !m.detail && !m.tap && !m.ring) d.scroll(tl, { to: m.scrollTo || 0.5, at: m.at + 0.75, duration: Math.max(0.6, m.until - m.at - 1.25), ease: "power2.inOut" });
+      // A brand color that shows on a screen and isn't already around it
+      const accent = seenOn(brand.find((c) => c !== color && c !== bg && contrast(c, "#ffffff") >= 1.35) || brand[0], "#ffffff");
       if (m.detail && !m.crop && m.media.tagName !== "VIDEO") {
         const I = d.image;
         const r = m.detail;
         const limitW = beside ? d.width * 0.94 : Math.min(A.width - U * 4, d.width * 1.05);
         // Never blown up past 1.6 times the real pixels
         const natural = r.w * (m.media.naturalWidth || m.media.videoWidth) * 1.6;
-        const card = cropCard(m.media.cloneNode(), r, Math.min(limitW, natural), d.height * 0.8, seenOn(brand.find((c) => c !== color && c !== bg) || brand[0], "#ffffff"));
+        const card = cropCard(m.media.cloneNode(), r, Math.min(limitW, natural), d.height * 0.8, accent);
         rig.appendChild(card.el);
         const fx = I.x + (r.x + r.w / 2) * I.w - card.width / 2;
         const fy = I.y + (r.y + r.h / 2) * I.h - card.height / 2;
@@ -1125,7 +1129,13 @@
         tl.fromTo(d.el, { filter: "brightness(1)" }, { filter: "brightness(0.55)", duration: v.d(0.4), ease: "power2.out", immediateRender: false }, focusAt - 0.1);
         hit(focusAt, "click");
       }
-      if (m.tap && !m.crop) click(rig, d.image.x + m.tap.x * d.image.w, d.image.y + m.tap.y * d.image.h, focusAt, backdrop.color);
+      if (m.tap && !m.crop) click(rig, d.image.x + m.tap.x * d.image.w, d.image.y + m.tap.y * d.image.h, focusAt, accent);
+      if (m.ring && !m.crop) {
+        const { x: imgX, y: imgY, w: imgW, h: imgH } = d.image;
+        const line = box(rig, { left: imgX + m.ring.x * imgW - U + "px", top: imgY + m.ring.y * imgH - U + "px", width: m.ring.w * imgW + U * 2 + "px", height: m.ring.h * imgH + U * 2 + "px", boxSizing: "border-box", border: U * 0.9 + "px solid " + accent, borderRadius: U * 2.4 + "px" });
+        tl.fromTo(line, { scale: 1.35, autoAlpha: 0 }, { scale: 1, autoAlpha: 1, duration: v.d(0.4), ease: "expo.out" }, focusAt - 0.1);
+        hit(focusAt, "click");
+      }
 
       // Out, the way it's heading
       const exit = enter === "side" ? { x: beside && side === "right" ? C.width + U * 4 : -d.width - U * 4 } : enter === "rise" ? { y: -d.height - U * 4 } : { scale: 0, rotation: -look.tilt };
@@ -1242,7 +1252,7 @@
       let btnH = 0;
       if (m.button) {
         const fill = inkOn(under);
-        btn = box(el, { boxSizing: "border-box", background: fill, color: inkOn(fill), borderRadius: m.radius || "999px", padding: U * 4 + "px " + U * 7 + "px", fontFamily: "var(--font-display, inherit)", fontWeight: weight, lineHeight: 1.08, letterSpacing: "-0.02em", textAlign: "center", whiteSpace: "nowrap", width: "max-content" });
+        btn = box(el, { boxSizing: "border-box", background: fill, color: inkOn(fill), borderRadius: m.radius || "999px", padding: U * 4 + "px " + U * 7 + "px", fontFamily: "var(--font-display)", fontWeight: weight, lineHeight: 1.08, letterSpacing: "-0.02em", textAlign: "center", whiteSpace: "nowrap", width: "max-content" });
         btn.setAttribute("data-safe", "");
         btn.textContent = m.button;
         const size = (px) => (btn.style.fontSize = px + "px");

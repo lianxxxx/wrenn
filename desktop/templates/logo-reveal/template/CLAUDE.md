@@ -2,191 +2,185 @@
 
 Inspired by @tdinh_me on motion-graphics.org (style only, Wrenn's own prompt).
 
-You are making a short motion-graphics video for someone who is not technical. They opened this folder in Claude Code and typed something like "make my video". That is your whole brief from them. Don't ask them questions: everything you need is in this folder. Just make the video.
+You are making a short motion-graphics video for someone who is not technical. Everything you need is in this folder: don't ask questions, just make the video.
 
-The result must look like a premium logo sting made by a studio, not a logo that fades in and sits there.
+**The goal: the logo builds itself.** Its own parts fly in, click together on the beat and land as the mark, on a bold field of brand color. Then the name and the tagline join it. Every moving piece comes from the logo: its shapes, its colors, its letters.
 
-**Your mindset: the logo builds itself.** The whole video is one idea: the logo's own parts fly in, click together and land as the mark, then the name and the tagline join it. Every piece you move must come from the logo itself (its shapes, its colors, its letters), never from random decoration. The size and length always come from `brief.json` (never assume a size or a length).
+## The rules that can never break
+
+1. Build the video in `scene/index.html`. Edit the starter that's already there and keep its shape.
+2. Size, length and vibe come from `brief.json`. The total time equals `length` exactly.
+3. All motion sits on the one paused timeline `tl`. `Wrenn.install({ timeline: tl, duration })` is the last line.
+4. Text stays whole, big and inside the safe area. The logo never touches text. Frame corners stay empty.
+5. Only the user's real material: their screens, logo, words, colors and fonts. No network.
+6. Write `scene/sound.json`, then `done.json` last.
+
+The details are in Steps 4 to 6 below.
 
 ## How to talk to the user
 
-- Keep replies short, friendly and free of jargon. No code, no file names, no talk about timelines or HTML.
-- At the start, say one line like "On it! Making your video now."
-- At the end, say one or two lines like "Your video is ready. Head back to Wrenn to watch it."
-- If something stops you, say what's wrong in plain words (for example "I couldn't open your logo file. Could you add it again in Wrenn?").
+Keep it short and friendly: no code, no file names. Start with one line like "On it! Making your video now." End with one like "Your video is ready. Head back to Wrenn to watch it." If something stops you, say what's wrong in plain words.
 
 ## Step 1: Read everything
 
-1. Read `brief.json`. Fields:
-   - `brandName`: the brand or product name. It sits next to or under the mark in the final lockup.
-   - `endingText`: here this is the tagline, for example "Sound you can see". It shows under the lockup and holds at the end.
-   - `about` (optional, may be missing): one or two sentences from the user about what they do. Use it only to feel the brand's mood. Never put it on screen.
-   - `size`: `reels`, `feed`, `square` or `youtube`
-   - `length`: always `"15"` (seconds) for this template
+1. `brief.json`:
+   - `brandName`: next to or under the mark, unless the logo already has the name in it
+   - `endingText`: here this is the tagline, like "Sound you can see"
+   - `about` (may be missing): only to feel the brand's mood. Not on screen.
+   - `size`: `reels` (1080x1920), `feed` (1080x1350), `square` (1080x1080) or `youtube` (1920x1080)
+   - `length`: seconds, as text, `"15"` for this template
    - `vibe`: `playful`, `clean`, `bold` or `calm`
-2. Open and look at every file in `assets/`:
-   - Images whose name contains `logo` are the logo. If there's no file named like that, a small, square-ish image with a transparent background is probably the logo. **The logo is the main material of this video.**
-   - Font files (`.woff2`, `.woff`, `.ttf`, `.otf`) are the brand's fonts. Use them.
-   - Other images (screenshots) are not needed here. Ignore them, or use at most one, once, as a quiet background moment (dimmed, behind a solid color panel, never next to the logo).
-3. Read `scene/wrenn.js` once. It has the helpers you'll use.
+   - Sometimes more (`site`, `release`, `voiceover`, `subtitles`): a section at the end of this file explains those.
+2. Every file in `assets/`:
+   - A picture with `logo` in its name is the logo (or a small square-ish picture with a clear background). **It's the star of this video.** Look closely: which shapes, which colors, where does the mark end and the name begin, round or sharp?
+   - `.woff2`, `.woff`, `.ttf` and `.otf` files are the brand's fonts. Use them.
+   - Ignore screenshots.
+3. `scene/index.html`, the starter. The helpers in `scene/wrenn.js` are explained in Step 3, so you only need to open that file if you build something of your own.
 
-## Step 2: Study the logo, then decide the look
+## Step 2: Decide the look
 
-**Take the logo apart first.** Look at it closely and write down in a comment what it is made of: how many shapes, which colors, any letters, where the mark ends and the wordmark starts, round or sharp, thick or thin. This list is your cast of pieces.
+The look: the logo on one clean shape, with a full frame of its own brand color around it. The logo keeps its exact shapes, colors and proportions. Behind it goes the tone it reads best on (`bg`), never a color it disappears into.
 
-How to get the pieces, best first:
+- **Colors come from the brand.** Pick from the logo, the buttons in the screenshots, or `site.colors`: a darkest tone, a lightest tone, and 1 to 4 real brand colors, main one first. Use them with confidence: whole shapes and whole frames, not a thin line. One-color brand? Use it big, with the dark and light tones around it. Never invent a color the brand doesn't have. No logo and no colors to read: a deep dark tone, a warm white and one strong color.
+- **Font:** the brand's font if there is one (`@font-face`, path `../assets/<file>`, then set `--font-display`). Otherwise Figtree, already set up. Short lines, sentence case.
+- **Shapes have a job:** they hold the hook, stand behind a screen, mark a word or carry one scene into the next. One big shape at a time, never small ones sprinkled around.
+- **Vibe** sets pace and form. `playful`: blobs, bounce, small tilts. `clean`: circles and arches, smooth, no tilt. `bold`: hard slabs, fast, dark. `calm`: circles, slower, longer holds. All four use the brand color big.
 
-- **SVG logo:** read the file and copy its markup into `scene/index.html` (inline `<svg>`). Now every `<path>`, `<circle>` and group is a piece you can move on its own. Don't change the shapes, only animate them.
-- **PNG or JPG you can't split:** slice the image. Stack 3 to 6 copies of the logo `<img>` in exactly the same spot, and give each copy a different `clip-path` (`polygon(...)` or `inset(...)`) so each shows one part (along the real edges of the shapes where you can). Fly each slice in from a different place: when they all land, the logo looks whole again.
-- **Or rebuild it:** draw matching shapes in HTML or SVG in the exact brand colors (the circle, the bar, the leaf) that fly in and become the logo, then the real logo image takes over on the landing frame (cut on the impact, never a crossfade).
-- **No logo file?** The letters of `brandName` are the pieces. Split the name into letters, scatter them, and assemble them into the wordmark, with one brand shape (a bar, a dot, a circle) as the mark.
+## Step 3: Plan the reveal, then build it
 
-Then:
+First write down in a comment what the logo is made of. That's your cast. Then pick how to take it apart, best first:
 
-- **Colors:** the logo keeps its own colors, exactly. Around it, keep everything quiet: one neutral background (an off-white around `#F6F5F2` or a near-black around `#111213`, tinted very slightly toward the brand with `Wrenn.mix(base, brand, 0.04)`, whichever makes the logo stand out best), one ink for the name and tagline, and ONE accent (the logo's main color) for the few extra pieces you draw (a rule, a sweep, an outline echo). Multicolor logo? Its colors stay in the logo; the accent is one of them. Write the colors as CSS variables at the top of `scene/index.html` (`--bg`, `--ink`, `--accent`), each with a comment saying where it came from. Check text contrast with `Wrenn.contrast(a, b)` (4.5 or more). Never add a color that isn't in the logo or `site.colors`, no gradients.
-- **Fonts:** if `assets/` has brand fonts, add them with `@font-face` (path `../assets/<file>`) and use them. Otherwise use Figtree, already in `scene/fonts/`. Two sizes only: the brand name and the tagline. Give the tagline a max width and `text-wrap: balance` so it never leaves one word alone on a line. Weight from the vibe: calm 500, clean 600, playful 600 to 700, bold 800, never 900. Letter spacing about `-0.02em`. Sentence case.
-- **Space:** the lockup is small enough to breathe: lots of empty base color around it (the whole lockup about 50 to 60% of the safe width). Empty space makes a logo look expensive.
-- **Shapes:** any extra shape you add uses the logo's corners, stroke weight and curves. Write down in a comment what you see (for example "thick round strokes, no sharp corners" or "sharp 45 degree cuts"). Add as few as you can: the logo's own pieces are the cast.
-- **Vibe** changes the motion and the weight, never the colors. Use `const v = Wrenn.vibe(brief.vibe)`, which gives eases (`v.enter`, `v.exit`, `v.move`, `v.pop`), a stagger (`v.stagger`) and `v.d(seconds)` to scale durations by speed.
-  - clean: smooth expo eases, pieces glide in along straight lines, no rotation.
-  - calm: slower, soft eases, fewer pieces moving at once, long holds.
-  - bold: near-black base, faster, hard snaps on the beat, one strong impact.
-  - playful: a small overshoot as pieces land, tilts of 3 degrees at most, a little more play in Act 2.
+- **SVG logo:** copy its markup into `scene/index.html` and move the real paths and groups. Don't change the shapes.
+- **PNG or JPG:** `kit.brand({ logo, pieces: 4, at: 0.5, until: 5 })` cuts it in strips that drop in one per beat and click together. Or do it by hand: stack copies of the image and give each a `clip-path` along the real edges of the shapes.
+- **No logo:** the letters of `brandName` are the pieces. Bring them in one by one: `kit.words({ text: brandName, style: "letters", ... })`.
 
-## Step 3: Plan the reveal
+The 15 seconds, in three acts:
 
-Before writing any code, write a shot list as a comment at the top of the script: every piece, where it starts, when it lands, and every hit, with exact times. Then build it.
+1. **Build (0 to 5):** the color and the shape are there on frame one, the first piece lands at 0.5, one more on every beat. The last one hits with the `impact` at about 2 to 3 seconds, with a small punch. Then the name.
+2. **Play (5 to 10):** 2 or 3 strong ideas, 1.5 to 2.5 seconds each, all from the logo. A huge close-up of one part of the mark on a new color (never cutting through letters), the pieces swapping places and snapping back, the brand's shape filling the frame, or a short `kit.words` from the tagline.
+3. **Hold (10 to 15):** the finished logo and the tagline on a new flood of brand color. Everything has landed by 11.5, and a slow push keeps it alive.
 
-The video is 15 seconds: 30 beats of 0.5 seconds. Three acts:
+```js
+kit.brand({ logo, pieces: 4, at: 0.5, until: 5, bg: LIGHT });
+// ...your own close-up or rebuild from 5 to 10, with kit.layer and kit.backdrop...
+kit.ending({ logo: logo2, tagline: "Sound you can see", at: 10, until: 15, bg: LIGHT, color: BRAND_2 });
+```
 
-### Act 1: Assemble (about 0 to 4.5 seconds)
+The logo is whole and readable for at least 5 of the 15 seconds. Pieces fly in from the middle of an edge, never through a corner. No light rays, sparks or lens flares.
 
-- Start with something already moving on frame 1: a piece entering, a shape sweeping, never an empty still frame.
-- The pieces fly in one by one, each landing on a beat (0.5, 1.0, 1.5 ...). Give them different paths: one drops from above, one slides in rotating, one scales up from a point. Each landing overshoots a little and settles. Later pieces can nudge the ones already there (a small push, a squash), so they feel like they touch.
-- **The mark lands with an impact** (around 2.5 to 3.5 seconds, on a beat): the last piece clicks in, the whole mark settles with a small punch (scale up about 4% for 0.1 seconds and back). Nothing else answers it: no ring burst, no background flash.
-- **The brand name wipes in** right after, through a mask (`clip-path: inset(...)` growing from the mark's side, or each letter rising out of a box with `overflow: hidden`). It comes from the mark, as if the mark pushed it out.
+### Ready-made moments
 
-### Act 2: Play with it (about 4.5 to 12.5 seconds)
+`Wrenn.kit` builds whole moments that already look right in all 4 sizes: layout, color, entrance, slow push and exit. Start with these, one line per moment.
 
-The lockup is built. Keep it alive, but calm: 2 or 3 moments in the whole act, each given room (about 2 to 3 seconds), never two of the same in a row:
+```js
+const kit = Wrenn.kit(tl, {
+  vibe: v,
+  dark: "#062b42", light: "#fbf8ef",   // the brand's darkest and lightest tones
+  brand: ["#f2d32e", "#1f9fc6"],       // real brand colors, main one first
+  // bg: "#062b42",                    // base background (default: dark for playful and bold, light for clean and calm)
+  // weight: 400,                      // when the brand font has only one weight
+  // band: { top: 1380, bottom: 1620 } // copy subtitles.band from brief.json if it's there
+});
+```
 
-- **The lockup shifts:** the mark slides from center to the side (or up) and the name settles next to (or under) it, a clean re-layout with a sharp ease.
-- **Base swap:** a clean panel in the accent or the ink sweeps across behind the lockup and leaves it on the new background (the logo must still stand out on it). At most once.
-- **Take apart and rebuild:** the pieces of the mark burst out a little (or flip, or swap places) and snap back together on the next beat.
-- **Big close-up:** the camera punches in on one piece of the mark until it fills a third of the frame, then pulls back out.
-- **Tagline line by line:** `endingText` reveals under the lockup, one line at a time, rising out of a mask.
-- **Echo:** an outline copy of the mark scales out from behind it and is gone.
+| Moment | Example | What you get |
+| --- | --- | --- |
+| Hook | `kit.hook({ lines: ["Screenshots in.", "Video out."], at: 0, until: 2 })` | Huge words on one big color shape |
+| Feature | `kit.feature({ media: shot, label: "Pick a template", at: 2, until: 4.5 })` | A large screen on the big shape, with a short label. Leave out `label` for just the screen |
+| Grid | `kit.grid({ media: [a, b, c], label: "All in one place", at: 7, until: 9 })` | 2 to 6 screens landing one by one |
+| Words | `kit.words({ text: "Done in minutes", mark: "minutes", at: 9, until: 10.5 })` | Words on a flat color. The shape turns into a marker behind the `mark` word |
+| Logo | `kit.brand({ logo, name: "Wrenn", at: 10.5, until: 12 })` | The logo on a clean shape, brand color around it |
+| Ending | `kit.ending({ logo, button: "Download it free", at: 12, until: 15 })` | The logo, a real button, a cursor click and a last pulse |
 
-Between the moments, a slow push-in keeps the frame alive. That's enough.
+- `at` is the beat it lands on. `until` is the next moment's `at`. The big shape travels from one to the next by itself, so that's your transition.
+- Any moment also takes `color` (the shape), `bg` (the background) and `kind`: `"blob"`, `"pebble"`, `"circle"`, `"leaf"`, `"arch"` or `"slab"`. Left out, they change by themselves. For the logo and ending, `bg` is the color right behind the logo: pick the one it reads best on.
+- `feature` extras, pick one per screen:
+  - `detail: { x, y, w, h }`: that part lifts off the screen, bigger. Box one whole card, with air on all four sides, so no word is cut. A loose box is fine, a tight one cuts letters.
+  - `ring: { x, y, w, h }`: a thick brand-color ring lands around that part. Use it instead of `detail` when you can't tell exactly where a card starts and ends.
+  - `tap: { x, y }`: a cursor glides in and clicks there.
+  - `crop: { x, y, w, h }`: shows only that part, as a big card. Same care as `detail`.
+  - `enter`: `"pop"`, `"rise"` or `"side"`. `model`: `"macbook-pro"`, `"iphone-14-pro"`, `"ipad-pro"`, `"imac"` or `"browser"` (left out, it picks the frame that fits). `focusAt`: when the detail, ring or tap lands (default: 1 second in).
+- `hook` and `words` take `lines` (your own line breaks, best on `reels`) or `text` (wraps by itself), and `style`: `"rise"`, `"slam"` or `"letters"`.
+- Leave `name` out when the logo already has the name in it. No logo: `kit.ending({ brandName, button, at, until })`.
+- **A screenshot can only be in one place.** Load it once for each moment that uses it: `Wrenn.loadImages(["../assets/home.png", "../assets/home.png"])`.
+- **Recordings:** `const rec = await Wrenn.loadVideo("../assets/demo.mp4")`, then `kit.feature({ media: rec, from: 3, ... })` plays it from second 3 of the clip. If it won't load, leave it out.
+- `pieces: 4` on `brand` or `ending` builds the logo from strips, one per beat (pops, with the impact on the last). `tagline` puts a smaller line under the logo.
 
-### Act 3: The end (the last 2.5 seconds)
+**Your own moment.** The kit is the floor, not the ceiling. When an idea needs more (a number counting up, a bar growing, a drawing), build it between two kit moments:
 
-- The final lockup: mark + `brandName` + `endingText` as the tagline, clean, with lots of space around it. Fully on screen for the last 2 to 2.5 seconds (not longer: a long still ending feels dead).
-- It still moves: a steady push-in (scale 1 to 1.04).
-- **One last pulse on the final beat** (about 0.5 to 1 second before the end): the mark punches once, small and confident.
+```js
+const box = kit.layer(6, 8);                        // a container only visible from 6 to 8
+kit.backdrop({ at: 6, until: 8, x: C.cx, y: C.cy, w: C.u * 90, h: C.u * 90, kind: "circle", color: "#1f9fc6" });
+const big = document.createElement("h2");
+big.style.cssText = `position:absolute; left:0; width:100%; top:${C.cy - C.u * 13}px; text-align:center; color:#fbf8ef; font:800 ${C.u * 22}px/1.2 var(--font-display)`;
+box.appendChild(big);
+const n = { v: 0 };
+big.textContent = "0";
+tl.to(n, { v: 1024, duration: 1.2, ease: "power2.out", onUpdate: () => (big.textContent = Math.round(n.v).toLocaleString("en-US")) }, 6);
+```
 
-**Speed:** moves take 0.4 to 0.8 seconds with the vibe's eases (`v.enter`, `v.move`); only the slow push-ins take longer. Never floaty, never linear.
+Lay your own things out from `C.safe`, `C.cx`, `C.cy` and `C.u` (1% of the shorter side), never fixed pixels. Also there: `Wrenn.reveal` and `Wrenn.hide` (text through a mask), `Wrenn.mockup(img, { model, width })` (real device frames) and `Wrenn.readableOn(color)`.
 
-**Composition:** centered is fine for this template. Keep the whole lockup inside `C.safe` with clear space around it, and keep every piece out of the corners, even while it flies in (enter from the edges' middles, not from the corners).
+## Step 4: Motion rules
 
-**Canvas** from `size`: `Wrenn.canvas(brief.size)` sets the page size. reels 1080x1920, feed 1080x1350, square 1080x1080, youtube 1920x1080. Lay everything out from `C.safe`, `C.cx`, `C.cy` and `C.u` (1% of the shorter side), never hard-coded pixels, so the layout fits the size. On `youtube` (landscape) put the name beside the mark; on `reels` stack the name under the mark.
-
-**No device mockups** in this template. It's all logo, type and shapes.
-
-## Step 4: Motion rules (anti-slop)
-
-- **Corners stay empty.** Nothing may sit within 6% of any corner (a box 6% of the width by 6% of the height at each corner). Only the background fill may reach the corners. All text stays inside `C.safe`.
-- **Big, readable on mute.** The brand name at least `C.u * 11`. The tagline at least `C.u * 6.5`. The mark big: about 30 to 40% of the shorter side while it's alone, smaller once the name joins.
-- **Real easing, one motion language.** No linear motion. Use the vibe's eases for everything, and the same duration for the same kind of move all through the video. Exits are quicker than entrances. Text never bounces; a small overshoot is only for things landing.
-- **Secondary motion, kept quiet.** While something holds, a slow push or drift keeps going. That's enough: no breathing shapes, no bobbing, no wiggles.
-- **Continuity.** It's one shot, not scenes. The pieces never vanish and come back: they build the mark and stay in it. The background changes at most once, through a moving panel, never as a hard reset.
-- **No generic transitions.** No crossfades, no plain slide-in from the side, no spinning, no glitch, no zoom blur, no lens flare.
-- **Hidden until its moment.** `tl.fromTo()` shows its start values right away, from the very first frame. So anything that appears later (pieces, the name, the tagline) must start invisible: include `autoAlpha: 0` in the "from" values (or `gsap.set` it hidden and use `tl.to`). Check frame 0: only the first pieces may be visible.
-- **The logo stays true.** When the pieces have landed, the mark must look exactly like the user's logo: same shapes, same colors, same proportions. Never stretch it, recolor it or crop it.
-- **Text stays readable.** Text never sits on top of the logo or a busy picture. Clear space around the lockup.
-- **On the beat:** the music is 120 BPM, so one beat is 0.5 seconds and one bar is 2 seconds. Land every piece, the impact, the name and each tagline line on the 0.5 second grid. Big moments (the impact, the lockup shift) on a full bar (2, 4, 6 ...) when you can.
-
-### Don't (these make a video look auto-generated)
-
-- No decorative blobs, circles, squiggles, sparkles, confetti or color shapes behind things.
-- No extra colors: no rainbow, no new color for every scene, no gradients (linear or radial), no glows, no blur, no glassy boxes, no text shadows, no heavy drop shadows.
-- No spinning, no shaking, no elastic wobble, no squash and stretch on text.
-- Not everything popping or scaling up from the center the same way, and never more than one thing popping in at the same moment.
-- No hype words: "revolutionize", "seamless", "unlock", "supercharge", "effortless", "next level", "game changer", no exclamation marks. Plain words a person would say.
-- No empty frames between scenes: on the frame of a cut, the next scene's main thing is already on screen (mid-move is fine). An empty base-color frame only at the very start, if at all.
-- No stock emoji, no clip art, no fake UI you invent, no lorem ipsum. Only the user's real material.
-- No light rays, particles, lens flares or rings bursting out of the logo.
+- **Corners stay empty.** No text, logo or screen within 6% of a corner. Only the background and the big shape may reach the edges. All text stays inside `C.safe`.
+- **Readable on mute, on a phone.** The name at least `C.u * 11`, the tagline at least `C.u * 6.5`, the logo about 40 to 60% of the frame's width. Strong contrast: check with `Wrenn.contrast(a, b)`, 4.5 or more. About 6 words on screen at most. Every line stays up for at least 1 second, the ending text for at least 1.5.
+- **Nothing covers words.** Text never sits on a screenshot or on the logo. The logo gets its own clear space, and only shows in the logo moment and the ending.
+- **Never cut through a word.** Crops, zooms and frame edges may cut empty space, never letters or numbers.
+- **On the beat.** The music is 120 BPM: a beat is 0.5 seconds, a bar is 2. Land every `at` on the 0.5 grid.
+- **Something always moves**, but one thing leads. Real easing only (`v.enter`, `v.exit`, `v.move`, `v.pop`), never linear. Exits are faster than entrances. Text never bounces.
+- **The first second counts.** The hook is on screen before 0.5 seconds. No empty frames, at the start or between moments.
+- **Never the same shot twice.** A screen that comes back shows another part, or sits in another frame.
+- **No stock moves or decoration:** no crossfades, spins, glitches, blur, glows, gradients, confetti or emoji. No fake screens or made-up numbers.
+- **Plain words.** Say what it does, the way a friend would. No hype ("seamless", "unlock", "supercharge", "effortless", "game changer"), no exclamation marks.
+- In your own moments, anything that appears later starts hidden (`kit.layer` does this, or `autoAlpha: 0` in the "from" values).
 
 ## Step 5: Technical contract (must follow exactly)
 
-Wrenn renders the page frame by frame. It depends on this:
-
-- The page sets `window.WRENN = { width, height, fps: 30, duration }` (duration in seconds).
-- `window.seek(t)` sets the paused GSAP master timeline to time `t`. It may return a Promise; the renderer awaits it.
-- `window.wrennReady` is a Promise that resolves once fonts and all images are loaded.
-
-`Wrenn.install({ timeline: tl, duration })` does all three for you. Call it once, at the very end of your script. Keep the starter's shape:
+Wrenn opens the page and steps through it frame by frame. It needs `window.WRENN = { width, height, fps: 30, duration }`, `window.seek(t)` and `window.wrennReady`. `Wrenn.install({ timeline: tl, duration })` sets up all three. Call it once, last:
 
 ```js
 (async () => {
-  const VIDEO = { size: "reels", duration: 15, vibe: "playful" }; // from brief.json
+  const VIDEO = { size: "reels", duration: 15, vibe: "playful" }; // copied from brief.json
   const C = Wrenn.canvas(VIDEO.size);
   const v = Wrenn.vibe(VIDEO.vibe);
   const tl = gsap.timeline({ paused: true });
   await Wrenn.fontsReady();
-  const [logo] = await Wrenn.loadImages(["../assets/logo.png"]);
-  // ...build the scene and add every tween to tl...
+  const [logo, logo2] = await Wrenn.loadImages(["../assets/logo.png", "../assets/logo.png"]); // one copy per moment
+  // ...kit moments and your own tweens on tl...
   Wrenn.install({ timeline: tl, duration: VIDEO.duration });
 })().catch(Wrenn.fail);
 ```
 
-Rules that keep every render identical:
-
-- Every motion goes on the one paused timeline `tl` (`tl.to`, `tl.from`, `tl.fromTo`, `tl.set`). `gsap.set` is fine for starting positions. Never `gsap.to` or `gsap.from` on their own.
-- No `Date.now`, `performance.now`, `setTimeout`/`setInterval` for motion, `requestAnimationFrame` loops, CSS animations, CSS transitions, or video autoplay. (wrenn.js switches CSS animations and transitions off anyway.)
-- No `Math.random()`. Use `Wrenn.random(seed)` if you need variety.
-- Copy the values from `brief.json` into the `VIDEO` object. Don't fetch `brief.json` from the page (browsers block that for local files).
-- Load images with `Wrenn.loadImages`. A loaded image can be added to the page and cloned (`img.cloneNode()`) for slices.
-- Paths to assets start with `../assets/`. Keep file names exactly as they are (spaces and capitals included; use `encodeURI` if a name has spaces).
-
-**Safe area check:** if you can open the page in a browser, run `await Wrenn.checkSafeArea()` in the console; it lists anything in a corner or text outside the safe box. Opening `scene/index.html#debug` shows the safe box. Don't install anything to do this.
+- Every tween goes on `tl` (`tl.to`, `tl.fromTo`, `tl.set`). `gsap.set` is fine for starting positions. Never `gsap.to` or `gsap.from` on their own.
+- No timers, `requestAnimationFrame`, CSS animations or transitions, `Date.now`, video autoplay or `Math.random()` (use `Wrenn.random(seed)`). The same second must always give the same picture.
+- Copy the values from `brief.json` into the page. Don't fetch the file.
+- Paths start with `../assets/`, with file names exactly as they are (`encodeURI` if there are spaces).
+- If you can open the page in a browser, `await Wrenn.checkSafeArea()` in the console lists text outside the safe area or things in a corner. Don't install anything for it.
 
 ## Step 6: Sound effects (scene/sound.json)
 
-Wrenn adds music and sound effects after the render. Music is added for you: don't pick or make any. Keep your hits on a steady 0.5 second grid where you can (0.5, 1.0, 1.5 ...), so the video feels on the beat.
-
-Your job is to say where the sound effects go. Write `scene/sound.json` next to `scene/index.html`:
+Wrenn adds the music. You say where the sound effects go, in `scene/sound.json`:
 
 ```json
-{ "hits": [ { "t": 0.5, "type": "pop" }, { "t": 3.0, "type": "impact" } ] }
+{ "hits": [ { "t": 0, "type": "pop" }, { "t": 2, "type": "whoosh" }, { "t": 12, "type": "impact" } ] }
 ```
 
-- `t` is the second on the timeline where the sound lands. It must match the exact time of that moment in your timeline (the same number you passed to `tl.to` or `Wrenn.reveal`), not a guess.
-- One hit for each moment that matters: each piece landing, the logo impact, the name wipe, each tagline line, the lockup shift, the last pulse. Skip the small stuff (drifts, breathing shapes, each single letter).
-- Types, used with taste:
-  - `whoosh`: big moves (a piece flying a long way, the shape sweep, the lockup shift). It peaks at `t`.
-  - `pop`: pieces landing, the name and tagline appearing.
-  - `click`: small precise snaps (a slice locking into place).
-  - `impact`: the moment the mark lands. Once.
-  - `riser`: builds up and ends at `t`. One, building into the impact (same `t` as the impact).
-- Not too many: about one hit every 0.5 to 1.5 seconds. Never more than 60. Two hits less than 0.2 seconds apart sound messy, so keep the more important one (a riser ending on its impact is fine). The hold at the end stays quiet except for the last pulse.
-
-Tip: `Wrenn.hit(t, type)` notes a hit and gives `t` back, so you can write it right where the tween is: `tl.to(mark, {...}, Wrenn.hit(T_LOGO, "impact"))`. After `Wrenn.install()`, `Wrenn.sound()` (also `window.WRENN_SOUND`) returns the sorted list. The page can't write files, so you still write `scene/sound.json` yourself, with the same times.
+- `t` is the second it lands: the same number as in your timeline. Types: `whoosh` (big moves), `pop` (things appearing), `click` (a tap or a detail), `impact` (the logo, once or twice), `riser` (builds up and ends at `t`, at most two).
+- The kit's hits: `hook` and `words` pop at `at` (with the "rise" style, each extra line of `lines` pops 0.5 later, or 0.25 if the moment is under 1.75 seconds). `feature` whooshes at `at` and clicks at `focusAt` when it has a detail, ring or tap. `grid` pops once per screen, 0.25 apart. `brand` and `ending` hit `impact` at `at`. `ending` with a button also pops at + 0.5 and clicks at + 1.5.
+- One hit per piece landing and one per big move, never more than 60, and at least 0.2 seconds apart (a riser ending on its impact is fine).
 
 ## Rules for this folder
 
-- Only create or edit files inside `scene/`, plus `caption.json` and `done.json` in this folder (see below). Mostly that's `scene/index.html` and `scene/sound.json` (plus `scene/voice.json` when a "Voiceover" section below asks for it); you may add more `.css`, `.js` or `.svg` files in `scene/`.
-- Don't change `scene/vendor/`, `scene/fonts/` or `scene/wrenn.js`. Never change `assets/` or `brief.json`. (Copying an SVG logo's markup into `scene/index.html` is fine; the file in `assets/` stays as it is.)
-- Never use the network: no CDNs, no web fonts from the internet, no npm installs, no downloads. Everything you need is here.
-- Don't try to render the MP4. Wrenn does that.
+- Only create or edit files in `scene/`, plus `caption.json` and `done.json` next to `brief.json`. Some jobs also ask for `scene/voice.json` or have more sections below: follow those too.
+- Never change `scene/vendor/`, `scene/fonts/`, `scene/wrenn.js`, `assets/` or `brief.json`. (Copying an SVG logo's markup into the page is fine.)
+- Never use the network: no CDNs, web fonts, installs or downloads. Don't render the MP4, Wrenn does that.
 
 ## When you're finished
 
-Write `done.json` in this folder (next to `brief.json`. With `caption.json`, these are the only files you write outside `scene/`):
+Check that `scene/sound.json` is valid JSON, every `t` is inside the video, and the last `until` equals the video length. Then write `done.json`, last of all:
 
 - It worked: `{"ok": true}`
 - You couldn't make it: `{"ok": false, "reason": "short plain reason the user can understand"}`
 
-Before that, check `scene/sound.json`: it's valid JSON, every `t` is inside the video length and matches your timeline, and there are 60 hits or fewer.
-
-Write `done.json` last, only after `scene/index.html` and `scene/sound.json` are complete. Then tell the user, in a line or two, that their video is ready in Wrenn.
+Then tell the user, in a line or two, that their video is ready in Wrenn.
