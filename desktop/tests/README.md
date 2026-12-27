@@ -196,6 +196,14 @@ If a test fails, Playwright tries it once more. A test that passes on the second
 - **Defaults.** New settings are Claude and Sonnet. A junk AI or model in settings.json (hand-edited, older Wrenn) falls back to them, so junk never reaches a command line.
 - **Switching.** Switching AI resets a model that belongs to the other one (Opus never goes to ChatGPT), a model from the other AI is ignored, and both survive a restart.
 
+- **A key that can't be opened** right now (a locked keychain) stays in the file when another setting changes.
+
+`json-file.spec.ts` (Wrenn's own small files, no window)
+
+- **Never lost.** Files are written whole with no temp files left, a broken one is kept as `.broken`, and one that can't be opened is an error instead of an empty list.
+- **Full drive.** Recognized from Node and from ffmpeg.
+- **The error log** holds no API keys and no user name.
+
 `codex.spec.ts` (the ChatGPT helper, no window)
 
 - **Run command.** Locked to the job folder with Codex's sandbox, skips the user's own Codex config and rules, never has `dangerously` or `--add-dir` in it.
@@ -258,6 +266,7 @@ To run the speech tests, download the model once by turning on subtitles in the 
 
 `github-release.spec.ts` ("GitHub release", with a fake GitHub API on 127.0.0.1)
 
+- **Endless notes** are cut, so they can't freeze Wrenn.
 - **Links.** Release, repo, `.git` and `/releases` links are understood. Other sites, logins in the link and odd paths are turned down.
 - **Release notes** become a few short plain lines: no headings, pictures, HTML, link addresses, "by @name" credits or "New Contributors".
 - **The API.** The latest release, a tagged one, not found, and rate limited ("GitHub is busy"). The real GitHub is never called: `WRENN_TEST_GITHUB_API` points the app at the fake (or at an address that goes nowhere).

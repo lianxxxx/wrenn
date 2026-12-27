@@ -105,3 +105,10 @@ test('step 3: paste a release link, see the version and changes, and clear it', 
     server.close()
   }
 })
+
+test("endless release notes can't freeze Wrenn", () => {
+  const started = Date.now()
+  cleanNotes('!['.repeat(25_000))
+  cleanNotes('['.repeat(50_000))
+  expect(Date.now() - started).toBeLessThan(1000)
+})

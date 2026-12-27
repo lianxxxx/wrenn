@@ -185,6 +185,8 @@ function makeHiddenWindow(ses: Session): BrowserWindow {
   })
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   win.webContents.setAudioMuted(true)
+  // WebRTC doesn't go through the address check above, so it gets no direct connections
+  win.webContents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp')
   return win
 }
 
@@ -380,6 +382,18 @@ const LOGO_TYPES: Record<string, string> = {
 }
 const FONT_TYPES = ['.woff2', '.woff', '.ttf', '.otf']
 
+// The answer's bytes, or null as soon as it's bigger than maxBytes (a site could send gigabytes)
+async function readUpTo(response: Response, maxBytes: number): Promise<Buffer | null> {
+  const chunks: Uint8Array[] = []
+  let size = 0
+  for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) {
+    size += chunk.length
+    if (size > maxBytes) return null
+    chunks.push(chunk)
+  }
+  return Buffer.concat(chunks)
+}
+
 // Downloads a file through the grab's own session. Only public http(s) addresses.
 async function download(ses: Session, address: string, maxBytes: number, stop: AbortSignal): Promise<{ data: Buffer; type: string } | null> {
   try {
@@ -397,8 +411,8 @@ async function download(ses: Session, address: string, maxBytes: number, stop: A
     const signal = AbortSignal.any([stop, AbortSignal.timeout(10_000)])
     const response = await ses.fetch(url.href, { signal })
     if (!response.ok) return null
-    const data = Buffer.from(await response.arrayBuffer())
-    if (data.length === 0 || data.length > maxBytes) return null
+    const data = await readUpTo(response, maxBytes)
+    if (!data?.length) return null
     return { data, type: (response.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase() }
   } catch {
     return null
@@ -422,9 +436,10 @@ async function saveLogo(ses: Session, brand: PageBrand, dir: string, stop: Abort
   let data: Buffer
   let ext: string | null
   if (brand.logo.kind === 'svg') {
-    if (brand.logo.svg.length > MAX_LOGO_BYTES) return undefined
     // Copied from a stranger's page: take out anything that could run
-    data = Buffer.from(cleanSvg(brand.logo.svg), 'utf8')
+    const svg = cleanSvg(brand.logo.svg)
+    if (!svg) return undefined
+    data = Buffer.from(svg, 'utf8')
     ext = '.svg'
   } else {
     const got = await download(ses, brand.logo.url, MAX_LOGO_BYTES, stop)

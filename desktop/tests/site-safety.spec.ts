@@ -22,7 +22,12 @@ test('addresses on this computer or the home network are private', () => {
     'fc00::1',
     'fd12:3456::1',
     'fe80::1',
-    '64:ff9b::7f00:1'
+    '64:ff9b::7f00:1',
+    '64:ff9b:1::1',
+    '2002:c0a8:101::1',
+    '2001:0:1::1',
+    'fec0::1',
+    'ff02::1'
   ]) {
     expect(isPrivateIp(ip), ip).toBe(true)
   }
@@ -73,4 +78,16 @@ test('SVG logos lose anything that could run', () => {
   expect(clean).toContain('href="#mark"')
   expect(clean).toContain('href="https://example.com/a.png"')
   expect(clean).toContain('<path d="M0 0h4"/>')
+})
+
+test("a page's logo can't freeze Wrenn", () => {
+  const started = Date.now()
+  cleanSvg('<svg>' + '<script '.repeat(60_000))
+  cleanSvg('<svg>' + '<scr'.repeat(20_000) + '<script></script>'.repeat(20_000))
+  expect(cleanSvg('<svg>' + ' '.repeat(600_000))).toBe('')
+  cleanSvg('<svg>' + ' a="b'.repeat(60_000))
+  cleanSvg('<svg' + ' onload=\'"'.repeat(40_000))
+  cleanSvg('<svg>' + '<a/'.repeat(100_000))
+  expect(cleanSvg('<svg><script x="<">alert(1)</svg>')).toBe('')
+  expect(Date.now() - started).toBeLessThan(3000)
 })

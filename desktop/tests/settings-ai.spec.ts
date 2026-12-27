@@ -2,6 +2,8 @@
 // Read and saved through the same bridge the screens use (window.api). No AI ever runs here.
 
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { readFileSync } from 'fs'
+import { join } from 'path'
 import { DEFAULT_MODEL } from '../src/shared/models'
 import { launchApp, makeTempDirs, removeTempDirs, seedSettings, type TestDirs } from './helpers'
 
@@ -85,4 +87,17 @@ test('ai and model survive a restart', async () => {
   const settings = await getSettings(page)
   expect(settings.ai).toBe('codex')
   expect(settings.model).toBe(DEFAULT_MODEL.codex)
+})
+
+test("a saved key that can't be opened right now survives changing another setting", async () => {
+  // Not a real encrypted key, so opening it fails (like a locked keychain)
+  const locked = Buffer.from('not a real key').toString('base64')
+  seedSettings(dirs, { setupDone: true, voiceoverKeyEncrypted: locked })
+  const page = await open()
+  expect((await saveSettings(page, { watermark: false })).voiceoverKey).toBe('')
+  const file = (): Record<string, unknown> => JSON.parse(readFileSync(join(dirs.userData, 'settings.json'), 'utf8'))
+  expect(file()).toMatchObject({ watermark: false, voiceoverKeyEncrypted: locked })
+  // Removing the key on purpose does remove it
+  await saveSettings(page, { voiceoverKey: '' })
+  expect(file().voiceoverKeyEncrypted).toBeUndefined()
 })

@@ -4,23 +4,14 @@
 
 import { app, dialog, type BrowserWindow } from 'electron'
 import { appendFileSync, renameSync, statSync } from 'fs'
-import { homedir } from 'os'
 import { join } from 'path'
+
+import { errorText } from './errorText'
 
 // Past this size the log starts over (the last one is kept as errors.old.log)
 const MAX_LOG_BYTES = 500_000
 // A page that breaks again this soon after a reload would only keep breaking
 const RELOAD_AGAIN_MS = 60_000
-
-/** An error as text for the log: no API keys, and no user name in the paths */
-export function errorText(error: unknown, home = homedir()): string {
-  const text = error instanceof Error ? (error.stack ?? error.message) : String(error)
-  return text
-    .split(home)
-    .join('~')
-    .replace(/\b(?:sk[-_]|AIza)[\w-]{8,}/g, '(key)')
-    .slice(0, 8000)
-}
 
 function writeDown(what: string, error: unknown): void {
   const text = errorText(error)
