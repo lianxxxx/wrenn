@@ -326,8 +326,18 @@ test('every model busy: Wrenn goes around until one has room, and says it is wai
   })
 })
 
+test('a model that fails on pictures is asked again without them', async () => {
+  const noPictures: Reply = { status: 503, body: { error: { message: 'content safety screening is temporarily unavailable' } } }
+  await runScript([noPictures, WRITE('x'), DONE], {}, (result, seen) => {
+    expect(result).toEqual({ ok: true })
+    expect(JSON.stringify(seen[0].body.messages)).toContain('data:image')
+    expect(JSON.stringify(seen[1].body.messages)).not.toContain('data:image')
+    expect(JSON.stringify(seen[1].body.messages)).toContain('assets/shot.png')
+  })
+})
+
 test('a model that keeps breaking is left out', async () => {
-  const models = ['a/a:free', 'b/b:free'].map((id) => ({ id, images: true }))
+  const models = ['a/a:free', 'b/b:free'].map((id) => ({ id, images: false }))
   const broken: Reply = { status: 404, body: { error: { message: 'Not found' } } }
   await runScript([broken, BUSY, broken, BUSY, BUSY, WRITE('x'), DONE], { models }, (result, seen) => {
     expect(result).toEqual({ ok: true })

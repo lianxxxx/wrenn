@@ -129,7 +129,7 @@ function toolNotes(maxCalls: number): string {
 You have no terminal. You work only through 4 tools: list_files, read_file, write_file and done.
 Paths are relative to the job folder, like scene/index.html. write_file always writes the whole file.
 You have at most ${maxCalls} replies in total, so use few steps: call several tools in one reply when you can.
-scene/wrenn.js is already in the first message, so you don't need to read it.
+These rules, brief.json, the starter scene and scene/wrenn.js are all in this conversation already. Don't read or list files first: write the scene in your first reply.
 A good plan: write scene/index.html and scene/sound.json in one reply, then call done.
 When you call done, Wrenn opens your scene. If something is broken you get the errors back: fix them and call done again.
 Calling done writes done.json for you, so you don't need to write it yourself.
@@ -291,6 +291,13 @@ class Chat {
       } catch (error) {
         if (!(error instanceof FreeAiError) || error.kind === 'stop') throw error
         options.log?.(`${model.id}: ${error.kind} after ${Math.round((Date.now() - startedAt) / 1000)}s`)
+        if (error.kind === 'model' && model.images && !options.review) {
+          // Some hosts answer, but not with pictures (NVIDIA's picture check was down on
+          // 2026-12-27). Ask the same model again without them. The look check needs them, though.
+          model.images = false
+          this.handOver()
+          continue
+        }
         if (error.kind !== 'busy' && ++model.breaks >= MAX_BREAKS) {
           // The last model left: say what went wrong with it
           if (models.length === 1) throw error
