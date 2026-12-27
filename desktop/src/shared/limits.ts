@@ -12,6 +12,15 @@ export const MAX_ABOUT = 300
 // Sound files Wrenn can mix in: the user's own song, and the songs and effects that ship with Wrenn
 export const AUDIO_EXTS = ['.mp3', '.wav', '.m4a', '.aac', '.ogg', '.flac']
 
+// Voice files can also be recordings made in Wrenn (.webm, see edit/sounds.ts)
+export const VOICE_EXTS = [...AUDIO_EXTS, '.webm']
+
+// Font files a video can use: the user's own, and the ones from their site
+export const FONT_EXTS = ['.woff2', '.woff', '.ttf', '.otf']
+
+// The vibes a video can have
+export const VIBES = ['playful', 'clean', 'bold', 'calm'] as const
+
 // "Extra instructions" under Advanced: a short note, not a whole prompt
 export const MAX_EXTRA = 1000
 

@@ -10,7 +10,7 @@ import { checkVoice } from '../audio/voiceJob'
 import { getCustomTemplate } from '../customTemplates'
 import { SIZES } from '../library'
 import { getSettings } from '../settings'
-import { AUDIO_EXTS, MAX_ABOUT, MAX_EXTRA, MAX_SITE_URL, MAX_JOB_FILES, MAX_SHORT_TEXT } from '../../shared/limits'
+import { AUDIO_EXTS, FONT_EXTS, MAX_ABOUT, MAX_EXTRA, MAX_SITE_URL, MAX_JOB_FILES, MAX_SHORT_TEXT, VIBES } from '../../shared/limits'
 import { isCustomTemplateId, rulesFor } from '../../shared/templates'
 import { parseSubtitleSettings } from '../../shared/subtitles'
 import { isNetworkPath } from '../edit/run'
@@ -21,11 +21,7 @@ import { templatesDir } from './folder'
 // Limits for what the page may send us
 const IMAGE_EXTS = ['.png', '.jpg', '.jpeg', '.webp', '.gif', '.svg']
 
-const FONT_EXTS = ['.woff2', '.woff', '.ttf', '.otf']
-
 const LENGTHS = ['15', '30', '60']
-
-const VIBES = ['playful', 'clean', 'bold', 'calm']
 
 const ROLES = ['photo', 'recording', 'logo', 'font']
 
@@ -60,7 +56,7 @@ export async function checkRequest(input: unknown): Promise<CheckedRequest> {
   if (!LENGTHS.includes(r.length as string)) throw new Error('Pick a length for your video.')
   const rules = rulesFor(r.templateId)
   if (!rules.lengths.includes(r.length as JobRequest['length'])) throw new Error('Pick a length for your video.')
-  if (!VIBES.includes(r.vibe as string)) throw new Error('Pick a vibe for your video.')
+  if (!VIBES.includes(r.vibe as JobRequest['vibe'])) throw new Error('Pick a vibe for your video.')
   if (!isText(r.brandName) || r.brandName.trim() === '') throw new Error('Add your brand name.')
   if (!isText(r.endingText)) throw new Error('The ending line is too long.')
   // Optional: older screens don't send it

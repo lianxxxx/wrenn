@@ -13,14 +13,13 @@ import { mkdir, readFile, rm, writeFile } from 'fs/promises'
 import { basename, join } from 'path'
 
 import type { EditSounds } from '../../preload'
-import { MAX_VOICE_TEXT } from '../../shared/limits'
+import { MAX_VOICE_TEXT, VIBES } from '../../shared/limits'
 import { elevenLabsVoiceId } from '../../shared/voices'
 import { speakLine } from '../audio/speech'
 import { getSettings } from '../settings'
 import { listSfx, listSongs, SFX_TYPES } from '../audio/sounds'
 import { runFfmpeg } from './probe'
 
-const VIBES = ['playful', 'clean', 'bold', 'calm'] as const
 // A long voiceover is a few MB a minute, so this is over an hour
 const MAX_RECORDING = 200 * 1024 * 1024
 

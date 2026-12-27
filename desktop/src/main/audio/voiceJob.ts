@@ -7,15 +7,13 @@ import { appendFile, copyFile, mkdir, stat } from 'fs/promises'
 import { basename, extname, isAbsolute, join } from 'path'
 
 import type { JobRequest, VoiceChoice } from '../../preload'
-import { AUDIO_EXTS } from '../../shared/limits'
+import { VOICE_EXTS } from '../../shared/limits'
 import { DEFAULT_AI_VOICE, isAiVoiceId } from '../../shared/voices'
 import { getSettings } from '../settings'
 import { videoDuration } from './mix'
 import { aiVoiceSection, ownVoiceSection } from './voice'
 
 const VOICE_CHOICES: VoiceChoice[] = ['none', 'own', 'ai']
-// .webm: recorded in Wrenn (edit/sounds.ts)
-const VOICE_EXTS = [...AUDIO_EXTS, '.webm']
 const MAX_VOICE_BYTES = 200 * 1024 * 1024
 
 export type CheckedVoice = Pick<JobRequest, 'voice' | 'voiceFile' | 'aiVoice'>

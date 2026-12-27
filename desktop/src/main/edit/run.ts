@@ -16,7 +16,7 @@ import { tmpdir } from 'os'
 import { basename, extname, isAbsolute, join } from 'path'
 
 import type { EditEvent, EditLook, EditRequest, SizeId, VideoInfo } from '../../preload'
-import { AUDIO_EXTS } from '../../shared/limits'
+import { AUDIO_EXTS, VIBES, VOICE_EXTS } from '../../shared/limits'
 import { isUsableSong, wrennSong } from '../audio'
 import { beatPlan } from '../audio/beats'
 import { DISK_FULL, isDiskFull } from '../diskFull'
@@ -33,9 +33,6 @@ import { abortError, findPauses, probeVideo, runFfmpeg } from './probe'
 import { keepSegments, nearestSize, totalLength, type Segment, type VideoProbe } from './parse'
 
 export const VIDEO_EXTS = ['.mp4', '.mov', '.webm', '.m4v']
-// Voice clips can also be recordings from the editor (WebM sound, see sounds.ts)
-const VOICE_EXTS = [...AUDIO_EXTS, '.webm']
-const VIBES = ['playful', 'clean', 'bold', 'calm'] as const
 // After the cuts, a video shorter than this is almost surely a wrong guess: keep it whole
 const MIN_CUT_LENGTH = 1
 

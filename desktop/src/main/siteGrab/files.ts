@@ -5,6 +5,7 @@ import { writeFile } from 'fs/promises'
 import { join } from 'path'
 
 import type { GrabbedFile } from '../../preload'
+import { FONT_EXTS } from '../../shared/limits'
 import { cleanSvg } from '../siteSafety'
 
 import { isPublicUrl, parseSiteUrl } from './address'
@@ -22,7 +23,6 @@ const LOGO_TYPES: Record<string, string> = {
   'image/gif': '.gif',
   'image/svg+xml': '.svg'
 }
-const FONT_TYPES = ['.woff2', '.woff', '.ttf', '.otf']
 
 // The answer's bytes, or null as soon as it's bigger than maxBytes (a site could send gigabytes)
 async function readUpTo(response: Response, maxBytes: number): Promise<Buffer | null> {
@@ -110,7 +110,7 @@ export async function saveFonts(ses: Session, brand: PageBrand, dir: string, sto
     const m = /\.(woff2|woff|ttf|otf)(?:[?#]|$)/i.exec(font.url)
     if (!m) continue
     const ext = `.${m[1].toLowerCase()}`
-    if (!FONT_TYPES.includes(ext)) continue
+    if (!FONT_EXTS.includes(ext)) continue
     // Named after the font, so Claude Code can tell which file is which
     const name = `${namePart(font.family)}-${namePart(font.weight)}${ext}`
     if (taken.has(name.toLowerCase())) continue
