@@ -1,5 +1,7 @@
 // Small helpers for the editor: sound lengths, the microphone, and time labels.
 
+import type { TextClip } from '../../shared/timeline'
+
 /** "0:03.4" (minutes, seconds and tenths) for the editor's time labels */
 export function clock(seconds: number): string {
   const tenths = Math.max(0, Math.round(seconds * 10))
@@ -15,6 +17,11 @@ export function spoken(seconds: number): string {
   const s = total % 60
   const sec = `${s} ${s === 1 ? 'second' : 'seconds'}`
   return m > 0 ? `${m} ${m === 1 ? 'minute' : 'minutes'} ${sec}` : sec
+}
+
+/** Is this text on screen now? At the very end of the video, text that runs to the end still is. */
+export function textShows(clip: TextClip, time: number, total: number): boolean {
+  return time >= clip.at && (time < clip.end || (time >= total && clip.end >= total))
 }
 
 /** How long a sound is, read by the browser. Rejects when it can't be played. */

@@ -6,7 +6,13 @@ import { TextField } from '../components/TextField'
 import { cleanError, type NewCustomTemplate } from '../data'
 import { MAX_CREDIT, MAX_CUSTOM_PROMPT, MAX_TEMPLATE_NAME } from '../../../shared/limits'
 
+export type CustomForm = { name: string; prompt: string; credit: string }
+export const emptyCustomForm: CustomForm = { name: '', prompt: '', credit: '' }
+
 type Props = {
+  // What's typed so far (App keeps it, so leaving the page doesn't lose it)
+  value: CustomForm
+  onChange: (value: CustomForm) => void
   onBack: () => void
   // Saves it on this computer. Throws with a plain message if it can't.
   onSave: (template: NewCustomTemplate) => Promise<void>
@@ -14,10 +20,8 @@ type Props = {
 
 // "My own prompt": save a prompt you like as your own template.
 // One column, one field at a time. Wrenn still does the size, length and render.
-export function CustomTemplateForm({ onBack, onSave }: Props) {
-  const [name, setName] = useState('')
-  const [prompt, setPrompt] = useState('')
-  const [credit, setCredit] = useState('')
+export function CustomTemplateForm({ value, onChange, onBack, onSave }: Props) {
+  const { name, prompt, credit } = value
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
 
@@ -50,7 +54,7 @@ export function CustomTemplateForm({ onBack, onSave }: Props) {
           placeholder="e.g. Neon launch"
           maxLength={MAX_TEMPLATE_NAME}
           value={name}
-          onChange={(e) => setName(e.target.value)}
+          onChange={(e) => onChange({ ...value, name: e.target.value })}
         />
         <TextArea
           label="Your prompt"
@@ -58,7 +62,7 @@ export function CustomTemplateForm({ onBack, onSave }: Props) {
           placeholder="e.g. Open on a black screen. The logo cracks in like glass, then each screenshot slams in on the beat."
           maxLength={MAX_CUSTOM_PROMPT}
           value={prompt}
-          onChange={(e) => setPrompt(e.target.value)}
+          onChange={(e) => onChange({ ...value, prompt: e.target.value })}
         />
         <TextField
           label="Where it's from (optional)"
@@ -66,7 +70,7 @@ export function CustomTemplateForm({ onBack, onSave }: Props) {
           placeholder="e.g. @creator or a link"
           maxLength={MAX_CREDIT}
           value={credit}
-          onChange={(e) => setCredit(e.target.value)}
+          onChange={(e) => onChange({ ...value, credit: e.target.value })}
         />
       </div>
 

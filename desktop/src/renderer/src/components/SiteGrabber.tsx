@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Button } from './Button'
 import { Spinner } from './Spinner'
 import { TextField } from './TextField'
-import { cleanError, type GrabbedFile, type SiteBrand, type SiteGrab } from '../data'
+import { cleanError, looksLikeSite, type GrabbedFile, type SiteBrand, type SiteGrab } from '../data'
 import { MAX_SITE_URL } from '../../../shared/limits'
 
 type Props = {
@@ -28,6 +28,9 @@ export function SiteGrabber({ url, onUrl, site, withPhotos, onGrabbed, onClearSi
   const grabbing = busy !== null
   const [error, setError] = useState('')
   const [added, setAdded] = useState('')
+  // A bad link is pointed out once they leave the box, not while they're still typing it
+  const [left, setLeft] = useState(false)
+  const badLink = left && url.trim() !== '' && !looksLikeSite(url)
 
   async function grab() {
     if (grabbing || url.trim() === '') return
@@ -73,6 +76,8 @@ export function SiteGrabber({ url, onUrl, site, withPhotos, onGrabbed, onClearSi
         // readOnly, not disabled: a disabled box would drop keyboard focus while Wrenn looks
         readOnly={grabbing}
         aria-busy={grabbing}
+        warning={badLink && !error ? "That link doesn't look right. Try one like https://yoursite.com." : undefined}
+        onBlur={() => setLeft(true)}
         onChange={(e) => onUrl(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === 'Enter') {

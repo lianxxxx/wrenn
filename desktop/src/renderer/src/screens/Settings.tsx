@@ -10,7 +10,7 @@ import type { AiId, FreeModel, FreeProvider, Settings as SettingsData } from '..
 import { MODELS } from '../../../shared/models'
 import { AI_COPY, API_KEY_NOTE, NO_SANDBOX_NOTE } from '../aiCopy'
 import { keyWarning } from '../elevenlabsKey'
-import { RECHECK_MS, SIGN_IN_NOTE, WAITING_NOTE } from './Setup'
+import { RECHECK_MS, SIGN_IN_ERROR, SIGN_IN_NOTE, WAITING_NOTE } from './Setup'
 
 type Props = {
   // Which AI makes the videos, and its model. Both save right away when changed.
@@ -385,6 +385,7 @@ function AiCheck({ ai }: { ai: AiId }) {
   const [apiKey, setApiKey] = useState(false)
   // Plain words for why the last install didn't work, or ''
   const [installError, setInstallError] = useState('')
+  const [signInError, setSignInError] = useState(false)
   // Each check gets a number, so an old, slow answer can't overwrite a newer one
   const latestCheck = useRef(0)
 
@@ -417,9 +418,15 @@ function AiCheck({ ai }: { ai: AiId }) {
     return () => window.clearInterval(timer)
   }, [state, check])
 
-  function signIn() {
+  async function signIn() {
     setState('waiting')
-    window.api.openAiSignIn(ai)
+    setSignInError(false)
+    try {
+      await window.api.openAiSignIn(ai)
+    } catch {
+      setSignInError(true)
+      setState('signed-out')
+    }
   }
 
   async function install() {
@@ -505,6 +512,11 @@ function AiCheck({ ai }: { ai: AiId }) {
             Check again
           </Button>
         </div>
+      )}
+      {state === 'signed-out' && signInError && (
+        <p role="alert" className="mt-sm text-[0.9375rem] font-semibold text-error">
+          {SIGN_IN_ERROR}
+        </p>
       )}
       {state === 'waiting' && (
         <div className="mt-sm">

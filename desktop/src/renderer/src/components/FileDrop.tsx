@@ -14,13 +14,17 @@ type Props = {
   typeHint?: string
 }
 
-// Does this file match an accept string like "image/*,video/*"?
+// What "image/*" and "video/*" really mean here: the kinds the main process takes (main/jobs.ts).
+// Checked by name, so an iPhone HEIC photo or an AVI is turned down here, not after "Make my video".
+const KINDS: Record<string, string[]> = {
+  'image/*': ['.png', '.jpg', '.jpeg', '.webp', '.gif', '.svg'],
+  'video/*': ['.mp4', '.webm', '.mov']
+}
+
+// Does this file match an accept string like "image/*,.mp3"?
 function matches(file: File, accept: string): boolean {
-  return accept.split(',').some((rule) => {
-    const r = rule.trim()
-    if (r.endsWith('/*')) return file.type.startsWith(r.slice(0, -1))
-    return file.type === r || file.name.toLowerCase().endsWith(r)
-  })
+  const name = file.name.toLowerCase()
+  return accept.split(',').some((rule) => (KINDS[rule.trim()] ?? [rule.trim()]).some((ext) => name.endsWith(ext)))
 }
 
 // Drop files on the box, or click Browse. The screen only keeps the picked files:
@@ -165,7 +169,7 @@ function Thumb({ file }: { file: File }) {
   }, [file])
   return (
     <span className="size-10 shrink-0 overflow-hidden rounded-sm border-2 border-line bg-card" aria-hidden>
-      {url && <img src={url} alt="" className="size-full object-cover" />}
+      {url && <img src={url} alt="" decoding="async" className="size-full object-cover" />}
     </span>
   )
 }
