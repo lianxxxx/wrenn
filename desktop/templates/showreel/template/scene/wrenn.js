@@ -1279,7 +1279,7 @@
         p.el.style.top = yy + "px";
         yy += p.height + gap;
         if (p.logo && m.pieces) landed = assemble(p.el, m.logo, m.pieces, m.at);
-        else if (p.logo) tl.fromTo(p.el, { scale: 0.4, rotation: -look.tilt, autoAlpha: 0 }, { scale: 1, rotation: 0, autoAlpha: 1, duration: v.d(0.6), ease: v.pop }, Math.max(0, m.at - 0.1));
+        else if (p.logo) tl.fromTo(p.el, { scale: 0.4, rotation: -look.tilt, autoAlpha: 0 }, { scale: 1, rotation: 0, autoAlpha: 1, duration: v.d(0.6), ease: v.pop }, m.at ? m.at + 0.05 : 0); // once the last screen is gone, so the logo never sits on it
         else p.text.els.forEach((e) => reveal(tl, e, { at: landed + (m.logo || p.at > 0.5 ? p.at : 0), vibe: v, ease: "expo.out" }));
         if (!m.last) tl.to(p.el, { scale: 0.4, autoAlpha: 0, duration: 0.25, ease: "power3.in" }, m.until - 0.25);
       });
