@@ -11,6 +11,8 @@ import { randomBytes } from 'crypto'
 import { mkdir, rename, rm, stat } from 'fs/promises'
 import { join } from 'path'
 
+import { parseDuration } from './edit/parse'
+
 export const LAUNCH_FILES = ['readme.gif', 'readme.webp', 'og-image.png', 'product-hunt.png'] as const
 
 const FAILED = "Couldn't make the launch pack from this video."
@@ -108,11 +110,7 @@ function run(ffmpeg: string, args: string[], allowFail = false, timeoutMs = RUN_
 
 // How long the video is, from ffmpeg's "Duration: 00:00:15.03"
 async function durationOf(ffmpeg: string, file: string): Promise<number | undefined> {
-  const info = await run(ffmpeg, ['-i', file], true, 30_000)
-  const match = /Duration: (\d+):(\d+):(\d+(?:\.\d+)?)/.exec(info)
-  if (!match) return undefined
-  const seconds = Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3])
-  return seconds > 0 ? seconds : undefined
+  return parseDuration(await run(ffmpeg, ['-i', file], true, 30_000)) || undefined
 }
 
 // Makes the pack in folder. Throws a plain message.

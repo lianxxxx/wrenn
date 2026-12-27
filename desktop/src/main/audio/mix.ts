@@ -5,6 +5,7 @@ import { spawn } from 'child_process'
 import { existsSync } from 'fs'
 import { rename, rm } from 'fs/promises'
 
+import { parseDuration } from '../edit/parse'
 import { getFfmpegPath } from '../render/render'
 import { buildMixArgs, type MixArgsOptions } from './mixGraph'
 
@@ -68,10 +69,7 @@ export async function videoDuration(file: string): Promise<number | undefined> {
     ffmpeg.on('error', () => resolve(''))
     ffmpeg.on('close', () => resolve(text))
   })
-  const m = /Duration: (\d+):(\d+):(\d+(?:\.\d+)?)/.exec(log)
-  if (!m) return undefined
-  const seconds = Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3])
-  return seconds > 0 ? seconds : undefined
+  return parseDuration(log) || undefined
 }
 
 // Adds the sound. Does nothing when there's no music, voice or effects (the video stays silent).

@@ -30,16 +30,21 @@ const MIN_SOUND = 0.25
 // Round to milliseconds, so 4 - 0.15 is 3.85 and not 3.8499999999999996
 const ms = (n: number): number => Math.round(n * 1000) / 1000
 
+/** The length in seconds, from ffmpeg's "Duration: 00:00:15.03". Undefined when it doesn't say. */
+export function parseDuration(log: string): number | undefined {
+  const time = /Duration: (\d+):(\d+):(\d+(?:\.\d+)?)/.exec(log)
+  return time ? Number(time[1]) * 3600 + Number(time[2]) * 60 + Number(time[3]) : undefined
+}
+
 /**
  * Length, size and sound of a video, from the text "ffmpeg -i file" prints.
  * Null when ffmpeg found no picture (not a video, or a broken file).
  * measured: the length in seconds, for a file that doesn't say it (see hasNoLength).
  */
 export function parseProbe(log: string, measured = 0): VideoProbe | null {
-  const time = /Duration: (\d+):(\d+):(\d+(?:\.\d+)?)/.exec(log)
   const video = /Stream #\d+:\d+.*?: Video: .*?\b(\d{2,5})x(\d{2,5})\b/.exec(log)
   if (!video) return null
-  const duration = time ? Number(time[1]) * 3600 + Number(time[2]) * 60 + Number(time[3]) : measured
+  const duration = parseDuration(log) ?? measured
   if (!(duration > 0)) return null
 
   let width = Number(video[1])
