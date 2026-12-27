@@ -24,6 +24,9 @@ export function isFreeProvider(value: unknown): value is FreeProvider {
 // images: it can see pictures (the screenshots, and the look check's stills).
 export type FreeModel = { id: string; label: string; best?: boolean; images: boolean }
 
+// How many free requests are left today (OpenRouter counts them, Gemini doesn't say)
+export type FreeRequestsLeft = { left: number; limit: number }
+
 // OpenRouter free model ids: plain letters, numbers, - . _ / and ending in ":free", so a paid
 // model can never be picked
 export function isFreeModelId(id: unknown): id is string {

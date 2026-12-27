@@ -9,7 +9,7 @@
 //   instead of writing a name here that Google may retire.
 // No electron here, so the tests can use this file directly.
 
-import { isFreeModelId, type FreeModel, type FreeProvider } from '../../../shared/models'
+import { isFreeModelId, type FreeModel, type FreeProvider, type FreeRequestsLeft } from '../../../shared/models'
 import { FREE_ERRORS, FreeAiError, messageForFetchError, messageForStatus } from './errors'
 
 export type ProviderInfo = {
@@ -128,6 +128,21 @@ export async function fetchFreeModels(provider: FreeProvider, key: string, fetch
   const ids = Array.isArray(data) ? data.map((item) => item?.id).filter((id): id is string => typeof id === 'string') : []
   const flash = pickGeminiFlash(ids)
   return flash ? [{ id: flash, label: 'Gemini Flash', best: true, images: true }] : []
+}
+
+// OpenRouter's key info -> the free requests left today. undefined if it doesn't say.
+export function parseRequestsLeft(json: unknown): FreeRequestsLeft | undefined {
+  const daily = (json as { data?: { free_model_daily_requests?: { remaining?: unknown; limit?: unknown } } })?.data?.free_model_daily_requests
+  const left = daily?.remaining
+  const limit = daily?.limit
+  if (typeof left !== 'number' || typeof limit !== 'number' || !(limit > 0)) return undefined
+  return { left: Math.max(0, Math.floor(left)), limit: Math.floor(limit) }
+}
+
+// Asking costs none of the free requests. Only OpenRouter can tell.
+export async function fetchRequestsLeft(provider: FreeProvider, key: string, fetchFn: typeof fetch = fetch): Promise<FreeRequestsLeft | undefined> {
+  if (provider !== 'openrouter' || !key) return undefined
+  return parseRequestsLeft(await getJson(provider, '/key', key, fetchFn))
 }
 
 // Does the key work? A cheap call that needs the key and uses none of the free daily requests.

@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import type { FreeProvider, Settings } from '../../../preload'
+import { useEffect, useState } from 'react'
+import type { FreeProvider, FreeRequestsLeft, Settings } from '../../../preload'
 import { FREE_PROVIDER_COPY, FREE_WARNING } from '../aiCopy'
 import { Button } from './Button'
 import { ChoiceGroup } from './ChoiceGroup'
@@ -30,6 +30,23 @@ export function FreeAiSetup({ provider, openrouterKey, geminiKey, onSave }: Prop
   const [draft, setDraft] = useState(savedKey)
   const [state, setState] = useState<KeyState>('idle')
   const [message, setMessage] = useState('')
+
+  // OpenRouter says how many free requests are left today. Asked again when the key changes.
+  const [requests, setRequests] = useState<FreeRequestsLeft>()
+  useEffect(() => {
+    let alive = true
+    if (savedKey)
+      window.api
+        .freeRequestsLeft()
+        .catch(() => undefined)
+        .then((left) => {
+          if (alive) setRequests(left)
+        })
+    return () => {
+      alive = false
+      setRequests(undefined)
+    }
+  }, [provider, savedKey])
 
   async function pickProvider(next: FreeProvider) {
     if (next === provider) return
@@ -165,6 +182,12 @@ export function FreeAiSetup({ provider, openrouterKey, geminiKey, onSave }: Prop
           {status}
         </p>
       </div>
+
+      {savedKey && requests && (
+        <p className="text-[0.9375rem] text-navy-body">
+          {requests.left} of {requests.limit} free requests left today. One video uses up to 18.
+        </p>
+      )}
     </div>
   )
 }

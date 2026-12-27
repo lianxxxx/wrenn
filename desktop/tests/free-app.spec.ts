@@ -43,7 +43,7 @@ async function fakeProvider(chatReplies: { status?: number; body: unknown }[] = 
       res.end(JSON.stringify(body))
     }
     const good = req.headers.authorization === `Bearer ${GOOD_KEY}`
-    if (req.url === '/v1/key') return good ? send(200, { data: { label: 'test' } }) : send(401, { error: { message: 'bad' } })
+    if (req.url === '/v1/key') return good ? send(200, { data: { label: 'test', free_model_daily_requests: { used: 7, limit: 50, remaining: 43 } } }) : send(401, { error: { message: 'bad' } })
     if (req.url === '/v1/models') {
       return send(200, {
         data: [
@@ -118,6 +118,7 @@ test('Setup: Free can be picked, a bad key is turned down, a good one is saved e
   await box.fill(GOOD_KEY)
   await page.getByRole('button', { name: 'Check key' }).click()
   await expect(page.getByText('Your key works.')).toBeVisible()
+  await expect(page.getByText('43 of 50 free requests left today.')).toBeVisible()
   await page.getByRole('button', { name: 'Continue' }).click()
   await expect(page.getByRole('heading', { name: /What are we/ })).toBeVisible()
 

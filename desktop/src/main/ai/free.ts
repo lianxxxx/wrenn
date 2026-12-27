@@ -5,11 +5,11 @@
 
 import { shell } from 'electron'
 
-import type { AiStatus, FreeModel, FreeProvider, InstallResult } from '../../preload'
+import type { AiStatus, FreeModel, FreeProvider, FreeRequestsLeft, InstallResult } from '../../preload'
 import { getSettings } from '../settings'
 import { FREE_ERRORS, FreeAiError } from './free/errors'
 import { runFreeAgent } from './free/loop'
-import { baseUrlFor, checkFreeKey, fetchFreeModels, modelsToTry } from './free/providers'
+import { baseUrlFor, checkFreeKey, fetchFreeModels, fetchRequestsLeft, modelsToTry } from './free/providers'
 import { checkFreeScene } from './free/sceneCheck'
 import type { AiHelper, AiRun, AiRunEnd, AiRunOptions } from './types'
 
@@ -69,6 +69,16 @@ export async function checkKey(provider: FreeProvider, key: string): Promise<str
     return ''
   } catch (error) {
     return error instanceof FreeAiError ? error.message : FREE_ERRORS.failed
+  }
+}
+
+// The free requests left today with the saved key. undefined when the service doesn't say.
+export async function requestsLeft(): Promise<FreeRequestsLeft | undefined> {
+  const { provider, key } = await savedKey()
+  try {
+    return await fetchRequestsLeft(provider, key)
+  } catch {
+    return undefined
   }
 }
 

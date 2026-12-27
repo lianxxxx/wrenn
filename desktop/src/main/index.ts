@@ -3,7 +3,7 @@ import { join } from 'path'
 import { electronApp, optimizer } from '@electron-toolkit/utils'
 import { helperFor } from './ai'
 import { fixMacPath, onlyRunFromPath } from './ai/shell'
-import { checkKey as checkFreeKey, freeModels } from './ai/free'
+import { checkKey as checkFreeKey, freeModels, requestsLeft } from './ai/free'
 import { isAiId, isFreeProvider } from '../shared/models'
 import { reloadAfterCrash, watchForErrors } from './crashes'
 import { deleteCustomTemplate, listCustomTemplates, saveCustomTemplate } from './customTemplates'
@@ -82,6 +82,9 @@ handle('free-models', async (_event, provider: unknown) => {
     return []
   }
 })
+
+// The free requests left today, for Settings
+handle('free-requests-left', () => requestsLeft())
 
 // Where finished videos go: Videos\Wrenn (outputDir makes it if it's missing), opened in File Explorer.
 // The main process owns this path: the screens never send a path to open.

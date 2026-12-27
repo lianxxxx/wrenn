@@ -13,7 +13,7 @@ import { join } from 'path'
 import { FREE_ERRORS, messageForStatus } from '../src/main/ai/free/errors'
 import { safeJobPath, writeJobFile } from '../src/main/ai/free/files'
 import { runFreeAgent, type FreeAgentOptions } from '../src/main/ai/free/loop'
-import { modelsToTry, parseOpenRouterModels, pickGeminiFlash } from '../src/main/ai/free/providers'
+import { modelsToTry, parseOpenRouterModels, pickGeminiFlash, parseRequestsLeft } from '../src/main/ai/free/providers'
 
 // ---------------------------------------------------------------------------
 // The fake provider
@@ -554,6 +554,14 @@ test('the models to try: the pick first, then good ones, and only ones that see 
   expect(ids('good/blind:free', true)).toEqual(['best/sees:free', 'last/sees:free'])
   // A tiny model only runs when the user picks it
   expect(ids('x/tiny-1.7b:free', false)[0]).toBe('x/tiny-1.7b:free')
+})
+
+test('OpenRouter: the free requests left today', () => {
+  const info = (daily: unknown): unknown => ({ data: { free_model_daily_requests: daily } })
+  expect(parseRequestsLeft(info({ used: 7, limit: 50, remaining: 43 }))).toEqual({ left: 43, limit: 50 })
+  expect(parseRequestsLeft(info({ limit: 50, remaining: -2 }))).toEqual({ left: 0, limit: 50 })
+  expect(parseRequestsLeft(info(undefined))).toBeUndefined()
+  expect(parseRequestsLeft({})).toBeUndefined()
 })
 
 test('Gemini: picks the newest plain Flash model', () => {

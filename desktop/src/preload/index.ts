@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 
-import type { AiId, FreeModel, FreeProvider } from '../shared/models'
+import type { AiId, FreeModel, FreeProvider, FreeRequestsLeft } from '../shared/models'
 import type { SubtitleSettings } from '../shared/subtitles'
 import type { Timeline } from '../shared/timeline'
 import type { AiVoiceId } from '../shared/voices'
@@ -9,7 +9,7 @@ import type { ReleaseInfo } from '../shared/release'
 export type { ReleaseInfo } from '../shared/release'
 
 // Which AI makes the videos ("claude" or "codex"). Defined with the model lists in shared/models.ts.
-export type { AiId, FreeModel, FreeProvider } from '../shared/models'
+export type { AiId, FreeModel, FreeProvider, FreeRequestsLeft } from '../shared/models'
 
 // ---------------------------------------------------------------------------
 // Shared types: the screens and the main process both use these.
@@ -293,6 +293,8 @@ const api = {
     ipcRenderer.invoke('check-free-key', provider, key),
   // The free models the user can pick (Gemini uses the saved key). [] if the list can't be fetched.
   freeModels: (provider: FreeProvider): Promise<FreeModel[]> => ipcRenderer.invoke('free-models', provider),
+  // The free requests left today with the saved key. undefined when the service doesn't say.
+  freeRequestsLeft: (): Promise<FreeRequestsLeft | undefined> => ipcRenderer.invoke('free-requests-left'),
 
   // The real path of a file the user dropped or picked (needed to copy it into a job)
   getPathForFile: (file: File): string => webUtils.getPathForFile(file),
