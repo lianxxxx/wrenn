@@ -17,6 +17,8 @@ import { dirname, join } from 'path'
 import { Readable } from 'stream'
 import { pipeline } from 'stream/promises'
 
+import { sleep } from '../sleep'
+
 /** The model on Hugging Face: Whisper base with word timings (cross attentions) in ONNX */
 export const MODEL_ID = 'onnx-community/whisper-base_timestamped'
 // A fixed version, so every Wrenn gets exactly the same files
@@ -52,8 +54,6 @@ export function modelsDir(): string {
   if (process.env.WRENN_TEST_MODELS_DIR) return process.env.WRENN_TEST_MODELS_DIR
   return join(app.getPath('userData'), 'models')
 }
-
-const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 
 /** The SHA-256 of a file on disk, as hex */
 export async function sha256Of(file: string): Promise<string> {

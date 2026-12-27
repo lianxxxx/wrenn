@@ -4,9 +4,10 @@ import { cp, rm } from 'fs/promises'
 import { join } from 'path'
 
 import { renderStills } from '../render/render'
+import { sleep } from '../sleep'
 import { stillTimes } from '../stillTimes'
 
-import { POLL_MS, type RunningJob, send, sleep } from './job'
+import { POLL_MS, type RunningJob, send } from './job'
 import { stopAi, readDone, waitForAiToStop } from './aiRun'
 
 // The look check's second AI run gets less time. If it's slower, the first version is rendered.

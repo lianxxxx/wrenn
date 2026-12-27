@@ -10,6 +10,7 @@ import { existsSync, mkdirSync, rmSync, writeFileSync } from 'fs'
 import { dirname, join, resolve, sep } from 'path'
 import { fileURLToPath } from 'url'
 import ffmpegStatic from 'ffmpeg-static'
+import { sleep } from '../sleep'
 import { withNudge } from './nudge'
 import { watermarkScript } from './watermark'
 
@@ -246,7 +247,7 @@ async function waitForViewport(run: <T>(code: string) => Promise<T>, info: Scene
   for (let tries = 0; tries < 40; tries++) {
     const [w, h] = await run<[number, number]>('[window.innerWidth, window.innerHeight]')
     if (w === info.width && h === info.height) return
-    await new Promise((r) => setTimeout(r, 50))
+    await sleep(50)
   }
 }
 

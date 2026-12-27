@@ -153,5 +153,3 @@ export function saveTimings(job: RunningJob): void {
     ai: job.helper.id
   })
 }
-
-export const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))

@@ -5,6 +5,8 @@ import { randomBytes } from 'crypto'
 import { copyFile, mkdir, readFile, rename, rm, writeFile } from 'fs/promises'
 import { dirname } from 'path'
 
+import { sleep } from './sleep'
+
 /**
  * What's in the file. Undefined when there's no file yet, or when it isn't JSON (then a copy is
  * kept as "<name>.broken", because the next save writes over it).
@@ -36,7 +38,7 @@ async function swapIn(temp: string, file: string): Promise<void> {
     } catch (error) {
       const busy = ['EPERM', 'EACCES', 'EBUSY'].includes((error as NodeJS.ErrnoException).code ?? '')
       if (!busy || tries >= 6) throw error
-      await new Promise((resolve) => setTimeout(resolve, 30 * tries))
+      await sleep(30 * tries)
     }
   }
 }

@@ -19,6 +19,7 @@ import { registerMediaHandler, registerMediaScheme } from './media'
 import { setPermissions } from './permissions'
 import { getSettings, saveSettings } from './settings'
 import { cleanOldGrabs, grabSite } from './siteGrab'
+import { sleep } from './sleep'
 import { probeWithLooks } from './edit/probe'
 import { anyEditRunning, cancelEdit, checkFile, cleanPartFiles, pausesFor, startEdit, stopAllEdits, VIDEO_EXTS } from './edit/run'
 import { listEditSounds, saveRecording, speakText } from './edit/sounds'
@@ -245,8 +246,7 @@ function createWindow(): void {
         closing = false
         return
       }
-      const enough = new Promise((resolve) => setTimeout(resolve, 2000))
-      await Promise.race([saveLastEdit(window).catch(() => {}), enough])
+      await Promise.race([saveLastEdit(window).catch(() => {}), sleep(2000)])
       window.destroy()
       // Holding the window open stopped the quit, so ask again
       if (quitting) app.quit()

@@ -8,8 +8,9 @@ import { join } from 'path'
 import { parseAiJson } from '../aiJson'
 import { findClaude } from '../ai/claude'
 import { openInMacTerminal, shellQuote } from '../ai/shell'
+import { sleep } from '../sleep'
 
-import { POLL_MS, type RunningJob, jobs, send, finish, sleep } from './job'
+import { POLL_MS, type RunningJob, jobs, send, finish } from './job'
 
 const isWindows = process.platform === 'win32'
 

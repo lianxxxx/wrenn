@@ -6,8 +6,9 @@ import { randomBytes } from 'crypto'
 import { rm } from 'fs/promises'
 import { join } from 'path'
 
+import { sleep } from '../sleep'
+
 import { allowLocal, forgetLookups, isPublicHost, isPublicUrl, parseSiteUrl } from './address'
-import { wait } from './page'
 
 // The plain message for anything that goes wrong
 const FAILED = "Couldn't open that page. Check the link, or upload screenshots instead."
@@ -156,7 +157,7 @@ async function runInWindow<T>(url: URL, run: GrabRun<T>, totalMs: number): Promi
         () => true,
         () => false
       ),
-      wait(GIVE_UP_MS).then(() => false)
+      sleep(GIVE_UP_MS).then(() => false)
     ])
     if (!finished || stop.signal.aborted) await rm(dir, { recursive: true, force: true }).catch(() => {})
     await wipeSession(ses)

@@ -18,8 +18,9 @@ import type { WebContents } from 'electron'
 import type { GrabbedFile } from '../preload'
 import { getFfmpegPath } from './render/render'
 import { namePart } from './siteGrab/files'
-import { cdp, openPage, SETTLE_MS, wait } from './siteGrab/page'
+import { cdp, openPage, SETTLE_MS } from './siteGrab/page'
 import { withGrabWindow, type GrabRun } from './siteGrab/window'
+import { sleep } from './sleep'
 import { DEMO_FPS, DEMO_SIZE, demoPath, type DemoTarget } from './siteDemoPath'
 
 // Loading (30 s at most), up to 20 seconds of frames, and the encode
@@ -145,7 +146,7 @@ const runDemo: GrabRun<GrabbedFile> = async (url, dir, _ses, wc, stop) => {
   await cdp(wc, 'Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] })
   await cdp(wc, 'Emulation.setDeviceMetricsOverride', { width: DEMO_SIZE.width, height: DEMO_SIZE.height, deviceScaleFactor: 1, mobile: false })
   await openPage(wc, url.href)
-  await wait(SETTLE_MS)
+  await sleep(SETTLE_MS)
   stop.throwIfAborted()
 
   const name = `${namePart(url.hostname.replace(/^www\./, ''))}-demo.mp4`

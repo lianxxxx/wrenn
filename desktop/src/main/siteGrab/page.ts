@@ -5,6 +5,7 @@ import { writeFile } from 'fs/promises'
 import { join } from 'path'
 
 import type { GrabbedFile } from '../../preload'
+import { sleep } from '../sleep'
 
 // How long the page may take to load before we give up
 const LOAD_TIMEOUT_MS = 30_000
@@ -23,10 +24,6 @@ export const VIEWPORTS = [
 
 const PHONE_UA =
   'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1'
-
-export function wait(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms))
-}
 
 // Chrome DevTools commands (emulation and screenshots), sent through Electron's debugger
 export async function cdp<T = unknown>(wc: WebContents, method: string, params: Record<string, unknown> = {}): Promise<T> {
@@ -58,7 +55,7 @@ export async function openPage(wc: WebContents, url: string): Promise<void> {
       // Some sites "abort" the first load on a redirect but still show the page
       () => false
     )
-    const result = await Promise.race([loaded, wait(LOAD_TIMEOUT_MS).then(() => 'timeout' as const)])
+    const result = await Promise.race([loaded, sleep(LOAD_TIMEOUT_MS).then(() => 'timeout' as const)])
     // Chromium shows its own error page when a site can't be reached: never screenshot that
     const ok = (): boolean => !failed && status < 400
     if (result === true && ok()) return
@@ -76,7 +73,7 @@ async function waitFor(check: () => boolean, ms: number): Promise<boolean> {
   const until = Date.now() + ms
   while (Date.now() < until) {
     if (check()) return true
-    await wait(100)
+    await sleep(100)
   }
   return check()
 }
@@ -98,7 +95,7 @@ export async function takeShots(
   await cdp(wc, 'Emulation.setTouchEmulationEnabled', { enabled: viewport.mobile, maxTouchPoints: viewport.mobile ? 5 : 1 })
   if (viewport.mobile) wc.setUserAgent(PHONE_UA)
   await openPage(wc, url)
-  await wait(SETTLE_MS)
+  await sleep(SETTLE_MS)
 
   const pageHeight = Number(
     await wc.executeJavaScript(
@@ -111,7 +108,7 @@ export async function takeShots(
   const files: GrabbedFile[] = []
   for (let i = 0; i < count; i++) {
     await wc.executeJavaScript(`window.scrollTo(0, ${i * viewport.height})`, true)
-    await wait(SCROLL_WAIT_MS)
+    await sleep(SCROLL_WAIT_MS)
     const shot = await cdp<{ data: string }>(wc, 'Page.captureScreenshot', { format: 'jpeg', quality: 90 })
     const name = `${host}-${viewport.name}-${i + 1}.jpg`
     const path = join(dir, name)
