@@ -169,7 +169,7 @@ function Thumb({ file }: { file: File }) {
   }, [file])
   return (
     <span className="size-10 shrink-0 overflow-hidden rounded-sm border-2 border-line bg-card" aria-hidden>
-      {url && <img src={url} alt="" className="size-full object-cover" />}
+      {url && <img src={url} alt="" decoding="async" className="size-full object-cover" />}
     </span>
   )
 }

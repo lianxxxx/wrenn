@@ -18,7 +18,8 @@ import { StoppedNote } from '../components/CancelButton'
 import { ChoiceGroup } from '../components/ChoiceGroup'
 import { ScreenTitle } from '../components/ScreenTitle'
 import { SubtitleOptions } from '../components/SubtitleOptions'
-import { Timeline, type Selection } from '../components/Timeline'
+import { Timeline } from '../components/Timeline'
+import type { Selection } from '../components/TimelineTracks'
 import { newTextClip, TextPanel } from '../components/TextPanel'
 import { TextOnVideo } from '../components/TextOnVideo'
 import { MoreIcon, MusicIcon, SubtitlesIcon, TextIcon, VoiceIcon } from '../components/EditorIcons'
@@ -1261,7 +1262,7 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
           time={time}
           selected={selected}
           onSelect={setSelected}
-          onSeek={(t) => seek(t)}
+          onSeek={seek}
           onChange={setTimeline}
         />
       </div>

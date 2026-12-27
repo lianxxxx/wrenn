@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react'
 import { getSize, videoTitle, type VideoInfo } from '../data'
 import { CardFrame } from './TemplateAccent'
 
@@ -17,6 +18,31 @@ const dateFormat = new Intl.DateTimeFormat('en-US', {
   hour: 'numeric',
   minute: '2-digit'
 })
+
+// A frame of the video. Each one is a small video player, so with many videos only the ones
+// on (or near) the screen open their file.
+function Still({ url, ratio }: { url: string; ratio: string }) {
+  const ref = useRef<HTMLVideoElement>(null)
+  const [near, setNear] = useState(false)
+  useEffect(() => {
+    const el = ref.current
+    if (!el || near) return
+    const observer = new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && setNear(true), { rootMargin: '300px' })
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [near])
+  return (
+    <video
+      ref={ref}
+      src={near ? `${url}#t=1.5` : undefined}
+      muted
+      preload="metadata"
+      className="max-h-full max-w-full object-cover"
+      style={{ aspectRatio: ratio }}
+      aria-hidden
+    />
+  )
+}
 
 // Videos made so far, newest first. On Home (newest few) and the Your videos screen (all).
 export function VideoList({ videos, onOpen, limit, onSeeAll, showHeading = true }: Props) {
@@ -74,14 +100,7 @@ export function VideoList({ videos, onOpen, limit, onSeeAll, showHeading = true 
                   <CardFrame hover="group-hover:text-teal group-focus-visible:text-teal" onlyOnHover />
                   {/* Product frames keep fixed colors in both themes (DESIGN.md) */}
                   <span className="flex aspect-video items-center justify-center overflow-hidden rounded-md bg-[#023047]">
-                    <video
-                      src={`${video.url}#t=1.5`}
-                      muted
-                      preload="metadata"
-                      className="max-h-full max-w-full object-cover"
-                      style={{ aspectRatio: `${size.width} / ${size.height}` }}
-                      aria-hidden
-                    />
+                    <Still url={video.url} ratio={`${size.width} / ${size.height}`} />
                   </span>
                   <span className="mt-sm block truncate px-xs font-semibold text-navy">{videoTitle(video)}</span>
                   <span className="block px-xs pb-xs text-[0.8125rem] text-navy-body">
