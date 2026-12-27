@@ -72,6 +72,18 @@ extraResources:
 electronLanguages:
   - en-US
 
+# Electron features Wrenn never uses, switched off inside the finished app. Otherwise another program
+# could start Wrenn.exe with a special setting and run its own code as "Wrenn".
+# Only for the packaged app: the tests and npm run dev use the normal Electron, where they stay on.
+electronFuses:
+  # Wrenn.exe as a plain Node program (ELECTRON_RUN_AS_NODE). Speech to text uses a thread instead.
+  runAsNode: false
+  # NODE_OPTIONS and --inspect: ways to load code into Wrenn from outside
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  # Only run the packed app (app.asar), never a loose "app" folder put next to it
+  onlyLoadAppFromAsar: true
+
 win:
   target: nsis
   # Only the Windows x64 speech engine (onnxruntime-node ships every computer's copy, about 290 MB)

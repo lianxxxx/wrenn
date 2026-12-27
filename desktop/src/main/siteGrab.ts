@@ -89,7 +89,8 @@ const lookups = new Map<string, Promise<boolean>>()
 // names that lead to the home network are turned down too.
 // Known gap (accepted for now, low risk): Chromium looks the name up again on its own, so a
 // hostile name that answers public first and private second could slip through
-// ("DNS rebinding"). It needs a deliberately malicious link. Fix later with ses.setResolveHost.
+// ("DNS rebinding"). It needs a deliberately malicious link, and Electron has no way to pin the
+// address Chromium uses (checked in Electron 45).
 function isPublicHost(hostname: string): Promise<boolean> {
   const host = bareHost(hostname)
   if (isLocalName(host)) return Promise.resolve(false)
