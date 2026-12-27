@@ -128,7 +128,11 @@ test("a program the AI left in the video's folder never runs in place of the rea
   expect(existsSync(join(dirs.userData, 'jobs', job, 'planted.txt'))).toBe(false)
   expect(fakeClaudeCalls(dirs)).toEqual(['make', 'review 6'])
 
-  // Closing the window in the middle of a render closes Wrenn, not only its window
+  // Closing the window in the middle of a render asks first (job.spec.ts). "Close Wrenn" closes
+  // all of Wrenn, not only its window.
+  await app!.evaluate(({ dialog }) => {
+    dialog.showMessageBox = (async () => ({ response: 1, checkboxChecked: false })) as unknown as typeof dialog.showMessageBox
+  })
   const closed = app!.waitForEvent('close', { timeout: 15_000 })
   await app!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.isVisible())?.close())
   await closed
