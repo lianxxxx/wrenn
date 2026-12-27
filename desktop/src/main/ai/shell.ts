@@ -109,6 +109,16 @@ export function powershellPath(): string {
   return existsSync(full) ? full : 'powershell.exe'
 }
 
+// Stops a program. On Windows it runs inside a shell or starts its own helpers, so stop the whole
+// tree. Waits for taskkill to finish (it takes a moment), so nothing is left running after a quit.
+export function stopTree(child: ChildProcess): void {
+  if (isWindows && child.pid) {
+    spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true, timeout: 5000 })
+  } else {
+    child.kill()
+  }
+}
+
 // A slow connection can take a while, but not forever
 const INSTALL_TIMEOUT_MS = 10 * 60 * 1000
 
@@ -138,14 +148,7 @@ export function runHiddenInstaller(
     child.stdout?.on('data', keep)
     child.stderr?.on('data', keep)
 
-    // On Windows the installer starts its own helpers, so stop the whole tree (like jobs/ does)
-    const timer = setTimeout(() => {
-      if (isWindows && child.pid) {
-        spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true, timeout: 5000 })
-      } else {
-        child.kill()
-      }
-    }, INSTALL_TIMEOUT_MS)
+    const timer = setTimeout(() => stopTree(child), INSTALL_TIMEOUT_MS)
     child.on('error', (error) => {
       clearTimeout(timer)
       console.error(`${label} install could not start:`, error)
