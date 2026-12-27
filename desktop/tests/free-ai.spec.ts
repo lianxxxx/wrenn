@@ -354,6 +354,28 @@ test('a model that keeps breaking is left out', async () => {
   })
 })
 
+test('the daily limit is used up: the other service finishes, with its own key', async () => {
+  const other = await fakeProvider([WRITE('x'), DONE])
+  const models = [
+    { id: 'a/a:free', images: true },
+    { id: 'b/b:free', images: true },
+    { id: 'gemini-flash', images: true, via: { baseUrl: other.url, key: 'the-other-key' } }
+  ]
+  const limit: Reply = { status: 429, body: { error: { message: 'Rate limit exceeded: free-models-per-day' } } }
+  try {
+    await runScript([limit], { models }, (result, seen) => {
+      expect(result).toEqual({ ok: true })
+      // The second model of the full service isn't even asked
+      expect(seen).toHaveLength(1)
+      expect(other.seen.map((s) => s.body.model)).toEqual(['gemini-flash', 'gemini-flash'])
+      expect(JSON.stringify(other.seen.map((s) => s.auth))).toContain('the-other-key')
+      expect(JSON.stringify(seen)).not.toContain('the-other-key')
+    })
+  } finally {
+    await other.close()
+  }
+})
+
 test('the daily limit stops right away: no retry, no other model', async () => {
   const models = [
     { id: 'a/a:free', images: true },

@@ -8,7 +8,7 @@ import { shell } from 'electron'
 import type { AiStatus, FreeModel, FreeProvider, FreeRequestsLeft, InstallResult } from '../../preload'
 import { getSettings } from '../settings'
 import { FREE_ERRORS, FreeAiError } from './free/errors'
-import { runFreeAgent } from './free/loop'
+import { runFreeAgent, type FreeAgentModel } from './free/loop'
 import { baseUrlFor, checkFreeKey, fetchFreeModels, fetchRequestsLeft, modelsToTry } from './free/providers'
 import { checkFreeScene } from './free/sceneCheck'
 import type { AiHelper, AiRun, AiRunEnd, AiRunOptions } from './types'
@@ -21,6 +21,8 @@ const REVIEW_MAX_CALLS = 6
 // The video is already made when the look check runs, so it only waits a little for a free spot.
 // Then Wrenn makes the MP4 from the first version.
 const REVIEW_MAX_BUSY_MS = 45_000
+// And one slow model can't hold up the finished video for minutes
+const REVIEW_CALL_TIMEOUT_MS = 90_000
 
 // Where people get a free key ("Get a free key" opens this)
 export const KEY_PAGES: Record<FreeProvider, string> = {
@@ -60,6 +62,21 @@ async function pickModels(provider: FreeProvider, key: string, wanted: string, n
   const picked = modelsToTry(models, wanted, needImages)
   if (!picked.length) throw new FreeAiError(FREE_ERRORS.noModel)
   return picked
+}
+
+// The user's other free service, when its key is saved too: used when every model of the picked
+// one is busy, or when today's limit is used up. No key, or no list right now: no backup.
+async function backupModels(provider: FreeProvider, needImages: boolean): Promise<FreeAgentModel[]> {
+  const settings = await getSettings()
+  const other: FreeProvider = provider === 'gemini' ? 'openrouter' : 'gemini'
+  const key = other === 'gemini' ? settings.geminiKey : settings.openrouterKey
+  if (!key) return []
+  try {
+    const via = { baseUrl: baseUrlFor(other), key }
+    return (await pickModels(other, key, '', needImages)).map((model) => ({ ...model, via }))
+  } catch {
+    return []
+  }
 }
 
 // Does this key work? '' if it does, or words for the screen. The key is only sent to the provider.
@@ -110,7 +127,10 @@ function start(_exe: string, options: AiRunOptions): AiRun {
     try {
       const { provider, key } = await savedKey()
       if (!key) return { code: 1, log: 'no key', message: FREE_ERRORS.badKey }
-      const models = await pickModels(provider, key, options.model, options.review)
+      const models: FreeAgentModel[] = [
+        ...(await pickModels(provider, key, options.model, options.review)),
+        ...(await backupModels(provider, options.review))
+      ]
       const result = await runFreeAgent({
         baseUrl: baseUrlFor(provider),
         key,
@@ -119,6 +139,7 @@ function start(_exe: string, options: AiRunOptions): AiRun {
         review: options.review,
         maxCalls: options.review ? REVIEW_MAX_CALLS : MAX_CALLS,
         maxBusyMs: options.review ? REVIEW_MAX_BUSY_MS : undefined,
+        callTimeoutMs: options.review ? REVIEW_CALL_TIMEOUT_MS : undefined,
         onActivity: options.onActivity,
         signal: abort.signal,
         log: (line) => console.log(`Free AI: ${line}`),

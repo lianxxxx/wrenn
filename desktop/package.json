@@ -13,6 +13,7 @@
     "typecheck:node": "tsc --noEmit -p tsconfig.node.json --composite false",
     "typecheck:web": "tsc --noEmit -p tsconfig.web.json --composite false",
     "typecheck": "npm run typecheck:node && npm run typecheck:web",
+    "lint": "node lint/node_modules/eslint/bin/eslint.js . --max-warnings 0",
     "render": "electron-vite build && electron out/main/render-cli.js",
     "test": "electron-vite build && playwright test",
     "pack": "npm run build && electron-builder --win --dir --publish never",

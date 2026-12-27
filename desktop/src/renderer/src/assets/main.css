@@ -87,6 +87,8 @@
 /* A thin, quiet scrollbar in the brand colors instead of the grey Windows one.
    It only shows when the page is taller than the window. */
 html {
+  /* The top bar stays put (64px): what you Tab to stops below it, never hidden behind it */
+  scroll-padding-top: 80px;
   scrollbar-width: thin;
   scrollbar-color: color-mix(in srgb, var(--color-navy) 28%, transparent) transparent;
 }
@@ -164,7 +166,7 @@ main:focus-visible {
   .press {
     transition: transform 120ms ease-out;
   }
-  .press:active:not(:disabled) {
+  .press:active:not(:disabled, [aria-disabled='true']) {
     transform: translateY(2px);
   }
 }

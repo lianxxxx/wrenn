@@ -297,3 +297,8 @@ To run the speech tests, download the model once by turning on subtitles in the 
 - **Edit this video.** Going somewhere else while it opens doesn't pull you back. It asks before replacing an unfinished edit.
 - **Nothing typed is lost.** "Make another" only clears the path the video came from, "My own prompt" keeps its text, and a brand name typed while a release is read stays.
 - **Caught before the start.** A HEIC photo, more than 25 files, and a link that isn't one.
+
+`keyboard.spec.ts` (Wrenn with only the keyboard, with stand-ins for the AI checks)
+
+- **Settings.** Check key, Remove key, Install and Sign in keep the focus where you were, and Shift+Tab never stops behind the top bar.
+- **Editor.** Undo, Redo, Delete, Cut pauses, zoom, folding the panel, full screen, deleting a piece or text, and a save that can't start all keep the focus. The side panel tabs use the arrow keys, and the same note twice is read out twice.

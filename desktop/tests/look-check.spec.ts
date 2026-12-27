@@ -142,14 +142,13 @@ test('Cancel during the look check stops the job: no review run, no video', asyn
       }
     ).api
     const seen: string[] = []
-    let jobId = ''
     const checking = new Promise<void>((resolve) => {
       api.onJobEvent((e) => {
         seen.push(e.stage)
         if (e.stage === 'checking-look') resolve()
       })
     })
-    ;({ jobId } = await api.startJob(r))
+    const { jobId } = await api.startJob(r)
     await checking
     await api.cancelJob(jobId)
     // Give anything that was still running time to (wrongly) carry on

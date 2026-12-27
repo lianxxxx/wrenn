@@ -1,5 +1,6 @@
-import { useEffect, useRef, type KeyboardEvent, type PointerEvent } from 'react'
+import { useEffect, useRef, type KeyboardEvent, type PointerEvent, type RefObject } from 'react'
 import { SUBTITLE_COLORS } from '../../../shared/subtitles'
+import { useKeepFocus } from '../editor/useKeepFocus'
 import { textShows } from '../editorMedia'
 import { MAX_TEXT_CHARS, placeText, TEXT_SCALE, type TextClip, type TextSize } from '../../../shared/timeline'
 
@@ -18,6 +19,8 @@ type Props = {
   onEdit: (id: string | null) => void
   onChange: (clip: TextClip) => void
   onDelete: (id: string) => void
+  // Gets the keyboard focus when the focused text is deleted or let go of
+  focusHome: RefObject<HTMLElement | null>
 }
 
 // The saved video's text size (textAss.ts) is a full line height: letters this size match it
@@ -56,9 +59,10 @@ function Words({ clip }: { clip: TextClip }) {
 // Text right on the preview: click to pick, click again to type, drag to move.
 // It fills the preview, finds the video's box in it (like object-contain), and places each text
 // at its x and y in that box, the same spot the saved video uses.
-export function TextOnVideo({ clips, time, total, width, height, selectedId, editingId, onSelect, onEdit, onChange, onDelete }: Props) {
+export function TextOnVideo({ clips, time, total, width, height, selectedId, editingId, onSelect, onEdit, onChange, onDelete, focusHome }: Props) {
   const frameRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+  const keepFocus = useKeepFocus(focusHome)
   const shown = clips.filter((c) => textShows(c, time, total) || c.id === editingId)
 
   // A text that starts being typed in gets the focus, with its words picked so typing replaces them
@@ -127,6 +131,7 @@ export function TextOnVideo({ clips, time, total, width, height, selectedId, edi
     <div className="pointer-events-none absolute inset-0 flex items-center justify-center [container-type:size]">
       <div
         ref={frameRef}
+        {...keepFocus}
         data-testid="video-frame"
         className="relative [container-type:size]"
         style={{ width: `min(100cqw, calc(100cqh * ${width / height}))`, aspectRatio: `${width} / ${height}` }}
@@ -140,9 +145,11 @@ export function TextOnVideo({ clips, time, total, width, height, selectedId, edi
               <div
                 data-testid="text-on-video"
                 data-editor-keys
-                role="button"
-                tabIndex={0}
-                aria-pressed={picked}
+                // While typing only the text box inside is a control: a button around it would be a second,
+                // nameless stop
+                role={editing ? undefined : 'button'}
+                tabIndex={editing ? -1 : 0}
+                aria-pressed={editing ? undefined : picked}
                 aria-label={editing ? undefined : `Text: ${c.text}. Drag to move it, click again to type.`}
                 onPointerDown={(e) => down(e, c)}
                 onKeyDown={(e) => !editing && nudge(e, c)}
@@ -160,10 +167,14 @@ export function TextOnVideo({ clips, time, total, width, height, selectedId, edi
                     onChange={(e) => onChange({ ...c, text: e.target.value })}
                     onKeyDown={(e) => {
                       e.stopPropagation()
-                      if (e.key === 'Escape') {
-                        finish(c)
+                      if (e.key !== 'Escape' && e.key !== 'Enter') return
+                      // Enter: back to the text itself, so the arrow keys move it. Escape: let go of it.
+                      // Leaving the box ends the typing (onBlur).
+                      if (e.key === 'Enter') e.currentTarget.parentElement?.focus()
+                      else {
+                        focusHome.current?.focus()
                         onSelect(null)
-                      } else if (e.key === 'Enter') finish(c)
+                      }
                     }}
                     onBlur={() => finish(c)}
                     className="rounded-sm bg-[rgba(17,17,17,0.82)] px-[0.3em] text-center font-bold min-w-[2ch] outline-none [field-sizing:content]"

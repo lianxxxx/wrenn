@@ -5,7 +5,7 @@ export const metadata: Metadata = {
   title: "Privacy",
   alternates: { canonical: "/privacy" },
   openGraph: { title: "Privacy · Wrenn", url: "/privacy", siteName: "Wrenn", type: "website" },
-  description: "What Wrenn keeps on your computer, and what goes to Claude, ChatGPT and ElevenLabs when you use them.",
+  description: "What Wrenn keeps on your computer, and what goes to Claude, ChatGPT, OpenRouter, Gemini and ElevenLabs when you use them.",
 };
 
 // Matches desktop/src/main (jobs.ts, settings.ts, ai/claude.ts, ai/codex.ts, audio/elevenlabs.ts). Update this page when those change.
@@ -14,8 +14,8 @@ export default function PrivacyPage() {
     <SimplePage title="Privacy" updated="December 2026">
       <p>
         Short version: <b className="text-navy">Wrenn has no servers, no accounts and no tracking.</b> We never see
-        your files. The only places your stuff goes are the services you sign in to yourself: Claude or ChatGPT, and
-        ElevenLabs if you add a key.
+        your files. The only places your stuff goes are the services you set up yourself: Claude, ChatGPT or a free
+        AI, and ElevenLabs if you add a key.
       </p>
 
       <h2>What stays on your computer</h2>
@@ -54,15 +54,34 @@ export default function PrivacyPage() {
         </li>
       </ul>
       <p>
-        Only the one you picked gets your files. Wrenn never reads or saves your login. It only asks Claude Code or
+        Wrenn never reads or saves your login. It only asks Claude Code or
         Codex whether it&apos;s installed and signed in, so it can tell you if something needs fixing.
+      </p>
+
+      <h2>Free (OpenRouter or Google Gemini)</h2>
+      <p>
+        If you pick Free, Wrenn sends the same files and details, with your own free key, to the service you chose:
+      </p>
+      <ul>
+        <li>
+          OpenRouter: sent to OpenRouter and the company that runs the free model, under{" "}
+          <a href="https://openrouter.ai/privacy">OpenRouter&apos;s privacy policy</a>.
+        </li>
+        <li>
+          Google Gemini: sent to Google, under <a href="https://policies.google.com/privacy">Google&apos;s privacy policy</a>.
+        </li>
+      </ul>
+      <p>
+        Some free models may use what you send to train their AI, so don&apos;t add anything private. If you save a key
+        for both, Wrenn uses the other one when the first is full.
       </p>
 
       <h2>ElevenLabs (optional)</h2>
       <p>
-        You can add your own ElevenLabs key in Settings. Wrenn only uses it when you pick &quot;A new song&quot; for
-        your music. Then it sends ElevenLabs a short description of the style of music (based on the vibe you
-        picked) and how long the song should be. No photos, videos, names or text you typed are sent. This falls
+        You can add your own ElevenLabs key in Settings. Wrenn only uses it for two things. When you pick
+        &quot;A new song&quot;, it sends a short description of the style of music (based on the vibe you picked) and
+        how long the song should be. When you pick an AI voice, it sends the words the voice should say. No photos or
+        videos are sent. This falls
         under <a href="https://elevenlabs.io/privacy-policy">ElevenLabs&apos; privacy policy</a> and your ElevenLabs
         plan. Without a key, nothing goes to ElevenLabs.
       </p>

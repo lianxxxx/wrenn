@@ -1,6 +1,7 @@
-import { useId, type InputHTMLAttributes } from 'react'
+import { useId, type ComponentPropsWithRef } from 'react'
 
-type Props = InputHTMLAttributes<HTMLInputElement> & {
+// ComponentPropsWithRef so a form can put the focus in the box
+type Props = ComponentPropsWithRef<'input'> & {
   label: string
   hint?: string
   // A short warning shown under the box, e.g. when a key looks wrong

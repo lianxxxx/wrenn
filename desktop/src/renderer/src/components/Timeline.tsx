@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { audioEnd, timelineLength } from '../../../shared/timeline'
 import type { EditorTimeline } from '../data'
+import { useKeepFocus } from '../editor/useKeepFocus'
 import { MusicIcon, TextIcon, VideoIcon, VoiceIcon } from './EditorIcons'
 import { TimelineTracks, type Selection } from './TimelineTracks'
 
@@ -21,9 +22,10 @@ type Props = {
 const ZOOMS = [1, 2, 4, 8, 16, 32, 64]
 const MAX_PPS = 200
 
-// The small - and + buttons above the track names
+// The small - and + buttons above the track names. aria-disabled, so the last zoom step keeps the focus
+// (Tab still skips a switched off one).
 const ZOOM_BUTTON =
-  'press flex size-7 cursor-pointer items-center justify-center rounded-full border-2 border-navy text-navy disabled:cursor-not-allowed disabled:opacity-40'
+  'press flex size-7 cursor-pointer items-center justify-center rounded-full border-2 border-navy text-navy aria-disabled:cursor-not-allowed aria-disabled:opacity-40'
 
 // The tracks under the preview: Video, Voice, Music and sound, Text.
 // Click a clip to pick it, drag its ends to trim, drag a sound to move it, click the empty
@@ -33,6 +35,8 @@ export function Timeline({ timeline, fileLength, time, selected, onSelect, onSee
   // laneRef: the part you see (it scrolls sideways when zoomed in). contentRef: the whole timeline.
   const laneRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
+  // The focused clip was deleted: the timeline itself gets the focus
+  const keepFocus = useKeepFocus(laneRef)
   const timeRef = useRef(time)
   timeRef.current = time
   const [width, setWidth] = useState(600)
@@ -70,6 +74,7 @@ export function Timeline({ timeline, fileLength, time, selected, onSelect, onSee
     const keep = onScreen >= 0 && onScreen <= lane.clientWidth ? onScreen : lane.clientWidth / 2
     lane.scrollLeft = Math.max(0, time * pps - keep)
     // Only after a zoom, not on every playhead move (so time and pps are left out on purpose)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [zoom])
 
   // Zoomed in and playing: when the playhead runs off the edge, turn the page
@@ -87,12 +92,12 @@ export function Timeline({ timeline, fileLength, time, selected, onSelect, onSee
         <div className="w-[128px] shrink-0 pr-md text-[0.9375rem] font-semibold text-navy">
           {/* Zoom, so short pieces don't turn into slivers on a long video */}
           <div className="flex h-7 items-start gap-xs">
-            <button type="button" className={ZOOM_BUTTON} onClick={() => changeZoom(ZOOMS[ZOOMS.indexOf(zoom) - 1])} disabled={!canZoomOut} aria-label="Zoom out" title="Zoom out">
+            <button type="button" className={ZOOM_BUTTON} onClick={() => canZoomOut && changeZoom(ZOOMS[ZOOMS.indexOf(zoom) - 1])} aria-disabled={!canZoomOut || undefined} tabIndex={canZoomOut ? 0 : -1} aria-label="Zoom out" title="Zoom out">
               <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden>
                 <path d="M6 12h12" />
               </svg>
             </button>
-            <button type="button" className={ZOOM_BUTTON} onClick={() => changeZoom(ZOOMS[ZOOMS.indexOf(zoom) + 1])} disabled={!canZoomIn} aria-label="Zoom in" title="Zoom in">
+            <button type="button" className={ZOOM_BUTTON} onClick={() => canZoomIn && changeZoom(ZOOMS[ZOOMS.indexOf(zoom) + 1])} aria-disabled={!canZoomIn || undefined} tabIndex={canZoomIn ? 0 : -1} aria-label="Zoom in" title="Zoom in">
               <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden>
                 <path d="M6 12h12M12 6v12" />
               </svg>
@@ -107,7 +112,7 @@ export function Timeline({ timeline, fileLength, time, selected, onSelect, onSee
           </div>
         </div>
 
-        <div ref={laneRef} className="min-w-0 flex-1 overflow-x-auto overflow-y-hidden select-none" role="group" aria-label="Timeline">
+        <div ref={laneRef} className="min-w-0 flex-1 overflow-x-auto overflow-y-hidden select-none" role="group" aria-label="Timeline" tabIndex={-1} {...keepFocus}>
           <div ref={contentRef} className="relative overflow-hidden" style={{ width: Math.max(width, view * pps) }}>
             <TimelineTracks
               timeline={timeline}

@@ -257,7 +257,6 @@ export function buildEditArgs(o: EditCommand): string[] {
       `[${next}:a]${FORMAT},${start}${tempo}atrim=0:${sec(o.duration)},asetpts=PTS-STARTPTS,volume=${volume},` +
         `afade=t=in:st=0:d=${FADE_IN},afade=t=out:st=${sec(fadeOut)}:d=${FADE_OUT}[music]`
     )
-    next++
     sound = voice ? duckUnder(graph, voice, '[music]') : '[music]'
   }
 
