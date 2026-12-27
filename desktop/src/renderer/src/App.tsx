@@ -166,13 +166,28 @@ function App() {
   }, [])
   // Saved a short moment after the last change. No video: nothing to keep. A video that is
   // still being read (no timeline yet) leaves the saved edit alone until it's ready.
+  const [editSaveFailed, setEditSaveFailed] = useState(false)
   useEffect(() => {
     if (!editLoaded) return
-    const timer = setTimeout(() => {
+    let waiting = true
+    const save = (): void => {
+      if (!waiting) return
+      waiting = false
       if (!editDraft.videoPath) window.api.clearEditDraft().catch(() => {})
-      else if (editDraft.timeline) window.api.saveEditDraft(savedEditDraft(editDraft)).catch(() => {})
-    }, 300)
-    return () => clearTimeout(timer)
+      else if (editDraft.timeline) {
+        window.api.saveEditDraft(savedEditDraft(editDraft)).then(
+          (saved) => setEditSaveFailed(!saved),
+          () => setEditSaveFailed(true)
+        )
+      }
+    }
+    const timer = setTimeout(save, 300)
+    // Closing the app inside that short moment: save right away (main/index.ts sends this and waits)
+    window.addEventListener('wrenn-closing', save)
+    return () => {
+      clearTimeout(timer)
+      window.removeEventListener('wrenn-closing', save)
+    }
   }, [editDraft, editLoaded])
 
   // Read the settings file once, then pick the first screen
@@ -661,7 +676,7 @@ function App() {
               canUndo={editHistory.canUndo}
               canRedo={editHistory.canRedo}
               starting={editStarting}
-              error={editError}
+              error={editError || (editSaveFailed ? "Wrenn couldn't keep your last changes. Check that your drive isn't full, and don't close Wrenn yet." : '')}
               stopped={stopped}
             />
           )}

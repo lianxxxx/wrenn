@@ -97,6 +97,20 @@ test('keeps the edit after closing and opening the app', async () => {
   expect(ready).toBeGreaterThan(5)
 })
 
+test('a change made right before closing is kept', async () => {
+  test.slow()
+  await editSomething(makeVideo(join(dirs.root, 'clip.mp4')), makeTone(join(dirs.root, 'voice.wav')))
+  await expect.poll(savedDraft).toContain('voice.wav')
+  const before = savedDraft()
+  // Delete the voiceover and close at once, inside the 0.3 seconds before a save
+  await page.getByRole('button', { name: /voice\.wav, starts at/ }).click()
+  await page.keyboard.press('Delete')
+  await app.close()
+  expect(savedDraft()).not.toBe(before)
+  expect(savedDraft()).not.toContain('voice.wav')
+  ;({ app, page } = await launchApp(dirs, { hideClaude: true }))
+})
+
 test('a saved edit whose video was deleted is dropped', async () => {
   test.slow()
   const video = makeVideo(join(dirs.root, 'gone.mp4'))

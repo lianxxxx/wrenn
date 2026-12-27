@@ -107,6 +107,11 @@ export function saveEditDraft(value: unknown): Promise<boolean> {
   return result
 }
 
+/** Resolves once every save so far is on the disk (closing the app waits for it) */
+export async function editDraftSaved(): Promise<void> {
+  await queue
+}
+
 /** "Start over", or a new video: forget the saved edit */
 export function clearEditDraft(): Promise<void> {
   const run = async (): Promise<void> => {

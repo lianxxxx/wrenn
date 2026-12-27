@@ -12,15 +12,13 @@ import { Toggle } from '../components/Toggle'
 import {
   countDraftFiles,
   looksLikeSite,
-  MAX_JOB_FILES,
-  MAX_SHORT_TEXT,
   songTypes,
   type GrabbedFile,
   type ReleaseInfo,
   type SiteGrab,
   type TemplateDraft
 } from '../data'
-import { MAX_ABOUT, MAX_EXTRA } from '../../../shared/limits'
+import { MAX_ABOUT, MAX_EXTRA, MAX_JOB_FILES, MAX_SHORT_TEXT } from '../../../shared/limits'
 import { brandColorOf } from '../../../shared/subtitles'
 import { rulesFor } from '../../../shared/templates'
 

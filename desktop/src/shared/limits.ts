@@ -2,6 +2,10 @@
 // the main process (to check what it gets).
 // Plain values only, so the renderer and main can both import this file.
 
+// Making a video: how many files, and the longest brand name or ending text
+export const MAX_JOB_FILES = 25
+export const MAX_SHORT_TEXT = 200
+
 // "What does it do?" box: one or two sentences
 export const MAX_ABOUT = 300
 

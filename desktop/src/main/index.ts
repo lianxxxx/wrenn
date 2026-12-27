@@ -9,7 +9,7 @@ import { reloadAfterCrash, watchForErrors } from './crashes'
 import { deleteCustomTemplate, listCustomTemplates, saveCustomTemplate } from './customTemplates'
 import { cancelJob, cleanOldJobs, openClaudeInJob, startJob, stopAllJobs } from './jobs'
 import { devServer, handle, PAGE_FILE } from './ipc'
-import { clearEditDraft, loadEditDraft, saveEditDraft } from './editDraft'
+import { clearEditDraft, editDraftSaved, loadEditDraft, saveEditDraft } from './editDraft'
 import { launchPackFolder, outputDir, listVideos, videoPathFor } from './library'
 import { makeLaunchPack } from './launchPack'
 import { readRelease } from './githubRelease'
@@ -157,6 +157,14 @@ handle('ask-microphone', async () => {
 })
 
 let mainWindow: BrowserWindow | undefined
+// True once the whole app is closing, not only its window
+let quitting = false
+
+// Asks the page to save the editor's last change now, and waits until it's on the disk
+async function saveLastEdit(window: BrowserWindow): Promise<void> {
+  await window.webContents.executeJavaScript("window.dispatchEvent(new Event('wrenn-closing')); true")
+  await editDraftSaved()
+}
 
 function createWindow(): void {
   const window = new BrowserWindow({
@@ -204,6 +212,21 @@ function createWindow(): void {
   })
 
   reloadAfterCrash(window)
+
+  // The editor saves a moment after each change. Closing inside that moment waits for the save,
+  // 2 seconds at most, so a page that hangs can still be closed.
+  let closing = false
+  window.on('close', (event) => {
+    event.preventDefault()
+    if (closing) return
+    closing = true
+    const enough = new Promise((resolve) => setTimeout(resolve, 2000))
+    void Promise.race([saveLastEdit(window).catch(() => {}), enough]).then(() => {
+      window.destroy()
+      // Holding the window open stopped the quit, so ask again
+      if (quitting) app.quit()
+    })
+  })
 
   // Closing Wrenn's window closes Wrenn. A video being rendered has its own hidden window, so
   // without this Wrenn would keep running with nothing on screen. (Mac apps stay in the Dock.)
@@ -262,6 +285,7 @@ app.whenReady().then(() => {
 
 // Stop any waiting or rendering jobs. Their folders stay on disk.
 app.on('before-quit', () => {
+  quitting = true
   stopAllJobs()
   stopAllEdits()
 })

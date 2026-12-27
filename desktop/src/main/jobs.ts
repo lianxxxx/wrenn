@@ -38,7 +38,7 @@ import { getSettings } from './settings'
 import { stillTimes } from './stillTimes'
 import { expectedTimes, recordRun } from './timings'
 // "What does it do?" can be a bit longer than the other text: one or two sentences
-import { AUDIO_EXTS, MAX_ABOUT, MAX_EXTRA, MAX_SITE_URL } from '../shared/limits'
+import { AUDIO_EXTS, MAX_ABOUT, MAX_EXTRA, MAX_SITE_URL, MAX_JOB_FILES, MAX_SHORT_TEXT } from '../shared/limits'
 import { CUSTOM_BASE, isCustomTemplateId, rulesFor } from '../shared/templates'
 import { elevenLabsVoiceId } from '../shared/voices'
 import { DEFAULT_SUBTITLES, parseSubtitleSettings, type SubtitleSettings } from '../shared/subtitles'
@@ -52,8 +52,6 @@ import { buildLines, type Line } from './subtitles/lines'
 const isWindows = process.platform === 'win32'
 
 // Limits for what the page may send us
-const MAX_FILES = 25
-const MAX_TEXT = 200
 const IMAGE_EXTS = ['.png', '.jpg', '.jpeg', '.webp', '.gif', '.svg']
 const VIDEO_EXTS = ['.mp4', '.webm', '.mov']
 const FONT_EXTS = ['.woff2', '.woff', '.ttf', '.otf']
@@ -190,7 +188,7 @@ type CheckedRequest = JobRequest & { custom?: CustomTemplate }
 // Throws an Error with a plain message the screen can show.
 async function checkRequest(input: unknown): Promise<CheckedRequest> {
   const r = (input ?? {}) as Record<string, unknown>
-  const isText = (v: unknown): v is string => typeof v === 'string' && v.length <= MAX_TEXT
+  const isText = (v: unknown): v is string => typeof v === 'string' && v.length <= MAX_SHORT_TEXT
 
   if (typeof r.templateId !== 'string' || !/^[a-z0-9-]+$/.test(r.templateId)) {
     throw new Error("That template doesn't exist.")
@@ -224,7 +222,7 @@ async function checkRequest(input: unknown): Promise<CheckedRequest> {
   }
 
   if (!Array.isArray(r.files)) throw new Error('Add at least one screenshot or recording.')
-  if (r.files.length > MAX_FILES) throw new Error(`That's a lot of files. Use ${MAX_FILES} or fewer.`)
+  if (r.files.length > MAX_JOB_FILES) throw new Error(`That's a lot of files. Use ${MAX_JOB_FILES} or fewer.`)
 
   const files: JobRequest['files'] = []
   for (const f of r.files as Record<string, unknown>[]) {

@@ -434,15 +434,11 @@ export function draftFiles(draft: TemplateDraft): JobRequest['files'] {
 }
 
 // How many files the draft sends (the same ones as draftFiles). The main process takes
-// MAX_JOB_FILES at most (MAX_FILES in main/jobs.ts).
-export const MAX_JOB_FILES = 25
+// MAX_JOB_FILES at most (shared/limits.ts).
 export function countDraftFiles(draft: TemplateDraft): number {
   const recordings = rulesFor(draft.templateId).needs === 'screens' ? draft.recordings.length : 0
   return draft.photos.length + recordings + draft.logo.length + draft.fonts.length
 }
-
-// The longest brand name and ending text the main process takes (MAX_TEXT in main/jobs.ts)
-export const MAX_SHORT_TEXT = 200
 
 // Could this be a website address? The main process checks it for real when it opens the page.
 // This catches typos early: "my app" and "trackr" can't work, "trackr.app" can.
