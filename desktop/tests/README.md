@@ -162,7 +162,7 @@ If a test fails, Playwright tries it once more. A test that passes on the second
 - **Setup.** Free can be picked: the warning, OpenRouter picked first, the key link. A bad key gets "Wrenn couldn't use your free key..." and Continue stays greyed out. A good key says "Your key works", Continue goes Home, settings.json has the key encrypted (never plain text, when Windows can encrypt) and it's still there after a restart.
 - **Gemini.** Its own key box and link. Check key with no real network says Wrenn can't reach the free AI.
 - **Settings.** Free shows "Key saved." and Remove key, "Pick for me" and the free models (no paid ones, the best one marked), and a picked model is saved.
-- **A whole video.** The fake model writes the starter scene and calls done: the MP4 comes out. The look check is on in Settings but skipped, because the model can't see pictures.
+- **A whole video.** The fake model writes the starter scene and calls done: the MP4 comes out. Its first try has a script error, which goes back to it. It can't see pictures, so the look check goes to a free model that can.
 - **Daily limit.** A 429 stops the video with the daily limit message, and no video.
 - **No key.** A video request says "Finish setting up Free AI in Settings."
 
