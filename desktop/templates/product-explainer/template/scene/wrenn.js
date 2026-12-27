@@ -340,6 +340,21 @@
   `;
   let deviceCssAdded = false;
 
+  // One picture can only sit in one place on the page: putting it somewhere else takes it out of
+  // the first place, and that frame goes white. So every use after the first gets a copy.
+  const placed = new WeakSet();
+
+  function own(media) {
+    if (!placed.has(media)) {
+      placed.add(media);
+      return media;
+    }
+    const copy = media.cloneNode();
+    copy.removeAttribute("style");
+    if (copy.tagName === "VIDEO") copy.muted = true;
+    return copy;
+  }
+
   function mediaAspect(media, fallback) {
     if (fallback) return fallback;
     if (media.naturalWidth) return media.naturalHeight / media.naturalWidth;
@@ -357,6 +372,7 @@
     const C = canvasInfo || { safe: { width: 1000, height: 1000 }, u: 10 };
     const o = Object.assign({ kind: "auto", maxWidth: C.safe.width, maxHeight: C.safe.height }, opts);
     const aspect = mediaAspect(media, o.aspect);
+    media = own(media);
     const kind = o.kind === "auto" ? (aspect > 1.25 ? "phone" : "browser") : o.kind;
 
     const el = document.createElement("div");
@@ -513,13 +529,14 @@
       '<div class="device-btns"></div><div class="device-power"></div><div class="device-home"></div>';
     el.appendChild(dev);
     const screen = dev.querySelector(".device-screen");
+    // A screenshot taller than the screen keeps its full width and can scroll; otherwise it covers the screen
+    const aspect = media.naturalWidth ? media.naturalHeight / media.naturalWidth : media.videoWidth ? media.videoHeight / media.videoWidth : 0;
+    media = own(media);
     const pan = document.createElement("div");
     pan.className = "wrenn-pan";
     pan.appendChild(media);
     screen.appendChild(pan);
 
-    // A screenshot taller than the screen keeps its full width and can scroll; otherwise it covers the screen
-    const aspect = media.naturalWidth ? media.naturalHeight / media.naturalWidth : media.videoWidth ? media.videoHeight / media.videoWidth : 0;
     const contentH = aspect ? spec.sw * aspect : spec.sh;
     const tall = contentH > spec.sh * 1.02;
     if (!tall) pan.classList.add("cover");
@@ -794,6 +811,7 @@
     const natW = media.naturalWidth || media.videoWidth;
     const natH = media.naturalHeight || media.videoHeight;
     const ratio = (region.h * natH) / (region.w * natW);
+    media = own(media);
     const width = Math.min(maxW, maxH / ratio);
     const height = width * ratio;
     const el = box(null, { width: width + "px", height: height + "px", overflow: "hidden", background: "#fff", borderRadius: canvasInfo.u * 2 + "px" });
@@ -810,7 +828,7 @@
       top: (-region.y * full * natH) / natW + "px",
     });
     el.appendChild(media);
-    return { el, width, height };
+    return { el, media, width, height };
   }
 
   // Puts a screenshot or recording in the frame that shows all of it: a phone, a laptop, or a browser window
@@ -1107,7 +1125,7 @@
       if (out > settled + 0.2) tl.to(rig, { scale: beside || !label ? 1.03 : 1.02, rotation: look.tilt ? (i % 2 ? 0.8 : -0.8) : 0, duration: out - settled, ease: "sine.inOut" }, settled);
 
       const focusAt = m.focusAt || m.at + 1;
-      if (m.media.tagName === "VIDEO") syncVideo(m.media, { start: m.at, from: m.from || 0 });
+      if (d.media.tagName === "VIDEO") syncVideo(d.media, { start: m.at, from: m.from || 0 });
       if (d.tall && !m.detail && !m.tap && !m.ring) d.scroll(tl, { to: m.scrollTo || 0.5, at: m.at + 0.75, duration: Math.max(0.6, m.until - m.at - 1.25), ease: "power2.inOut" });
       // A brand color that shows on a screen and isn't already around it
       const accent = seenOn(brand.find((c) => c !== color && c !== bg && contrast(c, "#ffffff") >= 1.35) || brand[0], "#ffffff");
@@ -1222,6 +1240,7 @@
     // The logo (and name) on a shape in the base color, the brand color all around it.
     // With "button" it's the ending: a real button, a cursor that clicks it, and a last pulse.
     function brandMoment(m) {
+      if (m.logo) m = Object.assign({}, m, { logo: own(m.logo) });
       const under = m.bg || base; // the color the logo sits on
       const around = m.color || brand[0];
       const el = layer(m.at, m.last ? 0 : m.until);
