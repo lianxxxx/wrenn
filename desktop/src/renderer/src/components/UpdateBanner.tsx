@@ -9,21 +9,28 @@ type Props = {
 // on its own the next time Wrenn is closed.
 export function UpdateBanner({ onDismiss }: Props) {
   const [restarting, setRestarting] = useState(false)
+  const [failed, setFailed] = useState(false)
 
   async function restart() {
     setRestarting(true)
+    setFailed(false)
     try {
       await window.api.installUpdate()
     } catch {
       // Couldn't restart: let them try again. The update still installs when Wrenn closes.
       setRestarting(false)
+      setFailed(true)
     }
   }
 
   return (
     <div role="status" className="screen-in flex justify-center px-xl">
       <div className="flex flex-wrap items-center gap-md rounded-pill bg-sky-soft py-xs pl-lg pr-xs text-base text-navy">
-        <p>A new version of Wrenn is ready. Restart to update.</p>
+        <p>
+          {failed
+            ? "Wrenn couldn't restart. Try again, or close Wrenn: it updates by itself."
+            : 'A new version of Wrenn is ready. Restart to update.'}
+        </p>
         <div className="flex items-center gap-xs">
           <button
             type="button"

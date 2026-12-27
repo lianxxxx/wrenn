@@ -254,3 +254,20 @@ To run the speech tests, download the model once by turning on subtitles in the 
 - **The path.** Starts at the top, ends at the bottom, never scrolls back or past the end. Long pages are cut, short pages still make a few seconds. The cursor stays away from the corners and edges, taps a button it visits, and the same time always gives the same frame.
 - **For real** on a test page served on 127.0.0.1 (with a fake cookie banner): Record a demo adds the video, and it's an H.264 MP4 of 1280x800 and 6 to 20 seconds.
 - **Private addresses** (192.168.x.x) get "Wrenn can only open public websites".
+
+`edit-safety.spec.ts` (the editor keeps your work safe at odd moments; slow answers come from stand-ins)
+
+- **Leaving the editor** while Wrenn finds the pauses, or while a video is being read: the late answer never replaces newer cuts.
+- **Record.** Clicked twice it turns on one microphone, and leaving before it starts turns it off again.
+- **A sound added at the very end** goes to the start, not past the video where nobody hears it.
+- **Undo** works while a side panel pick has keyboard focus, and says "Nothing to undo." when that's so.
+- **Text** stays on screen at the playhead, and emptied text gets words back.
+- **Trimming** refits the timeline right away. A video the preview can't play says so.
+
+`screens.spec.ts` (the screens around the editor)
+
+- **A broken screen** shows "Something went wrong", and the sidebar and Reload still work. A damaged saved edit is dropped.
+- **Your videos** reads the folder again each time, so a deleted video leaves the list. A folder that won't open gets a message.
+- **Edit this video.** Going somewhere else while it opens doesn't pull you back. It asks before replacing an unfinished edit.
+- **Nothing typed is lost.** "Make another" only clears the path the video came from, "My own prompt" keeps its text, and a brand name typed while a release is read stays.
+- **Caught before the start.** A HEIC photo, more than 25 files, and a link that isn't one.

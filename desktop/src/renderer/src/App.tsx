@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { MarkerFilters } from './components/BlobWord'
+import { ErrorBoundary } from './components/ErrorBoundary'
 import { Header } from './components/Header'
 import { Sidebar, TopBar, useSidebarSmall, type NavId } from './components/Sidebar'
 import { UpdateBanner } from './components/UpdateBanner'
@@ -21,17 +22,19 @@ import {
   savedEditDraft,
   emptyTemplateDraft,
   folderOf,
+  hasEdits,
   type EditDraft,
   type EditEvent,
   type JobEvent,
   type JobRequest,
   type Settings as SettingsData,
+  type ReleaseInfo,
   type SiteGrab,
   type TemplateDraft,
   type VideoInfo
 } from './data'
 import { changesEdit, useEditHistory } from './editHistory'
-import { CustomTemplateForm } from './screens/CustomTemplateForm'
+import { CustomTemplateForm, emptyCustomForm } from './screens/CustomTemplateForm'
 import { Done } from './screens/Done'
 import { EditGenerating } from './screens/EditGenerating'
 import { EditUpload } from './screens/EditUpload'
@@ -86,6 +89,8 @@ function App() {
   const [videos, setVideos] = useState<VideoInfo[]>([])
   // "My own prompt" templates saved on this computer
   const [customTemplates, setCustomTemplates] = useState<CustomTemplate[]>([])
+  // What's typed in the "My own prompt" form. Kept here, so leaving the page doesn't lose a long prompt.
+  const [customForm, setCustomForm] = useState(emptyCustomForm)
   // The video the Done screen shows, and whether it was just made
   // note: a short message about the sound, if it didn't go as picked
   // before: the original video, right after an edit (Done can switch to it)
@@ -114,18 +119,21 @@ function App() {
   const [autoGrabbing, setAutoGrabbing] = useState(false)
   // The newest draft and screen, for code that waits a long time (the grab) and must not
   // use an old copy
-  const latest = useRef({ draft: templateDraft, screen })
-  latest.current = { draft: templateDraft, screen }
+  const latest = useRef({ draft: templateDraft, screen, openVideo })
+  latest.current = { draft: templateDraft, screen, openVideo }
 
   const updateTemplate = (changes: Partial<TemplateDraft>) => setTemplateDraft((d) => ({ ...d, ...changes }))
   // "Grab from my site" finished. Uses the newest draft, since the grab takes a while.
   const applySiteGrab = (grab: SiteGrab) => setTemplateDraft((d) => applyGrab(d, grab))
   // "Record a demo" finished (it takes a minute): same, the newest draft
   const applySiteDemo = (demo: GrabbedFile) => setTemplateDraft((d) => applyDemo(d, demo))
-  // Stays the same function between renders, so the editor's effects don't run again for nothing
+  // "Read release" finished: same. No brand name yet: the repo's name is a good start.
+  const applyRelease = (release: ReleaseInfo) =>
+    setTemplateDraft((d) => ({ ...d, release, brandName: d.brandName.trim() ? d.brandName : (release.repo.split('/')[1] ?? '') }))
   // Undo and redo in the editor (editHistory.ts). A new video starts with no steps.
   const editHistory = useEditHistory(editDraft, setEditDraft)
   const { record: recordEdit, reset: resetEditHistory } = editHistory
+  // Stays the same function between renders, so the editor's effects don't run again for nothing
   const updateEdit = useCallback(
     (changes: Partial<EditDraft>) => {
       if ('videoPath' in changes) resetEditHistory()
@@ -203,9 +211,15 @@ function App() {
     }
   }, [])
 
+  // Read the folder again each time the list shows, and when the user comes back to Wrenn:
+  // they may have deleted or moved a video in the folder
+  const showsVideos = screen === 'home' || screen === 'videos'
   useEffect(() => {
     refreshVideos()
-  }, [refreshVideos])
+    if (!showsVideos) return
+    window.addEventListener('focus', refreshVideos)
+    return () => window.removeEventListener('focus', refreshVideos)
+  }, [showsVideos, refreshVideos])
 
   // The user's own saved prompt templates, read once when the app opens
   useEffect(() => {
@@ -342,11 +356,15 @@ function App() {
   // serves the saved edit's files (the preview's blob: address is gone once the editor closes).
   const latestEdit = useRef(editDraft)
   latestEdit.current = editDraft
+  // The timeline as it was in the last finished video: that work is done, so it can be replaced
+  const [savedTimeline, setSavedTimeline] = useState<EditDraft['timeline']>(null)
+  const unfinishedEdit = editDraft.timeline !== savedTimeline && hasEdits(editDraft)
   const applyEditEvent = useCallback(
     (event: EditEvent) => {
       if (event.stage === 'done' && event.video) {
         editIdRef.current = null
         const source = latestEdit.current
+        setSavedTimeline(source.timeline)
         const before = source.videoUrl || (source.videoPath ? draftFileUrl(source.videoPath) : undefined)
         setOpenVideo({ video: event.video, isNew: true, note: event.message, before })
         setScreen('done')
@@ -420,10 +438,19 @@ function App() {
     else setScreen(id)
   }
 
-  // "Edit this video" on a template video: it becomes the new edit (any other edit is replaced).
+  // "Edit this video" on a template video: it becomes the new edit. Another unfinished edit is
+  // replaced (Done asks first). Already editing this one: go back to it.
   // It plays from its Your videos address. The original file is never changed: saving makes a new video.
   async function editVideo(video: VideoInfo) {
+    if (editDraft.videoPath === video.filePath && editDraft.timeline) {
+      setEditError('')
+      setScreen('edit-editor')
+      return
+    }
     const probe = await window.api.probeEdit(video.filePath)
+    // Reading takes a second or two. They went somewhere else: don't pull them back.
+    const now = latest.current
+    if (now.screen !== 'done' || now.openVideo?.video.id !== video.id) return
     resetEditHistory()
     setEditDraft({
       ...emptyEditDraft,
@@ -437,12 +464,16 @@ function App() {
     setScreen('edit-editor')
   }
 
+  // "Make another": a clean start for the path this video came from. The other path keeps its work.
   function startOver() {
-    setTemplateDraft(emptyTemplateDraft)
-    setEditDraft(emptyEditDraft)
-    resetEditHistory()
-    setStartError('')
-    setEditError('')
+    if (openVideo?.video.kind === 'edit') {
+      setEditDraft(emptyEditDraft)
+      resetEditHistory()
+      setEditError('')
+    } else {
+      setTemplateDraft(emptyTemplateDraft)
+      setStartError('')
+    }
     setScreen('home')
   }
 
@@ -489,6 +520,7 @@ function App() {
           // so the title and Back link stay in the same spot from step to step.
           className={`screen-in flex flex-1 flex-col px-xl outline-none ${screen === 'edit-editor' ? 'pb-md' : 'pb-2xl'} ${centered ? 'justify-center pt-md' : 'pt-md'}`}
         >
+          <ErrorBoundary>
           {screen === 'setup' && (
             <Setup
               ai={settings.ai}
@@ -557,10 +589,13 @@ function App() {
 
           {screen === 'template-custom' && (
             <CustomTemplateForm
+              value={customForm}
+              onChange={setCustomForm}
               onBack={() => setScreen('template-pick')}
               onSave={async (template) => {
                 const saved = await window.api.saveCustomTemplate(template)
                 setCustomTemplates((list) => [...list, saved])
+                setCustomForm(emptyCustomForm)
                 setScreen('template-pick')
               }}
             />
@@ -583,6 +618,7 @@ function App() {
               onChange={updateTemplate}
               onSiteGrabbed={applySiteGrab}
               onDemoRecorded={applySiteDemo}
+              onReleaseRead={applyRelease}
               // Not while a video is starting (the site grab can take 20 seconds)
               onBack={() => {
                 if (!startingRef.current) setScreen('template-options')
@@ -658,6 +694,10 @@ function App() {
               onAnother={startOver}
               onHome={() => setScreen('videos')}
               onEdit={() => editVideo(openVideo.video)}
+              // Their own edit of another video, which "Edit this video" would replace
+              unfinishedEdit={
+                unfinishedEdit && editDraft.videoPath !== openVideo.video.filePath ? (editDraft.video[0]?.name ?? 'another video') : undefined
+              }
             />
           )}
   
@@ -680,6 +720,7 @@ function App() {
               outputFolder={outputFolder}
             />
           )}
+          </ErrorBoundary>
         </main>
       </div>
       </div>

@@ -52,6 +52,7 @@ const onMac = navigator.userAgent.includes('Mac')
 export const SIGN_IN_NOTE = onMac
   ? "A Terminal window opens, then your browser. That's normal. Sign in on the browser page, then close Terminal."
   : "A black window opens, then your browser. That's normal. Sign in on the browser page, then close the black window."
+export const SIGN_IN_ERROR = "Wrenn couldn't open the sign-in window. Try again."
 export const WAITING_NOTE = onMac
   ? 'Finish signing in on the page that opened in your browser, then close Terminal. Wrenn will notice on its own.'
   : "Finish signing in on the page that opened in your browser, then close the black window. Wrenn will notice on its own."
@@ -78,6 +79,7 @@ export function Setup({
   const [apiKey, setApiKey] = useState(false)
   // Plain words for why the last install didn't work, or ''
   const [installError, setInstallError] = useState('')
+  const [signInError, setSignInError] = useState(false)
   // Each check gets a number, so an old, slow answer can't overwrite a newer one
   const latestCheck = useRef(0)
   const [saving, setSaving] = useState(false)
@@ -165,9 +167,15 @@ export function Setup({
     return () => window.clearInterval(timer)
   }, [picked, isFree, status, check])
 
-  function signIn() {
+  async function signIn() {
     setStatus('waiting')
-    window.api.openAiSignIn(ai)
+    setSignInError(false)
+    try {
+      await window.api.openAiSignIn(ai)
+    } catch {
+      setSignInError(true)
+      setStatus('signed-out')
+    }
   }
 
   async function install() {
@@ -299,6 +307,11 @@ export function Setup({
                   <Actions>
                     <Button onClick={signIn}>Sign in</Button>
                   </Actions>
+                  {signInError && (
+                    <p role="alert" className="mt-md ml-[56px] text-[0.9375rem] font-semibold text-error">
+                      {SIGN_IN_ERROR}
+                    </p>
+                  )}
                 </>
               )}
 

@@ -9,7 +9,17 @@ import { SubtitleOptions } from '../components/SubtitleOptions'
 import { TextArea } from '../components/TextArea'
 import { TextField } from '../components/TextField'
 import { Toggle } from '../components/Toggle'
-import { songTypes, type GrabbedFile, type SiteGrab, type TemplateDraft } from '../data'
+import {
+  countDraftFiles,
+  looksLikeSite,
+  MAX_JOB_FILES,
+  MAX_SHORT_TEXT,
+  songTypes,
+  type GrabbedFile,
+  type ReleaseInfo,
+  type SiteGrab,
+  type TemplateDraft
+} from '../data'
 import { MAX_ABOUT, MAX_EXTRA } from '../../../shared/limits'
 import { brandColorOf } from '../../../shared/subtitles'
 import { rulesFor } from '../../../shared/templates'
@@ -21,6 +31,8 @@ type Props = {
   onSiteGrabbed: (grab: SiteGrab) => void
   // "Record a demo" finished: add the video to the recordings
   onDemoRecorded: (demo: GrabbedFile) => void
+  // "Read release" finished: add the version and changes to the draft
+  onReleaseRead: (release: ReleaseInfo) => void
   onBack: () => void
   onGenerate: () => void
   // True while Wrenn is setting up the job (before the Generating screen)
@@ -34,14 +46,14 @@ type Props = {
 }
 
 // Step 3 of the template path: your files and a few words.
-export function TemplateUpload({ draft, onChange, onSiteGrabbed, onDemoRecorded, onBack, onGenerate, starting, grabbing = false, error, stopped = false }: Props) {
+export function TemplateUpload({ draft, onChange, onSiteGrabbed, onDemoRecorded, onReleaseRead, onBack, onGenerate, starting, grabbing = false, error, stopped = false }: Props) {
   // What this template needs: screenshots, a logo, or the user's own words
   const { needs } = rulesFor(draft.templateId)
   // Read once when the screen opens. It never changes after, so clearing the box doesn't snap it shut.
   const [advancedOpen] = useState(() => draft.extra.trim() !== '')
   const hasName = draft.brandName.trim() !== ''
   // A website link is enough on its own: Wrenn grabs the screenshots from it
-  const hasLink = draft.siteUrl.trim() !== ''
+  const hasLink = looksLikeSite(draft.siteUrl)
   const hasMain =
     needs === 'screens'
       ? draft.photos.length > 0 || draft.recordings.length > 0 || hasLink
@@ -50,7 +62,9 @@ export function TemplateUpload({ draft, onChange, onSiteGrabbed, onDemoRecorded,
         : needs === 'talk'
           ? draft.talkFile.length > 0
           : draft.about.trim() !== ''
-  const ready = hasMain && hasName
+  const fileCount = countDraftFiles(draft)
+  const tooMany = fileCount > MAX_JOB_FILES
+  const ready = hasMain && hasName && !tooMany
   // Says exactly what's missing. For "screens", a logo or font alone doesn't count.
   const mainMissing =
     needs === 'screens'
@@ -64,7 +78,9 @@ export function TemplateUpload({ draft, onChange, onSiteGrabbed, onDemoRecorded,
     ? `Add your brand name and ${mainMissing}.`
     : !hasName
       ? 'Add your brand name.'
-      : `Add ${mainMissing}.`
+      : !hasMain
+        ? `Add ${mainMissing}.`
+        : `You have ${fileCount} files. Remove some: ${MAX_JOB_FILES} is the most.`
   const sub =
     needs === 'screens'
       ? 'Screenshots and short screen recordings work best.'
@@ -90,6 +106,7 @@ export function TemplateUpload({ draft, onChange, onSiteGrabbed, onDemoRecorded,
         <TextField
           label="Brand name"
           placeholder="e.g. Wrenn"
+          maxLength={MAX_SHORT_TEXT}
           value={draft.brandName}
           onChange={(e) => onChange({ brandName: e.target.value })}
         />
@@ -154,8 +171,7 @@ export function TemplateUpload({ draft, onChange, onSiteGrabbed, onDemoRecorded,
           url={draft.releaseUrl}
           onUrl={(releaseUrl) => onChange({ releaseUrl })}
           release={draft.release}
-          // No brand name yet: the repo's name is a good start
-          onRelease={(release) => onChange({ release, ...(draft.brandName.trim() ? {} : { brandName: release.repo.split('/')[1] }) })}
+          onRelease={onReleaseRead}
           onClear={() => onChange({ release: undefined })}
         />
         {needs === 'logo' && (
@@ -218,6 +234,7 @@ export function TemplateUpload({ draft, onChange, onSiteGrabbed, onDemoRecorded,
           label="Ending text (optional)"
           hint="The last words people see, like Download it free."
           placeholder="e.g. Download it free"
+          maxLength={MAX_SHORT_TEXT}
           value={draft.cta}
           onChange={(e) => onChange({ cta: e.target.value })}
         />

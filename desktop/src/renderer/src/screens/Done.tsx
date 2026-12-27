@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { BlobWord } from '../components/BlobWord'
 import { Segmented } from '../components/SubtitleOptions'
 import { Button } from '../components/Button'
@@ -18,13 +18,15 @@ type Props = {
   onHome: () => void
   // Opens this video in the editor (template videos only). Rejects with a plain message.
   onEdit: () => Promise<void>
+  // The name of another video whose edit isn't finished. "Edit this video" asks before replacing it.
+  unfinishedEdit?: string
   // Right after an edit: the original video, so one tap shows before and after
   before?: string
 }
 
 // One finished video: right after it's made, or opened again from Home.
 // It plays from the wrenn-media:// address the main process gives each video.
-export function Done({ video, isNew, note, onAnother, onHome, onEdit, before }: Props) {
+export function Done({ video, isNew, note, onAnother, onHome, onEdit, unfinishedEdit, before }: Props) {
   const [showing, setShowing] = useState<'after' | 'before'>('after')
   const original = showing === 'before' && !!before
   const size = getSize(video.size)
@@ -32,7 +34,27 @@ export function Done({ video, isNew, note, onAnother, onHome, onEdit, before }: 
   const [opening, setOpening] = useState(false)
   const [editError, setEditError] = useState('')
 
+  // True while asking "that other edit goes away, sure?"
+  const [asking, setAsking] = useState(false)
+  const editRef = useRef<HTMLButtonElement>(null)
+  // After "Keep my edit" or Escape, keyboard focus goes back to the button that asked
+  const asked = useRef(false)
+  useEffect(() => {
+    if (asked.current && !asking) editRef.current?.focus()
+    asked.current = asking
+  }, [asking])
+  // The video file can't be played (moved, deleted, or broken)
+  const [cantPlay, setCantPlay] = useState(false)
+  const [folderError, setFolderError] = useState(false)
+
+  async function openFolder(): Promise<void> {
+    // openPath gives a reason when it didn't work, or ''
+    const problem = await window.api.openOutputFolder().catch(() => 'failed')
+    setFolderError(problem !== '')
+  }
+
   async function edit(): Promise<void> {
+    setAsking(false)
     setEditError('')
     setOpening(true)
     try {
@@ -84,6 +106,8 @@ export function Done({ video, isNew, note, onAnother, onHome, onEdit, before }: 
           src={original ? before : `${video.url}#t=1.5`}
           preload="metadata"
           controls
+          onError={() => setCantPlay(true)}
+          onLoadedMetadata={() => setCantPlay(false)}
           playsInline
           // The original can be another shape: shown whole, not cropped
           className={`rounded-md border-2 border-[#023047] bg-[#023047] ${original ? 'object-contain' : 'object-cover'}`}
@@ -97,6 +121,11 @@ export function Done({ video, isNew, note, onAnother, onHome, onEdit, before }: 
         />
         {phoneView && zoneShape && !original && <PhoneOverlay shape={zoneShape} width={size.width} height={size.height} />}
         </div>
+        {cantPlay && (
+          <p role="alert" className="text-center text-[0.9375rem] font-semibold text-error">
+            Wrenn can't play this video. It may have been moved or deleted.
+          </p>
+        )}
         {zoneShape && !original && (
           // A small pill right under the video, like a player button
           <button
@@ -143,10 +172,10 @@ export function Done({ video, isNew, note, onAnother, onHome, onEdit, before }: 
           {video.filePath}
         </p>
         <div className="mt-xl flex flex-wrap gap-md">
-          <Button onClick={() => window.api.openOutputFolder()}>Open folder</Button>
+          <Button onClick={openFolder}>Open folder</Button>
           {/* Template videos only: an edited video is already an edit */}
           {video.kind === 'template' && (
-            <Button variant="ghost" onClick={edit} disabled={opening}>
+            <Button ref={editRef} variant="ghost" onClick={() => (unfinishedEdit ? setAsking(true) : edit())} disabled={opening || asking}>
               {opening ? 'Opening...' : 'Edit this video'}
             </Button>
           )}
@@ -160,6 +189,35 @@ export function Done({ video, isNew, note, onAnother, onHome, onEdit, before }: 
             </Button>
           )}
         </div>
+        {asking && (
+          <div
+            role="group"
+            aria-labelledby="replace-edit"
+            className="mt-md rounded-lg border-2 border-line bg-card p-lg"
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') setAsking(false)
+            }}
+          >
+            <p id="replace-edit" className="font-display text-2xl leading-tight text-navy">
+              Start a new edit?
+            </p>
+            <p className="mt-xs text-base text-navy-body [overflow-wrap:anywhere]">
+              You're not done editing "{unfinishedEdit}". Its cuts and sounds go away if you edit this video instead.
+            </p>
+            <div className="mt-md flex flex-wrap gap-md">
+              {/* Focus lands on the safe choice, so a stray Enter keeps the edit */}
+              <Button autoFocus variant="ghost" onClick={() => setAsking(false)}>
+                Keep my edit
+              </Button>
+              <Button onClick={edit}>Yes, start over</Button>
+            </div>
+          </div>
+        )}
+        {folderError && (
+          <p role="alert" className="mt-sm text-[0.9375rem] font-semibold text-error">
+            Couldn't open the folder. You can find it yourself with the address above.
+          </p>
+        )}
         {editError && (
           <p role="alert" className="mt-sm text-[0.9375rem] font-semibold text-error">
             {editError}

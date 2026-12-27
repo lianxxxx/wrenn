@@ -219,10 +219,10 @@ export type EditorClip = AudioClip & { url: string }
 // The editor's timeline (see shared/timeline.ts), with playable sound clips
 export type EditorTimeline = Omit<Timeline, 'voice' | 'sound'> & { voice: EditorClip[]; sound: EditorClip[] }
 
-// Everything picked on the edit path: the video, then what the user does in the editor
 // The editor's side panel tabs
 export type EditorTab = 'voice' | 'music' | 'text' | 'subtitles' | 'more'
 
+// Everything picked on the edit path: the video, then what the user does in the editor
 export type EditDraft = {
   // What the upload box shows. After the app reopens, it's a stand-in File with only the name.
   video: File[]
@@ -256,6 +256,21 @@ export const emptyEditDraft: EditDraft = {
   view: { tab: 'voice', time: 0 }
 }
 
+// True once the user changed something in the editor (so replacing this edit would lose work)
+export function hasEdits(draft: EditDraft): boolean {
+  const { timeline: t, probe } = draft
+  if (!t || !probe) return false
+  const whole = t.video.length === 1 && t.video[0].start === 0 && t.video[0].end === probe.duration
+  return (
+    !whole ||
+    t.voice.length + t.sound.length + (t.text ?? []).length > 0 ||
+    draft.look !== 'none' ||
+    draft.size !== 'keep' ||
+    draft.subtitles.on ||
+    !draft.cleanAudio
+  )
+}
+
 // Plays a file of the saved edit (the main process serves only the edit's own files)
 export function draftFileUrl(path: string): string {
   return `wrenn-media://file/${encodeURIComponent(path)}`
@@ -278,12 +293,19 @@ export function savedEditDraft(draft: EditDraft): unknown {
   }
 }
 
+// A piece or sound with a real start and end
+function hasTimes(clip: { start: number; end: number } | null): boolean {
+  return !!clip && Number.isFinite(clip.start) && Number.isFinite(clip.end)
+}
+
 // The saved edit back as a draft, or null if it doesn't look right. Its files play from wrenn-media://file/.
 export function restoreEditDraft(saved: unknown): EditDraft | null {
   if (!saved || typeof saved !== 'object') return null
   const s = saved as Partial<EditDraft> & { videoName?: string }
   if (typeof s.videoPath !== 'string' || !s.videoPath || !s.probe || !s.timeline) return null
-  if (!Array.isArray(s.timeline.video) || !Array.isArray(s.timeline.voice) || !Array.isArray(s.timeline.sound)) return null
+  const { video: pieces, voice, sound, volume } = s.timeline
+  if (!Array.isArray(pieces) || !Array.isArray(voice) || !Array.isArray(sound) || !Array.isArray(s.probe.looks)) return null
+  if (pieces.length === 0 || !pieces.every(hasTimes) || ![...voice, ...sound].every((c) => hasTimes(c) && Number.isFinite(c.at))) return null
   const playable = (c: EditorClip): EditorClip => ({ ...c, url: c.url || draftFileUrl(c.file) })
   const name = s.videoName || s.videoPath.split(/[\\/]/).pop() || 'video.mp4'
   return {
@@ -291,8 +313,10 @@ export function restoreEditDraft(saved: unknown): EditDraft | null {
     ...s,
     video: [new File([], name)],
     videoUrl: draftFileUrl(s.videoPath),
+    subtitles: { ...DEFAULT_SUBTITLES, ...s.subtitles },
     timeline: {
       ...s.timeline,
+      volume: { ...startVolume, ...volume },
       voice: s.timeline.voice.map(playable),
       sound: s.timeline.sound.map(playable),
       // Older edits put text at the top, middle or bottom: those get an x and y now
@@ -407,6 +431,30 @@ export function draftFiles(draft: TemplateDraft): JobRequest['files'] {
     ...toPaths(draft.logo, 'logo'),
     ...toPaths(draft.fonts, 'font')
   ]
+}
+
+// How many files the draft sends (the same ones as draftFiles). The main process takes
+// MAX_JOB_FILES at most (MAX_FILES in main/jobs.ts).
+export const MAX_JOB_FILES = 25
+export function countDraftFiles(draft: TemplateDraft): number {
+  const recordings = rulesFor(draft.templateId).needs === 'screens' ? draft.recordings.length : 0
+  return draft.photos.length + recordings + draft.logo.length + draft.fonts.length
+}
+
+// The longest brand name and ending text the main process takes (MAX_TEXT in main/jobs.ts)
+export const MAX_SHORT_TEXT = 200
+
+// Could this be a website address? The main process checks it for real when it opens the page.
+// This catches typos early: "my app" and "trackr" can't work, "trackr.app" can.
+export function looksLikeSite(text: string): boolean {
+  const link = text.trim()
+  if (!link || /\s/.test(link)) return false
+  try {
+    const url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(link) ? link : `https://${link}`)
+    return /^https?:$/.test(url.protocol) && url.hostname.includes('.')
+  } catch {
+    return false
+  }
 }
 
 // The music choice for startJob. The song's real path only goes along with "Your own song".
