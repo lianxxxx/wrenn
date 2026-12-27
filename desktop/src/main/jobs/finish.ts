@@ -10,6 +10,7 @@ import { addSound } from '../audio'
 import { makeAiVoice } from '../audio/aiVoice'
 import { videoDuration } from '../audio/mix'
 import { DISK_FULL, isDiskFull } from '../diskFull'
+import { fileNamePart, fileStamp } from '../fileName'
 import { addVideo, outputDir } from '../library'
 import { renderScene } from '../render/render'
 import { getSettings } from '../settings'
@@ -26,26 +27,10 @@ const BAD_DONE_LIMIT_MS = 30_000
 // Send at most about 10 progress updates per second to the screen
 const PROGRESS_EVERY_MS = 100
 
-// Turns the brand name into something Windows allows in a file name.
-// Drops characters like \ / : * ? " < > |, and falls back to "wrenn" if nothing is left.
-function fileNamePart(brandName: string): string {
-  const clean = brandName
-    // eslint-disable-next-line no-control-regex
-    .replace(/[<>:"/\\|?*\u0000-\u001f]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 60)
-    // Windows doesn't allow a name ending in a dot or a space
-    .replace(/[. ]+$/, '')
-  return clean || 'wrenn'
-}
-
 // "Trackr 2026-11-07 14-03-22.mp4" (local time). Adds " (2)" if that name is taken.
 function videoFileName(brandName: string): string {
-  const d = new Date()
-  const two = (n: number): string => String(n).padStart(2, '0')
-  const stamp = `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}-${two(d.getMinutes())}-${two(d.getSeconds())}`
-  const start = fileNamePart(brandName)
+  const stamp = fileStamp()
+  const start = fileNamePart(brandName, 'wrenn')
   let name = `${start} ${stamp}.mp4`
   for (let n = 2; existsSync(join(outputDir(), name)); n++) name = `${start} ${stamp} (${n}).mp4`
   return name

@@ -20,6 +20,7 @@ import { AUDIO_EXTS } from '../../shared/limits'
 import { isUsableSong, wrennSong } from '../audio'
 import { beatPlan } from '../audio/beats'
 import { DISK_FULL, isDiskFull } from '../diskFull'
+import { fileNamePart, fileStamp } from '../fileName'
 import { addVideo, hasWrennMark, outputDir, SIZES } from '../library'
 import { watermarkFile } from '../render/watermark'
 import { getSettings } from '../settings'
@@ -136,25 +137,11 @@ function send(edit: RunningEdit, event: Omit<EditEvent, 'jobId'>): void {
   if (!edit.sender.isDestroyed()) edit.sender.send('edit-event', { jobId: edit.id, ...event })
 }
 
-// Windows doesn't allow \ / : * ? " < > | in names, or a name ending in a dot or space
-function namePart(text: string): string {
-  const clean = text
-    // eslint-disable-next-line no-control-regex
-    .replace(/[<>:"/\\|?*\u0000-\u001f]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 60)
-    .replace(/[. ]+$/, '')
-  return clean || 'video'
-}
-
 // "my clip edit 2026-12-19 14-03-22.mp4" (local time). Adds " (2)" if that name is taken.
 // label: the size, when one edit is saved in every size ("my clip edit square 2026-...")
 function editFileName(source: string, label?: string): string {
-  const d = new Date()
-  const two = (n: number): string => String(n).padStart(2, '0')
-  const stamp = `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}-${two(d.getMinutes())}-${two(d.getSeconds())}`
-  const start = `${namePart(basename(source, extname(source)))} edit${label ? ` ${label}` : ''}`
+  const stamp = fileStamp()
+  const start = `${fileNamePart(basename(source, extname(source)), 'video')} edit${label ? ` ${label}` : ''}`
   let name = `${start} ${stamp}.mp4`
   for (let n = 2; existsSync(join(outputDir(), name)) || existsSync(join(outputDir(), `${name}.part`)); n++) {
     name = `${start} ${stamp} (${n}).mp4`
