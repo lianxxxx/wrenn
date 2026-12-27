@@ -125,6 +125,12 @@ If a test fails, Playwright tries it once more. A test that passes on the second
 - **Stills.** The render CLI's `--stills` saves one PNG per time, at the scene's size.
 - **Times.** A 30 second video gets 6 times, inside the video, sorted and evenly spread. Broken lengths give none.
 
+`scene-lockdown.spec.ts` (what the AI's scene may touch, no app window)
+
+- **Files.** A hostile scene can read its own video's folder, but not another file on the computer.
+- **Network.** WebRTC, WebSocket and web requests to a socket on 127.0.0.1 never arrive.
+- **Crazy sizes.** A scene that says it's 10,000 px wide is turned down.
+
 `eta.spec.ts` (the time left, no window)
 
 - **Progress math.** The guess per part comes from past videos (or a first-time guess), ElevenLabs songs are timed apart from other music, the AI voice has its own part between rendering and the sound, a part that runs long never says zero, rendering uses the real frame speed, the screen never steps back, and the time left reads as "About 3 min left" or "Almost done".

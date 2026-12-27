@@ -7,7 +7,8 @@ import { BrowserWindow, session, type NativeImage } from 'electron'
 import { spawn } from 'child_process'
 import { once } from 'events'
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'fs'
-import { dirname, join, resolve } from 'path'
+import { dirname, join, resolve, sep } from 'path'
+import { fileURLToPath } from 'url'
 import ffmpegStatic from 'ffmpeg-static'
 import { withNudge } from './nudge'
 import { watermarkScript } from './watermark'
@@ -30,24 +31,53 @@ type SceneInfo = { width: number; height: number; fps: number; duration: number 
 
 // How long the scene gets to load its fonts and images before we give up
 const READY_TIMEOUT_MS = 30_000
+// One frame takes a fraction of a second. A scene stuck in a loop would hang the video forever.
+const FRAME_TIMEOUT_MS = 60_000
+// Far above anything Wrenn asks for (60 seconds, 1920 px, 30 fps). A typo in a scene must not
+// render for hours or use up the computer's memory.
+const MAX_SECONDS = 180
+const MAX_SIDE = 4096
+const MAX_FPS = 60
 
 // The capture windows share one private session, so the network block below
 // never touches the main app window.
 const RENDER_PARTITION = 'wrenn-render'
 let sessionReady = false
 
-// Only local files may load. Anything else (http, https, ws...) is cancelled,
+// The folder each capture window may read (by its webContents id): the video's own job folder
+const readableFolders = new Map<number, string>()
+
+// Is this file:// address inside the window's own folder? The AI wrote the scene, so without this
+// it could read any file on the computer. An address with a host (file://server/share) would make
+// Windows sign in to that server, so that's a no too.
+function mayRead(address: URL, folder: string | undefined): boolean {
+  if (!folder || address.host !== '') return false
+  try {
+    return fileURLToPath(address).toLowerCase().startsWith(folder.toLowerCase() + sep)
+  } catch {
+    return false
+  }
+}
+
+// Only the scene's own local files may load. Anything else (http, https, ws...) is cancelled,
 // so a scene can't phone home or pull in remote fonts and scripts.
 function lockDownSession(): Electron.Session {
   const renderSession = session.fromPartition(RENDER_PARTITION)
   if (!sessionReady) {
     renderSession.webRequest.onBeforeRequest((details, callback) => {
-      const protocol = new URL(details.url).protocol
-      const allowed = protocol === 'file:' || protocol === 'data:' || protocol === 'blob:'
+      const address = new URL(details.url)
+      const allowed =
+        address.protocol === 'file:'
+          ? mayRead(address, readableFolders.get(details.webContentsId ?? -1))
+          : address.protocol === 'data:' || address.protocol === 'blob:'
       callback({ cancel: !allowed })
     })
+    // WebRTC and name lookups don't go through the check above. A proxy that isn't there gives
+    // them nowhere to go (see also setWebRTCIPHandlingPolicy in createCaptureWindow).
+    void renderSession.setProxy({ proxyRules: '127.0.0.1:9', proxyBypassRules: '<-loopback>' })
     // Scenes never need the camera, notifications and so on
     renderSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false))
+    renderSession.setPermissionCheckHandler(() => false)
     sessionReady = true
   }
   return renderSession
@@ -141,6 +171,9 @@ function checkSceneInfo(info: unknown): SceneInfo {
   if (!i || !ok(i.width) || !ok(i.height) || !ok(i.fps) || !ok(i.duration)) {
     throw new Error(`The scene's window.WRENN is missing or wrong: ${JSON.stringify(info)}`)
   }
+  if (i.width > MAX_SIDE || i.height > MAX_SIDE || i.fps > MAX_FPS || i.duration > MAX_SECONDS) {
+    throw new Error(`The scene's window.WRENN is too big: ${JSON.stringify(info)}`)
+  }
   // H.264 with yuv420p needs even sizes
   if (i.width % 2 !== 0 || i.height % 2 !== 0) {
     throw new Error(`The scene size must be even numbers, got ${i.width}x${i.height}`)
@@ -148,7 +181,7 @@ function checkSceneInfo(info: unknown): SceneInfo {
   return { width: i.width, height: i.height, fps: i.fps, duration: i.duration }
 }
 
-function createCaptureWindow(): BrowserWindow {
+function createCaptureWindow(folder: string): BrowserWindow {
   const win = new BrowserWindow({
     show: false,
     // Real size is set once we know the scene's WRENN size
@@ -174,6 +207,11 @@ function createCaptureWindow(): BrowserWindow {
       spellcheck: false
     }
   })
+
+  const id = win.webContents.id
+  readableFolders.set(id, folder)
+  win.on('closed', () => readableFolders.delete(id))
+  win.webContents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp')
 
   // The scene stays on its own page: no links, no redirects, no popups
   win.webContents.on('will-navigate', (event) => event.preventDefault())
@@ -250,7 +288,8 @@ async function openScene(sceneDir: string, signal?: AbortSignal, watermark = fal
   if (!existsSync(indexFile)) throw new Error(`No index.html in ${sceneDir}`)
   if (signal?.aborted) throw abortError()
 
-  const win = createCaptureWindow()
+  // The scene may use its own folder and the ones next to it (../assets)
+  const win = createCaptureWindow(dirname(resolve(sceneDir)))
   const contents = win.webContents
 
   // If the scene's page crashes, executeJavaScript would wait forever. This rejects instead.
@@ -269,7 +308,7 @@ async function openScene(sceneDir: string, signal?: AbortSignal, watermark = fal
     Promise.race([contents.executeJavaScript(code) as Promise<T>, crashed, cancelled, ...extra])
 
   try {
-    await Promise.race([win.loadFile(indexFile), crashed, cancelled])
+    await Promise.race([win.loadFile(indexFile), crashed, cancelled, timeout(READY_TIMEOUT_MS, 'the scene to load')])
 
     // Wait for fonts and images, then read the size, fps and length
     await run('Promise.resolve(window.wrennReady).then(() => true)', timeout(READY_TIMEOUT_MS, 'window.wrennReady'))
@@ -285,8 +324,9 @@ async function openScene(sceneDir: string, signal?: AbortSignal, watermark = fal
 
     const frameAt = (seconds: number, ...extra: Promise<never>[]): Promise<NativeImage> =>
       withNudge(seconds, async (t) => {
-        await run(`${SEEK_AND_PAINT}(${t})`, ...extra)
-        return Promise.race([contents.capturePage(), crashed, cancelled])
+        const stuck = timeout(FRAME_TIMEOUT_MS, `the frame at ${t.toFixed(2)}s`)
+        await run(`${SEEK_AND_PAINT}(${t})`, stuck, ...extra)
+        return Promise.race([contents.capturePage(), crashed, cancelled, stuck])
       })
     return { win, info, run, frameAt }
   } catch (error) {
