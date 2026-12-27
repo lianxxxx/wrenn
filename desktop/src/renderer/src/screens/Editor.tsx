@@ -42,7 +42,7 @@ import {
 } from '../data'
 import { AiVoicePanel } from '../components/AiVoicePanel'
 import { DEFAULT_AI_VOICE } from '../../../shared/voices'
-import { clock, micError, readLength, startRecording, type Recorder } from '../editorMedia'
+import { clock, micError, readLength, startRecording, textShows, type Recorder } from '../editorMedia'
 
 type Props = {
   draft: EditDraft
@@ -221,6 +221,10 @@ function FileButton({ label, accept, onFile, disabled }: { label: string; accept
   )
 }
 
+// Where typing happens (the editor's keys stay out of it)
+const TEXT_BOX =
+  'textarea, select, [contenteditable="true"], input:not([type="radio"], [type="checkbox"], [type="range"], [type="color"], [type="file"])'
+
 const selectClass =
   'w-full rounded-sm border-2 border-line bg-card px-sm py-xs text-base text-navy outline-none focus:border-teal'
 
@@ -262,11 +266,14 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
   const [effect, setEffect] = useState('')
   const [recording, setRecording] = useState<{ recorder: Recorder; at: number; started: number } | null>(null)
   const [recordSeconds, setRecordSeconds] = useState(0)
+  // Waiting for the microphone to start, and saving a finished recording
+  const askingMic = useRef(false)
+  const [savingRecording, setSavingRecording] = useState(false)
   // The AI voice: what it says, who says it, and true while ElevenLabs reads it
   const [voiceText, setVoiceText] = useState('')
   const [aiVoice, setAiVoice] = useState(DEFAULT_AI_VOICE)
   const [makingVoice, setMakingVoice] = useState(false)
-  // False once the editor closed: a voice that comes back after that must not touch the edit
+  // False once the editor closed: an answer that comes back after that must not touch the edit
   const open = useRef(true)
   useEffect(() => {
     open.current = true
@@ -275,10 +282,15 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
     }
   }, [])
 
+  // Saving is starting, or something is on its way to the timeline: the tools wait
+  const busy = starting || !!recording || savingRecording || makingVoice
+
   const videoRef = useRef<HTMLVideoElement>(null)
   // The preview's box, so it can go full screen with its button
   const previewRef = useRef<HTMLDivElement>(null)
   const [fullScreen, setFullScreen] = useState(false)
+  // True when this computer can't play the video (saving still works: ffmpeg reads more kinds)
+  const [noPreview, setNoPreview] = useState(false)
   useEffect(() => {
     const update = (): void => setFullScreen(document.fullscreenElement === previewRef.current && !!previewRef.current)
     document.addEventListener('fullscreenchange', update)
@@ -386,10 +398,13 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
     const end = timelineLength(latest.current.timeline.video)
     // From the start when at the end. Always seek first, so the preview is in the right piece.
     seek(latest.current.time >= end - 0.05 ? 0 : latest.current.time)
-    v.play().catch(() => {})
+    v.play().catch(() => {
+      // The video can't play at all: don't sit there saying "Pause"
+      if (v.error) pause()
+    })
     setPlaying(true)
     latest.current.playing = true
-  }, [seek])
+  }, [seek, pause])
 
   const togglePlay = useCallback(() => (latest.current.playing ? pause() : play()), [pause, play])
 
@@ -514,11 +529,13 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
   // you're in the side panel (a Delete there must not take out a piece of your video).
   // Undo and redo: the picked piece may be gone after, so nothing stays picked
   function undo() {
+    if (!canUndo) return say('Nothing to undo.')
     deselect()
     onUndo()
     say('Undone.')
   }
   function redo() {
+    if (!canRedo) return say('Nothing to redo.')
     deselect()
     onRedo()
     say('Redone.')
@@ -554,11 +571,12 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
   }
 
   const keys = useRef({ togglePlay, split, removeSelected, deselect, undo, redo, busy: false })
-  keys.current = { togglePlay, split, removeSelected, deselect, undo, redo, busy: starting || !!recording || makingVoice }
+  keys.current = { togglePlay, split, removeSelected, deselect, undo, redo, busy }
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       const el = e.target as HTMLElement
-      if (el.closest('input, textarea, select, [contenteditable="true"]')) return
+      // Text boxes have their own undo. Radio buttons, sliders and the like don't.
+      if (el.closest(TEXT_BOX)) return
       // Not while saving starts or while recording
       if (keys.current.busy) return
       // Ctrl+Z undoes, Ctrl+Shift+Z or Ctrl+Y redoes (Cmd on a Mac). Anywhere but a text box.
@@ -573,7 +591,8 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
         }
         return
       }
-      if (e.ctrlKey || e.metaKey || e.altKey) return
+      // Every other control keeps its own keys (arrows and Space on a radio button or slider)
+      if (e.altKey || el.closest('input')) return
       const onPage = el === document.body || el.tagName === 'MAIN' || el === rootRef.current || el === videoRef.current
       const inTools = !!el.closest('[data-editor-keys]')
       if (e.key === ' ') {
@@ -604,6 +623,8 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
     say('Finding pauses...')
     try {
       const keep = await window.api.editPauses(draft.videoPath)
+      // They left the editor: the edit may have changed since, or be about another video
+      if (!open.current) return
       const cuts =
         keep.length - 1 + (keep[0] && keep[0].start > 0.01 ? 1 : 0) + (keep.length && keep[keep.length - 1].end < probe.duration - 0.01 ? 1 : 0)
       if (cuts === 0) {
@@ -614,7 +635,7 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
       // Back to the start: the effect above moves the preview once the new pieces are in
       latest.current.time = 0
       setTime(0)
-      setTimeline({ ...latest.current.timeline, video: clipsFromKeep(keep, newId) })
+      setOwnStep({ ...latest.current.timeline, video: clipsFromKeep(keep, newId) })
       setSelected(null)
       say(`Cut ${cuts} ${cuts === 1 ? 'pause' : 'pauses'}. Fix any cut by hand on the timeline.`)
     } catch (e) {
@@ -623,6 +644,20 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
     } finally {
       setFindingPauses(false)
     }
+  }
+
+  // Where a new sound goes: the playhead, or the start when the video just played to its end
+  // (a sound placed at the very end would never be heard)
+  function soundSpot(): number {
+    const now = latest.current.time
+    return now >= total - 0.05 ? 0 : now
+  }
+
+  // No room for one more sound: says so, before the user records or waits for anything
+  function trackFull(track: 'voice' | 'sound'): boolean {
+    if (latest.current.timeline[track].length < MAX_AUDIO_CLIPS) return false
+    say('That is as many sounds as Wrenn can save. Delete some first.')
+    return true
   }
 
   // Add a sound clip to the Voice or the Music and sound track
@@ -645,6 +680,10 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
   ) {
     try {
       const length = await readLength(url)
+      if (!open.current) {
+        if (url.startsWith('blob:')) URL.revokeObjectURL(url)
+        return
+      }
       // Songs stop at the end of the video; effects and voices play whole
       const end = fit ? Math.max(Math.min(length, total - at), Math.min(length, 0.5)) : length
       addClip(track, { kind, file, name, url, at, start: 0, end, length })
@@ -657,25 +696,27 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
   }
 
   function addOwnFile(track: 'voice' | 'sound', file: File) {
-    const at = track === 'sound' && !timeline.sound.some((c) => c.kind === 'music') ? 0 : time
+    if (trackFull(track)) return
+    const at = track === 'sound' && !timeline.sound.some((c) => c.kind === 'music') ? 0 : soundSpot()
     void placeFile(track, track === 'voice' ? 'voice' : 'music', window.api.getPathForFile(file), file.name, URL.createObjectURL(file), at, track === 'sound')
   }
 
   function addSong() {
     const picked = sounds?.songs.find((s) => s.file === song)
-    if (!picked) return
-    const at = timeline.sound.some((c) => c.kind === 'music') ? time : 0
+    if (!picked || trackFull('sound')) return
+    const at = timeline.sound.some((c) => c.kind === 'music') ? soundSpot() : 0
     void placeFile('sound', 'music', picked.file, picked.name, picked.url, at, true)
   }
 
   function addEffect() {
     const picked = sounds?.effects.find((s) => s.file === effect)
-    if (picked) void placeFile('sound', 'sfx', picked.file, picked.name, picked.url, time, false)
+    if (picked && !trackFull('sound')) void placeFile('sound', 'sfx', picked.file, picked.name, picked.url, soundSpot(), false)
   }
 
   // The AI voice reads the typed text, and the clip goes where the playhead was
   async function makeVoice() {
-    const at = time
+    if (trackFull('voice')) return
+    const at = soundSpot()
     const name = aiVoiceChoices.find((v) => v.id === aiVoice)?.name ?? 'AI voice'
     setProblem('')
     setMakingVoice(true)
@@ -698,24 +739,37 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
     if (recording) {
       const { recorder, at } = recording
       setRecording(null)
+      setSavingRecording(true)
       pause()
       if (videoRef.current) videoRef.current.muted = false
       try {
         const { blob, seconds } = await recorder.stop()
         const path = await window.api.saveRecording(new Uint8Array(await blob.arrayBuffer()))
+        if (!open.current) return
         const count = latest.current.timeline.voice.filter((c) => c.name.startsWith('Recording')).length + 1
         addClip('voice', { kind: 'voice', file: path, name: `Recording ${count}`, url: URL.createObjectURL(blob), at, start: 0, end: seconds, length: seconds })
         say(`Recording ${count} added at ${clock(at)}.`)
       } catch (e) {
         setProblem(cleanError(e))
         setStatus('')
+      } finally {
+        setSavingRecording(false)
       }
       return
     }
+    // The microphone takes a moment to start. A second click must not start a second one.
+    if (askingMic.current || trackFull('voice')) return
+    askingMic.current = true
+    say('Turning on the microphone...')
     try {
       const recorder = await startRecording()
+      // They left while it was starting: turn it off again
+      if (!open.current) {
+        recorder.cancel()
+        return
+      }
       // At the end, play() starts over from 0, so the recording starts there too
-      setRecording({ recorder, at: time >= total - 0.05 ? 0 : time, started: performance.now() })
+      setRecording({ recorder, at: soundSpot(), started: performance.now() })
       setRecordSeconds(0)
       say('Recording. Press Stop when you are done.')
       if (videoRef.current) videoRef.current.muted = true
@@ -723,6 +777,8 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
     } catch (e) {
       setProblem(micError(e))
       setStatus('')
+    } finally {
+      askingMic.current = false
     }
   }
 
@@ -745,9 +801,8 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
     ...sizes.map((s) => ({ id: s.id, name: `${s.name} ${s.ratio}`, hint: s.hint })),
     { id: 'all' as const, name: 'All 4 sizes', hint: 'One video for each size' }
   ]
-  const busy = starting || !!recording || makingVoice
   // The text on screen at the playhead (the preview shows it)
-  const shownText = (timeline.text ?? []).filter((c) => time >= c.at && time < c.end && c.text.trim())
+  const shownText = (timeline.text ?? []).filter((c) => textShows(c, time, total) && c.text.trim())
 
   // The editor fills the window, like a video app: the preview gets the height that's left
   // after the title, the tools and the timeline, so everything (and Save) is on one screen.
@@ -800,7 +855,11 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
               playsInline
               aria-label="Preview of your video"
               // Show the frame at the saved playhead once the video can seek
-              onLoadedMetadata={() => seek(latest.current.time)}
+              onLoadedMetadata={() => {
+                setNoPreview(false)
+                seek(latest.current.time)
+              }}
+              onError={() => setNoPreview(true)}
               className="h-full w-full object-contain"
               // A click on the picture lets go of a picked text, or else plays and pauses
               onClick={() => (selected?.track === 'text' ? deselect() : togglePlay())}
@@ -810,6 +869,7 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
             <TextOnVideo
               clips={timeline.text ?? []}
               time={time}
+              total={total}
               width={probe.width}
               height={probe.height}
               selectedId={selected?.track === 'text' ? selected.id : null}
@@ -956,6 +1016,11 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
             </div>
           </div>
 
+          {noPreview && (
+            <p role="alert" className="text-[0.9375rem] font-semibold text-error">
+              Wrenn can't show this video here. You can still cut it and save it. To see it while you edit, use an MP4.
+            </p>
+          )}
           {/* What just happened (or what went wrong), only when there's something to say */}
           {problem && (
             <p role="alert" className="text-[0.9375rem] font-semibold text-error">
@@ -1039,7 +1104,7 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
                   <p className="text-[0.8125rem] font-medium text-navy-body">Starts at the playhead. Drag it on the timeline to move it.</p>
               <div className="flex flex-wrap gap-sm">
                 <FileButton label="Upload a voiceover" accept={songTypes} onFile={(f) => addOwnFile('voice', f)} disabled={busy} />
-                <button type="button" className={recording ? TOOL_RECORDING : TOOL} onClick={toggleRecording} disabled={starting || makingVoice}>
+                <button type="button" className={recording ? TOOL_RECORDING : TOOL} onClick={toggleRecording} disabled={starting || savingRecording || makingVoice}>
                   {recording ? `Stop ${clock(recordSeconds)}` : 'Record'}
                 </button>
               </div>
@@ -1062,6 +1127,11 @@ export function Editor({ draft, onChange, onBack, onExport, starting = false, er
               )}
               {tab === 'music' && (
                 <div role="tabpanel" id="panel-music" aria-labelledby="tab-music" className="flex flex-col gap-md">
+                  {sounds && sounds.songs.length === 0 && (
+                    <p role="alert" className="text-[0.9375rem] font-semibold text-error">
+                      Wrenn couldn't find its own songs. You can still add your own.
+                    </p>
+                  )}
                   <label className="flex flex-col gap-xs">
                 <span className="text-[0.9375rem] font-semibold text-navy">Wrenn's music</span>
                 <select className={selectClass} value={song} onChange={(e) => setSong(e.target.value)} disabled={!sounds?.songs.length}>

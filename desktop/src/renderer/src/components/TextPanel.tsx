@@ -7,16 +7,15 @@ import { newId } from '../data'
 // How long new text stays on screen (seconds)
 const NEW_LENGTH = 3
 
-const round = (n: number): number => Math.round(n * 10) / 10
-
 /** New text at the playhead, in the middle of the frame, 3 seconds long (less near the end) */
 export function newTextClip(time: number, total: number): TextClip {
-  const at = round(Math.min(time, Math.max(0, total - 0.5)))
+  // Down to a tenth of a second, never up: it must be on screen at the playhead
+  const at = Math.floor(Math.min(time, Math.max(0, total - 0.5)) * 10) / 10
   return {
     id: newId(),
     text: 'Your text',
     at,
-    end: round(Math.min(total, at + NEW_LENGTH)),
+    end: Math.min(total, at + NEW_LENGTH),
     x: 0.5,
     y: 0.5,
     style: 'box',

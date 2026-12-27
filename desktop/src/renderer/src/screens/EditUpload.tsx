@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '../components/Button'
-import { StoppedNote } from '../components/CancelButton'
 import { FileDrop } from '../components/FileDrop'
 import { ScreenTitle } from '../components/ScreenTitle'
 import { cleanError, draftFileUrl, editVideoTypes, emptyEditDraft, newTimeline, type EditDraft, type EditProbe } from '../data'
@@ -11,8 +10,6 @@ type Props = {
   onBack: () => void
   // Opens the editor with this video
   onNext: () => void
-  // True right after the user stopped a video
-  stopped?: boolean
 }
 
 // "1:05, 1920 x 1080" for the line under the video
@@ -23,7 +20,7 @@ function describe(probe: EditProbe): string {
 }
 
 // The edit path, step 1: one video in. Then the editor opens.
-export function EditUpload({ draft, onChange, onBack, onNext, stopped = false }: Props) {
+export function EditUpload({ draft, onChange, onBack, onNext }: Props) {
   const [reading, setReading] = useState(false)
   const [readError, setReadError] = useState('')
   // The video being read right now, so an older read that finishes late is ignored
@@ -61,6 +58,10 @@ export function EditUpload({ draft, onChange, onBack, onNext, stopped = false }:
   // Back on this screen with a video that was never read (they left while it was reading): read it again
   useEffect(() => {
     if (draft.video.length > 0 && !draft.probe) void pickVideo(draft.video)
+    // Leaving: throw away a read that's still on its way, or it could land on top of newer cuts
+    return () => {
+      readingFile.current = null
+    }
     // Only when the screen opens
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -72,8 +73,6 @@ export function EditUpload({ draft, onChange, onBack, onNext, stopped = false }:
         sub="Then cut it, add your voice and music in the editor."
         onBack={onBack}
       />
-
-      {stopped && <StoppedNote />}
 
       <FileDrop
         big

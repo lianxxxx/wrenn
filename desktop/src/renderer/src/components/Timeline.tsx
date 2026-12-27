@@ -98,7 +98,10 @@ export function Timeline({ timeline, fileLength, time, selected, onSelect, onSee
   const [width, setWidth] = useState(600)
   const [zoom, setZoom] = useState(1)
   // While dragging, the scale stays put (or the clips would slide under the pointer)
-  const frozenView = useRef<number | null>(null)
+  const [frozenView, setFrozenView] = useState<number | null>(null)
+  // The newest timeline, for drags: a sound that lands mid-drag must not be wiped by the next move
+  const latest = useRef(timeline)
+  latest.current = timeline
 
   useEffect(() => {
     const el = laneRef.current
@@ -111,7 +114,7 @@ export function Timeline({ timeline, fileLength, time, selected, onSelect, onSee
 
   const total = timelineLength(timeline.video)
   const lastSound = Math.max(0, ...[...timeline.voice, ...timeline.sound].map(audioEnd))
-  const view = frozenView.current ?? Math.max(1, total, lastSound)
+  const view = frozenView ?? Math.max(1, total, lastSound)
   const pps = (width / view) * zoom
   const canZoomIn = zoom < ZOOMS[ZOOMS.length - 1] && pps < MAX_PPS
   const canZoomOut = zoom > 1
@@ -122,11 +125,11 @@ export function Timeline({ timeline, fileLength, time, selected, onSelect, onSee
 
   // The timeline a drag started from, so each move is measured from the start (no drift)
   const startDrag = (): EditorTimeline => {
-    frozenView.current = view
+    setFrozenView(view)
     return timeline
   }
   const endDrag = (): void => {
-    frozenView.current = null
+    setFrozenView(null)
   }
 
   // Zooming keeps the playhead where it was on screen (or in the middle if it was out of view)
@@ -148,10 +151,10 @@ export function Timeline({ timeline, fileLength, time, selected, onSelect, onSee
   // Zoomed in and playing: when the playhead runs off the edge, turn the page
   useEffect(() => {
     const lane = laneRef.current
-    if (!lane || zoom === 1 || frozenView.current !== null) return
+    if (!lane || zoom === 1 || frozenView !== null) return
     const x = time * pps
     if (x < lane.scrollLeft || x > lane.scrollLeft + lane.clientWidth - 16) lane.scrollLeft = Math.max(0, x - lane.clientWidth * 0.1)
-  }, [time, pps, zoom])
+  }, [time, pps, zoom, frozenView])
 
   // Time under the pointer
   function timeAt(clientX: number): number {
@@ -175,7 +178,7 @@ export function Timeline({ timeline, fileLength, time, selected, onSelect, onSee
     const from = startDrag()
     drag(
       e,
-      (dx) => onChange({ ...from, video: trimVideo(from.video, id, edge, dx / pps, fileLength) }),
+      (dx) => onChange({ ...latest.current, video: trimVideo(from.video, id, edge, dx / pps, fileLength) }),
       endDrag
     )
   }
@@ -183,9 +186,9 @@ export function Timeline({ timeline, fileLength, time, selected, onSelect, onSee
   function audioDrag(e: PointerEvent<HTMLElement>, track: 'voice' | 'sound', clip: EditorClip, edge?: 'start' | 'end') {
     e.stopPropagation()
     onSelect({ track, id: clip.id })
-    const from = startDrag()
+    startDrag()
     const x0 = e.clientX
-    const update = (c: EditorClip): EditorTimeline => ({ ...from, [track]: from[track].map((o) => (o.id === c.id ? c : o)) })
+    const update = (c: EditorClip): EditorTimeline => ({ ...latest.current, [track]: latest.current[track].map((o) => (o.id === c.id ? c : o)) })
     drag(
       e,
       (dx) => onChange(update(edge ? trimAudio(clip, edge, dx / pps) : moveAudio(clip, clip.at + dx / pps))),
@@ -292,9 +295,9 @@ export function Timeline({ timeline, fileLength, time, selected, onSelect, onSee
   function textDrag(e: PointerEvent<HTMLElement>, clip: TextClip, edge?: 'start' | 'end') {
     e.stopPropagation()
     onSelect({ track: 'text', id: clip.id })
-    const from = startDrag()
+    startDrag()
     const x0 = e.clientX
-    const update = (c: TextClip): EditorTimeline => ({ ...from, text: (from.text ?? []).map((o) => (o.id === c.id ? c : o)) })
+    const update = (c: TextClip): EditorTimeline => ({ ...latest.current, text: (latest.current.text ?? []).map((o) => (o.id === c.id ? c : o)) })
     drag(
       e,
       (dx) => onChange(update(edge ? trimTextClip(clip, edge, dx / pps, total) : moveTextClip(clip, clip.at + dx / pps, total))),

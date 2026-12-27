@@ -1,11 +1,14 @@
 import { useEffect, useRef, type KeyboardEvent, type PointerEvent } from 'react'
 import { SUBTITLE_COLORS } from '../../../shared/subtitles'
+import { textShows } from '../editorMedia'
 import { MAX_TEXT_CHARS, placeText, TEXT_SCALE, type TextClip, type TextSize } from '../../../shared/timeline'
 
 type Props = {
   // Every text, and the playhead: only the ones on at this time show
   clips: TextClip[]
   time: number
+  // How long the video is
+  total: number
   // The video's own size, so the text sits on the picture even when it's letterboxed
   width: number
   height: number
@@ -53,10 +56,10 @@ function Words({ clip }: { clip: TextClip }) {
 // Text right on the preview: click to pick, click again to type, drag to move.
 // It fills the preview, finds the video's box in it (like object-contain), and places each text
 // at its x and y in that box, the same spot the saved video uses.
-export function TextOnVideo({ clips, time, width, height, selectedId, editingId, onSelect, onEdit, onChange, onDelete }: Props) {
+export function TextOnVideo({ clips, time, total, width, height, selectedId, editingId, onSelect, onEdit, onChange, onDelete }: Props) {
   const frameRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
-  const shown = clips.filter((c) => (time >= c.at && time < c.end) || c.id === editingId)
+  const shown = clips.filter((c) => textShows(c, time, total) || c.id === editingId)
 
   // A text that starts being typed in gets the focus, with its words picked so typing replaces them
   useEffect(() => {
@@ -98,6 +101,12 @@ export function TextOnVideo({ clips, time, width, height, selectedId, editingId,
     el.addEventListener('pointermove', move)
     el.addEventListener('pointerup', up)
     el.addEventListener('pointercancel', up)
+  }
+
+  // Typing is done. Empty text can't be saved, so it gets some words back.
+  function finish(clip: TextClip): void {
+    if (!clip.text.trim()) onChange({ ...clip, text: 'Your text' })
+    onEdit(null)
   }
 
   function nudge(e: KeyboardEvent<HTMLDivElement>, clip: TextClip): void {
@@ -152,15 +161,11 @@ export function TextOnVideo({ clips, time, width, height, selectedId, editingId,
                     onKeyDown={(e) => {
                       e.stopPropagation()
                       if (e.key === 'Escape') {
-                        onEdit(null)
+                        finish(c)
                         onSelect(null)
-                      } else if (e.key === 'Enter') onEdit(null)
+                      } else if (e.key === 'Enter') finish(c)
                     }}
-                    // Empty text can't be saved: put something back when they're done
-                    onBlur={() => {
-                      if (!c.text.trim()) onChange({ ...c, text: 'Your text' })
-                      onEdit(null)
-                    }}
+                    onBlur={() => finish(c)}
                     className="rounded-sm bg-[rgba(17,17,17,0.82)] px-[0.3em] text-center font-bold min-w-[2ch] outline-none [field-sizing:content]"
                     style={{ color: c.color, fontSize: 'inherit' }}
                   />
