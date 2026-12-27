@@ -18,6 +18,10 @@ import type { AiHelper, AiRun, AiRunEnd, AiRunOptions } from './types'
 const MAX_CALLS = 12
 const REVIEW_MAX_CALLS = 6
 
+// The video is already made when the look check runs, so it only waits a little for a free spot.
+// Then Wrenn makes the MP4 from the first version.
+const REVIEW_MAX_BUSY_MS = 45_000
+
 // Where people get a free key ("Get a free key" opens this)
 export const KEY_PAGES: Record<FreeProvider, string> = {
   openrouter: 'https://openrouter.ai/settings/keys',
@@ -104,6 +108,7 @@ function start(_exe: string, options: AiRunOptions): AiRun {
         dir: options.dir,
         review: options.review,
         maxCalls: options.review ? REVIEW_MAX_CALLS : MAX_CALLS,
+        maxBusyMs: options.review ? REVIEW_MAX_BUSY_MS : undefined,
         onActivity: options.onActivity,
         signal: abort.signal,
         log: (line) => console.log(`Free AI: ${line}`),
