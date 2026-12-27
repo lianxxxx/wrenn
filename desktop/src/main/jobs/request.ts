@@ -1,7 +1,6 @@
 // Checking what the page sent: every field, before anything touches the disk.
 
 import { existsSync } from 'fs'
-import { stat } from 'fs/promises'
 import { basename, extname, isAbsolute, join } from 'path'
 
 import type { CustomTemplate, JobRequest, MusicChoice, SiteBrand, SizeId } from '../../preload'
@@ -9,6 +8,7 @@ import { cleanReleaseInfo } from '../../shared/release'
 import { checkVoice } from '../audio/voiceJob'
 import { getCustomTemplate } from '../customTemplates'
 import { SIZES } from '../library'
+import { statPicked } from '../pickedFile'
 import { getSettings } from '../settings'
 import { AUDIO_EXTS, FONT_EXTS, MAX_ABOUT, MAX_EXTRA, MAX_SITE_URL, MAX_JOB_FILES, MAX_SHORT_TEXT, VIBES } from '../../shared/limits'
 import { isCustomTemplateId, rulesFor } from '../../shared/templates'
@@ -87,8 +87,7 @@ export async function checkRequest(input: unknown): Promise<CheckedRequest> {
       const kind = f.role === 'recording' ? 'video' : f.role === 'font' ? 'font' : 'picture'
       throw new Error(`"${name}" isn't a ${kind} Wrenn can use.`)
     }
-    const info = await stat(f.path).catch(() => null)
-    if (!info || !info.isFile()) throw new Error(`Wrenn can't find "${name}" anymore. Try adding it again.`)
+    await statPicked(f.path)
     files.push({ path: f.path, role: f.role as JobRequest['files'][number]['role'] })
   }
   if (files.filter((f) => f.role === 'logo').length > 1) throw new Error('Add just one logo.')
@@ -108,8 +107,7 @@ export async function checkRequest(input: unknown): Promise<CheckedRequest> {
     if (![...VIDEO_EXTS, ...AUDIO_EXTS].includes(extname(f).toLowerCase())) {
       throw new Error(`"${name}" isn't a video or recording Wrenn can use. Use an MP4, MOV, MP3, WAV or M4A file.`)
     }
-    const info = await stat(f).catch(() => null)
-    if (!info || !info.isFile()) throw new Error(`Wrenn can't find "${name}" anymore. Try adding it again.`)
+    const info = await statPicked(f)
     if (info.size > MAX_TALK_BYTES) throw new Error(`"${name}" is too big. Use a file under 1 GB.`)
     talk = { talkFile: f, subtitles: { ...parseSubtitleSettings(r.subtitles), on: true }, motion: r.motion === true }
   }
@@ -126,8 +124,7 @@ export async function checkRequest(input: unknown): Promise<CheckedRequest> {
     if (!AUDIO_EXTS.includes(extname(f).toLowerCase())) {
       throw new Error(`"${name}" isn't a song Wrenn can use. Use an MP3, WAV, M4A, AAC, OGG or FLAC file.`)
     }
-    const info = await stat(f).catch(() => null)
-    if (!info || !info.isFile()) throw new Error(`Wrenn can't find "${name}" anymore. Try adding it again.`)
+    const info = await statPicked(f)
     if (info.size > MAX_SONG_BYTES) throw new Error(`"${name}" is too big. Use a song under 200 MB.`)
     musicFile = f
   }

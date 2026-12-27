@@ -3,12 +3,13 @@
 //   prepareVoice -> copies the user's recording into the job folder and tells the AI about the voice
 //   (makeAiVoice in aiVoice.ts runs after rendering, for the AI voice)
 
-import { appendFile, copyFile, mkdir, stat } from 'fs/promises'
+import { appendFile, copyFile, mkdir } from 'fs/promises'
 import { basename, extname, isAbsolute, join } from 'path'
 
 import type { JobRequest, VoiceChoice } from '../../preload'
 import { VOICE_EXTS } from '../../shared/limits'
 import { DEFAULT_AI_VOICE, isAiVoiceId } from '../../shared/voices'
+import { statPicked } from '../pickedFile'
 import { getSettings } from '../settings'
 import { videoDuration } from './mix'
 import { aiVoiceSection, ownVoiceSection } from './voice'
@@ -31,8 +32,7 @@ export async function checkVoice(r: Record<string, unknown>): Promise<CheckedVoi
     if (!VOICE_EXTS.includes(extname(f).toLowerCase())) {
       throw new Error(`"${name}" isn't a sound file Wrenn can use. Use an MP3, WAV, M4A, AAC, OGG or FLAC file.`)
     }
-    const info = await stat(f).catch(() => null)
-    if (!info || !info.isFile()) throw new Error(`Wrenn can't find "${name}" anymore. Try adding it again.`)
+    const info = await statPicked(f)
     if (info.size > MAX_VOICE_BYTES) throw new Error(`"${name}" is too big. Use a voiceover under 200 MB.`)
     return { voice, voiceFile: f }
   }
