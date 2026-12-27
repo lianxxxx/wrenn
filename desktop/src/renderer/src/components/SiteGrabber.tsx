@@ -30,10 +30,10 @@ export function SiteGrabber({ url, onUrl, site, withPhotos, onGrabbed, onClearSi
   const [added, setAdded] = useState('')
   // A bad link is pointed out once they leave the box, not while they're still typing it
   const [left, setLeft] = useState(false)
-  const usable = looksLikeSite(url)
+  const badLink = left && url.trim() !== '' && !looksLikeSite(url)
 
   async function grab() {
-    if (grabbing || !usable) return
+    if (grabbing || url.trim() === '') return
     setBusy('grab')
     setError('')
     setAdded('')
@@ -49,7 +49,7 @@ export function SiteGrabber({ url, onUrl, site, withPhotos, onGrabbed, onClearSi
   }
 
   async function recordDemo() {
-    if (grabbing || !usable || !onDemo) return
+    if (grabbing || url.trim() === '' || !onDemo) return
     setBusy('demo')
     setError('')
     setAdded('')
@@ -76,13 +76,12 @@ export function SiteGrabber({ url, onUrl, site, withPhotos, onGrabbed, onClearSi
         // readOnly, not disabled: a disabled box would drop keyboard focus while Wrenn looks
         readOnly={grabbing}
         aria-busy={grabbing}
-        warning={left && url.trim() !== '' && !usable ? "That doesn't look like a website link. Try one like https://yoursite.com." : undefined}
+        warning={badLink && !error ? "That link doesn't look right. Try one like https://yoursite.com." : undefined}
         onBlur={() => setLeft(true)}
         onChange={(e) => onUrl(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === 'Enter') {
             e.preventDefault()
-            setLeft(true)
             void grab()
           }
         }}
@@ -94,7 +93,7 @@ export function SiteGrabber({ url, onUrl, site, withPhotos, onGrabbed, onClearSi
           className="aria-disabled:cursor-not-allowed aria-disabled:opacity-40"
           onClick={grab}
           aria-disabled={grabbing || undefined}
-          disabled={!grabbing && !usable}
+          disabled={!grabbing && url.trim() === ''}
         >
           {busy === 'grab' ? 'Grabbing...' : 'Grab from my site'}
         </Button>
@@ -104,7 +103,7 @@ export function SiteGrabber({ url, onUrl, site, withPhotos, onGrabbed, onClearSi
             className="aria-disabled:cursor-not-allowed aria-disabled:opacity-40"
             onClick={recordDemo}
             aria-disabled={grabbing || undefined}
-            disabled={!grabbing && !usable}
+            disabled={!grabbing && url.trim() === ''}
           >
             {busy === 'demo' ? 'Recording...' : 'Record a demo'}
           </Button>

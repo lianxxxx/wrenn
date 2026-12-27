@@ -59,11 +59,11 @@ async function toUploadStep(page: Page): Promise<void> {
 }
 
 test('a broken screen says so, and the sidebar and Reload still work', async () => {
-  // A saved edit with a broken still: the editor can't draw it
+  // A saved edit with a broken still: the editor can't draw its More tab
   const video = seedVideo('made.mp4', 'Trackr')
   writeFileSync(
     join(dirs.userData, 'edit-draft.json'),
-    JSON.stringify({ videoPath: video, videoName: 'made.mp4', probe: { duration: 4, width: 360, height: 360, hasAudio: false, looks: [null] }, timeline: { video: [{ id: 'a', start: 0, end: 4 }], voice: [], sound: [] } })
+    JSON.stringify({ videoPath: video, videoName: 'made.mp4', probe: { duration: 4, width: 360, height: 360, hasAudio: false, looks: [null] }, timeline: { video: [{ id: 'a', start: 0, end: 4 }], voice: [], sound: [] }, view: { tab: 'more', time: 0 } })
   )
   const page = await open()
   const breakIt = async (): Promise<void> => {
@@ -192,11 +192,10 @@ test('a website link that cannot work is caught under its box', async () => {
   const link = page.getByLabel('Your website (optional)')
   await link.fill('my cool app')
   await link.blur()
-  await expect(page.getByText("That doesn't look like a website link.", { exact: false })).toBeVisible()
+  await expect(page.getByText("That link doesn't look right.", { exact: false })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Make my video' })).toBeDisabled()
-  await expect(page.getByRole('button', { name: 'Grab from my site' })).toBeDisabled()
   await link.fill('trackr.app')
-  await expect(page.getByText("That doesn't look like a website link.", { exact: false })).toHaveCount(0)
+  await expect(page.getByText("That link doesn't look right.", { exact: false })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Make my video' })).toBeEnabled()
 })
 
