@@ -739,6 +739,578 @@
   }
 
   // ---------------------------------------------------------------------------
+  // Ready-made moments: big color shapes, large screens, bold type.
+  //   const kit = Wrenn.kit(tl, { vibe: v, dark, light, brand: ["#f2d32e", "#1f9fc6"], bg })
+  //   kit.hook, kit.feature, kit.grid, kit.words, kit.brand, kit.ending: see CLAUDE.md, "Ready-made moments"
+  // One big shape lives behind everything and changes place, form and color from moment to
+  // moment, so the video feels like one piece. "at" is the beat a moment lands on, "until" is
+  // the next moment's "at". Everything is sized from C.safe and C.u, so it works in all 4 sizes.
+  // ---------------------------------------------------------------------------
+
+  // Corner radii in % (across, down): top left, top right, bottom right, bottom left
+  const KINDS = {
+    blob: ["46% 52%", "54% 44%", "58% 56%", "42% 48%"],
+    pebble: ["58% 46%", "42% 58%", "44% 42%", "56% 54%"],
+    circle: ["50% 50%", "50% 50%", "50% 50%", "50% 50%"],
+    leaf: ["50% 50%", "6% 6%", "50% 50%", "6% 6%"],
+    arch: ["50% 50%", "50% 50%", "5% 5%", "5% 5%"],
+    slab: ["4% 4%", "4% 4%", "4% 4%", "4% 4%"],
+  };
+  // What each vibe uses when the scene doesn't pick
+  const KIT_VIBES = {
+    playful: { kinds: ["blob", "pebble", "leaf", "circle"], weight: 800, tilt: 6 },
+    clean: { kinds: ["circle", "arch", "leaf"], weight: 700, tilt: 0 },
+    bold: { kinds: ["slab", "leaf", "slab", "circle"], weight: 800, tilt: 5 },
+    calm: { kinds: ["circle", "arch"], weight: 600, tilt: 0 },
+  };
+  const cornerProps = (kind) => {
+    const [a, b, c, d] = KINDS[kind] || KINDS.blob;
+    return { borderTopLeftRadius: a, borderTopRightRadius: b, borderBottomRightRadius: c, borderBottomLeftRadius: d };
+  };
+  const CURSOR =
+    '<svg viewBox="0 0 24 24" width="100%" height="100%"><path d="M5 2l14 11.2-6.3.8 3.6 7-3 1.5-3.6-7.1L5 20z" fill="#111" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+
+  function box(parent, css) {
+    const el = document.createElement("div");
+    el.style.position = "absolute";
+    Object.assign(el.style, css);
+    if (parent) parent.appendChild(el);
+    return el;
+  }
+
+  // Makes the text smaller until it fits (never cuts it)
+  function fitText(el, maxW, maxH, size) {
+    let px = size;
+    el.style.fontSize = px + "px";
+    while (px > 12 && (el.scrollWidth > maxW + 1 || el.offsetHeight > maxH + 1)) {
+      px *= 0.97;
+      el.style.fontSize = px + "px";
+    }
+    return px;
+  }
+
+  // One part of a screenshot in its own rounded card. region = { x, y, w, h }, 0..1 of the image.
+  function cropCard(media, region, maxW, maxH, border) {
+    const natW = media.naturalWidth || media.videoWidth;
+    const natH = media.naturalHeight || media.videoHeight;
+    const ratio = (region.h * natH) / (region.w * natW);
+    const width = Math.min(maxW, maxH / ratio);
+    const height = width * ratio;
+    const el = box(null, { width: width + "px", height: height + "px", overflow: "hidden", background: "#fff", borderRadius: canvasInfo.u * 2 + "px" });
+    el.className = "wrenn-device";
+    if (border) el.style.boxShadow = "0 0 0 " + canvasInfo.u * 0.9 + "px " + border; // a solid ring, no blur
+    const full = width / region.w;
+    Object.assign(media.style, {
+      position: "absolute",
+      display: "block",
+      maxWidth: "none",
+      width: full + "px",
+      height: "auto",
+      left: -region.x * full + "px",
+      top: (-region.y * full * natH) / natW + "px",
+    });
+    el.appendChild(media);
+    return { el, width, height };
+  }
+
+  // Puts a screenshot or recording in the frame that shows all of it: a phone, a laptop, or a browser window
+  function screenFrame(media, model, maxW, maxH) {
+    const aspect = mediaAspect(media);
+    const w = media.naturalWidth || media.videoWidth;
+    if (!model && aspect > 2.4) model = w > 900 ? "macbook-pro" : "iphone-14-pro"; // full-page screenshot
+    if (!model && aspect >= 2.08) model = "iphone-14-pro";
+    if (!model || model === "browser") {
+      const d = device(media, { kind: aspect > 1.7 ? "phone" : "browser", maxWidth: maxW, maxHeight: maxH });
+      const inset = d.kind === "phone" ? d.width * 0.035 : 0;
+      const top = d.kind === "phone" ? inset : d.height - d.screenHeight;
+      d.image = { x: inset, y: top, w: d.screenWidth, h: d.screenHeight };
+      return d;
+    }
+    const spec = MOCKUPS[model];
+    if (!spec) throw new Error("Unknown model " + model + ". Use one of: browser, " + Object.keys(MOCKUPS).join(", "));
+    const m = mockup(media, { model, width: Math.min(maxW, (maxH * spec.w) / spec.h) });
+    const s = m.screenBox;
+    m.tall = s.width * aspect > s.height * 1.02;
+    const imgW = m.tall ? s.width : Math.max(s.width, s.height / aspect);
+    m.image = { x: s.x + (s.width - imgW) / 2, y: s.y, w: imgW, h: imgW * aspect };
+    return m;
+  }
+
+  function kit(tl, opts) {
+    if (!canvasInfo) throw new Error("Call Wrenn.canvas(size) before Wrenn.kit().");
+    const C = canvasInfo;
+    const U = C.u;
+    const o = Object.assign({ dark: "#111318", light: "#ffffff", brand: ["#2f5bd3"] }, opts);
+    const v = o.vibe && o.vibe.enter ? o.vibe : vibe(o.vibe);
+    const look = KIT_VIBES[v.name];
+    const weight = o.weight || look.weight;
+    const base = o.bg || (v.name === "bold" || v.name === "playful" ? o.dark : o.light);
+    const inkOn = (color) => readableOn(color, o.dark, o.light);
+    // A color that can be seen on another one
+    const seenOn = (color, under) => (contrast(color, under) >= 1.35 ? color : mix(color, inkOn(under), 0.4));
+    const brand = o.brand.length > 1 ? o.brand : [o.brand[0], mix(o.brand[0], inkOn(base), 0.35)];
+    const wide = C.shape === "landscape";
+
+    // The part of the frame moments may use. With burned-in subtitles, pass band: brief.subtitles.band
+    const inset = U * 1.5;
+    const A = { left: C.safe.left + inset, top: C.safe.top + inset, width: C.safe.width - inset * 2, height: C.safe.height - inset * 2 };
+    if (o.band) {
+      const above = o.band.top - C.safe.top;
+      const below = C.safe.bottom - o.band.bottom;
+      A.height = Math.max(above, below) - U * 2;
+      if (below > above) A.top = o.band.bottom + U * 2;
+    }
+    const cx = A.left + A.width / 2;
+    const cy = A.top + A.height / 2;
+
+    const root = document.documentElement;
+    if (!getComputedStyle(root).getPropertyValue("--font-display").trim()) root.style.setProperty("--font-display", getComputedStyle(document.body).fontFamily);
+    const stage = document.getElementById("stage") || box(document.body, { inset: 0, overflow: "hidden" });
+    const ground = box(stage, { inset: 0, overflow: "hidden", background: base });
+    const shape = box(stage, { left: 0, top: 0, overflow: "hidden" });
+    let first = true;
+    let count = 0; // features so far, to vary the look
+    let wordCount = 0;
+    let bgNow = base;
+
+    // A disc of a new color grows inside el and becomes its color. x and y: the disc's center (CSS)
+    function pour(el, color, x, y, radius, at) {
+      const size = radius * 2 + "px";
+      const disc = box(el, { left: x, top: y, width: size, height: size, margin: -radius + "px", borderRadius: "50%", background: color });
+      gsap.set(disc, { scale: 0 });
+      tl.to(disc, { scale: 1, duration: 0.5, ease: "power3.inOut" }, at);
+      tl.set(el, { backgroundColor: color }, at + 0.5);
+      tl.set(disc, { autoAlpha: 0 }, at + 0.5);
+    }
+
+    // Moves the big shape (and changes the background) to where the next moment needs it.
+    // s = { at, x, y, w, h, kind, color, bg, rotation }, x and y are the shape's center in px
+    function backdrop(s) {
+      const kind = s.kind || look.kinds[0];
+      const rotation = s.rotation == null ? (kind === "slab" ? -look.tilt : 0) : s.rotation;
+      const bg = s.bg || bgNow;
+      const color = seenOn(s.color || brand[0], bg);
+      const to = Object.assign({ x: s.x, y: s.y, width: s.w, height: s.h, rotation, scale: 1 }, cornerProps(kind));
+      if (first) {
+        ground.style.background = bg;
+        shape.style.background = color;
+        gsap.set(shape, Object.assign({}, to, { xPercent: -50, yPercent: -50, scale: 0.35 }));
+        tl.to(shape, { scale: 1, duration: v.d(0.7), ease: v.pop }, Math.max(0, s.at - 0.1));
+      } else {
+        const start = Math.max(0, s.at - 0.2);
+        if (bg !== bgNow) pour(ground, bg, s.x + "px", s.y + "px", Math.hypot(C.width, C.height), start);
+        if (color !== backdrop.color) pour(shape, color, "50%", "50%", Math.max(s.w, s.h), start);
+        tl.to(shape, Object.assign(to, { duration: v.d(0.55), ease: v.move }), start);
+      }
+      // A slow turn, so the shape is never frozen
+      const settle = s.at + v.d(0.7);
+      if (s.until > settle + 0.4) {
+        const turn = kind === "circle" ? 0 : kind === "blob" || kind === "pebble" ? 10 : 2;
+        tl.to(shape, { rotation: rotation + turn, scale: 1.03, duration: s.until - 0.25 - settle, ease: "sine.inOut" }, settle);
+      }
+      first = false;
+      bgNow = bg;
+      backdrop.color = color;
+      return color;
+    }
+
+    // A container that is only visible during its moment
+    function layer(at, until) {
+      const el = box(stage, { inset: 0 });
+      const start = at - 0.2;
+      if (start > 0) {
+        gsap.set(el, { visibility: "hidden" });
+        tl.set(el, { visibility: "visible" }, start);
+      }
+      if (until) tl.set(el, { visibility: "hidden" }, until + 0.05);
+      return el;
+    }
+
+    // Text: a string (wraps by itself) or a list of lines. Returns its real size.
+    function textBlock(parent, text, t) {
+      const lines = Array.isArray(text) ? text : null;
+      const wrap = box(parent, {
+        width: lines ? "max-content" : t.width + "px",
+        fontFamily: "var(--font-display)",
+        fontWeight: weight,
+        lineHeight: 1.04,
+        letterSpacing: "-0.025em",
+        textAlign: t.align || "center",
+        color: t.color,
+      });
+      const els = (lines || [text]).map((line) => {
+        const p = document.createElement("p");
+        p.textContent = line;
+        p.style.margin = 0;
+        if (lines) p.style.whiteSpace = "nowrap";
+        else p.style.textWrap = "balance";
+        wrap.appendChild(p);
+        return p;
+      });
+      const size = fitText(wrap, t.width, t.maxHeight || A.height, t.size);
+      const words = els.map((p) => split(p));
+      const rects = [].concat(...words).map((w) => w.getBoundingClientRect());
+      const left = Math.min(...rects.map((r) => r.left));
+      const right = Math.max(...rects.map((r) => r.right));
+      const b = { el: wrap, els, words, size, width: right - left, height: wrap.offsetHeight };
+      // x is the middle of the block (or its left edge when align is "left"), y its middle
+      b.place = (x, y) => {
+        wrap.style.left = (t.align === "left" ? x : x - wrap.offsetWidth / 2) + "px";
+        wrap.style.top = y - b.height / 2 + "px";
+        return b;
+      };
+      return b;
+    }
+
+    // Brings text in, keeps it drifting, takes it out just before the next moment
+    function playText(b, m, style, step) {
+      const gap = step == null ? (m.until - m.at >= 1.75 ? 0.5 : 0.25) : step;
+      const soft = v.name === "calm" ? "power3.out" : "expo.out"; // text never bounces
+      if (style === "slam") {
+        tl.fromTo(b.el, { scale: 1.5, autoAlpha: 0 }, { scale: 1, autoAlpha: 1, duration: 0.3, ease: "power4.out" }, Math.max(0, m.at - 0.05));
+      } else if (style === "letters") {
+        let n = 0;
+        [].concat(...b.words).forEach((w) => {
+          const letters = Array.from(w.textContent);
+          w.textContent = "";
+          letters.forEach((ch) => {
+            const s = document.createElement("span");
+            s.textContent = ch;
+            s.style.display = "inline-block";
+            w.appendChild(s);
+            tl.fromTo(s, { yPercent: 160 }, { yPercent: 0, duration: v.d(0.5), ease: soft }, m.at + n++ * 0.025);
+          });
+        });
+      } else {
+        b.els.forEach((p, i) => reveal(tl, p, { at: m.at + i * gap, vibe: v, ease: soft, duration: v.d(0.55) }));
+      }
+      const beat = Math.round(m.at * 4) / 4;
+      hit(beat, "pop");
+      if (style !== "slam" && style !== "letters") b.els.slice(1).forEach((_, i) => hit(beat + (i + 1) * gap, "pop"));
+      if (m.until - m.at > 0.8) tl.fromTo(b.el, { scale: 1 }, { scale: 1.04, duration: m.until - m.at - 0.35, ease: "sine.inOut", immediateRender: false }, m.at + 0.35);
+      if (!m.last) b.els.forEach((p) => hide(tl, p, { at: m.until - 0.25, duration: 0.25, vibe: v }));
+    }
+
+    // A label rises in, and leaves just before the next moment
+    function playLabel(label, m) {
+      const p = label.el.firstChild;
+      reveal(tl, p, { at: m.at + 0.12, vibe: v, ease: "expo.out", duration: v.d(0.5) });
+      hide(tl, p, { at: m.until - 0.25, duration: 0.25, vibe: v });
+    }
+
+    // The hook: huge words on one big shape
+    function hook(m) {
+      const color = m.color || brand[0];
+      const bg = m.bg || bgNow;
+      const el = layer(m.at, m.until);
+      const b = textBlock(el, m.lines || m.text, { width: A.width * 0.94, maxHeight: A.height * 0.62, size: U * (m.size || 24), color: inkOn(seenOn(color, bg)) });
+      b.place(cx, cy);
+      backdrop({ at: m.at, until: m.until, x: cx, y: cy, w: Math.max(b.width * 1.5, U * 108), h: Math.max(b.height * 2, b.width * 0.95, U * (wide ? 92 : 108)), kind: m.kind || look.kinds[0], color, bg });
+      playText(b, { at: m.at + (m.at < 0.1 ? 0.1 : 0), until: m.until }, m.style);
+      return { el, text: b };
+    }
+
+    // Big words on a flat color. The shape becomes a marker behind the "mark" word, or a thick line under the text.
+    function words(m) {
+      const flood = [base, brand[0], inkOn(base), brand[1]][wordCount++ % 4];
+      const bg = m.bg || flood;
+      const color = seenOn(m.color || brand.find((c) => contrast(c, bg) >= 1.9) || inkOn(bg), bg);
+      const el = layer(m.at, m.until);
+      const b = textBlock(el, m.lines || m.text, { width: A.width * 0.88, maxHeight: A.height * 0.7, size: U * (m.size || 24), color: inkOn(bg) });
+      const plain = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+      const marked = m.mark && [].concat(...b.words).find((w) => plain(w.textContent) === plain(m.mark));
+      // Room for the marker, so it never touches the next word
+      if (marked) {
+        marked.parentNode.style.margin = "-0.12em 0.12em -0.16em";
+        b.size = fitText(b.el, A.width * 0.88, A.height * 0.7, b.size); // the lines may have changed
+        b.height = b.el.offsetHeight;
+      }
+      b.place(cx, cy);
+      let s = { x: cx, y: cy + b.height / 2 + b.size * 0.28, w: Math.min(b.width * 0.5, U * 50), h: b.size * 0.16 };
+      if (marked) {
+        const r = marked.getBoundingClientRect();
+        s = { x: r.left + r.width / 2, y: r.top + r.height / 2 + b.size * 0.04, w: r.width + b.size * 0.24, h: b.size * 1.06 };
+        marked.style.color = inkOn(color);
+      }
+      backdrop(Object.assign(s, { at: m.at, kind: "slab", rotation: marked && look.tilt ? -2 : 0, color, bg }));
+      playText(b, m, m.style);
+      // The marker drifts with the words
+      if (m.until - m.at > 0.8) tl.to(shape, { x: cx + (s.x - cx) * 1.04, y: cy + (s.y - cy) * 1.04, scale: 1.04, duration: m.until - m.at - 0.65, ease: "sine.inOut" }, m.at + 0.4);
+      return { el, text: b };
+    }
+
+    // One screen, large, on the big shape, with a short label. Works without a label too.
+    // detail = { x, y, w, h }: that part lifts off the screen, bigger. crop = same, but shows only that part.
+    // ring = same: a thick ring draws around that part. tap = { x, y }: a cursor clicks there. All 0..1 of the screenshot.
+    function feature(m) {
+      const i = count++;
+      const flip = i % 3 === 2; // every third screen: full brand color, with the shape in the base color
+      const pick = brand[i % brand.length];
+      const bg = m.bg || (flip && !m.color ? pick : base);
+      const color = m.color || (flip ? base : pick);
+      const kind = m.kind || look.kinds[(i + 1) % look.kinds.length];
+      const el = layer(m.at, m.until);
+      const phoneLike = !m.crop && mediaAspect(m.media) > 1.7;
+      const beside = m.label && (wide || (C.shape === "square" && phoneLike));
+      const side = m.side || (i % 2 ? "left" : "right"); // where the screen sits when the label is beside it
+
+      let label = null;
+      const gap = U * 5;
+      const labelW = beside ? A.width * (phoneLike ? 0.48 : 0.36) : A.width;
+      if (m.label) {
+        label = textBlock(el, m.label, { width: labelW, maxHeight: beside ? A.height * 0.7 : U * 23, size: U * (m.labelSize || (beside && !phoneLike ? 13 : beside ? 14 : 10.5)), align: beside ? "left" : "center", color: inkOn(bg) });
+      }
+      const maxW = beside ? A.width - labelW - gap * 1.4 : A.width;
+      const air = phoneLike ? gap : gap * 0.6; // between the label and the screen
+      const maxH = beside || !label ? A.height * 0.94 : A.height - label.height - gap;
+      const rig = box(el, { left: 0, top: 0, willChange: "transform" });
+      const d = m.crop ? cropCard(m.media, m.crop, maxW, maxH, null) : screenFrame(m.media, m.model, maxW, maxH);
+      Object.assign(rig.style, { width: d.width + "px", height: d.height + "px" });
+      d.el.style.left = d.el.style.top = 0;
+      rig.appendChild(d.el);
+
+      // Shape: never under the label, free to run off the other edges
+      let x = cx;
+      let y = cy;
+      const s = { w: Math.max(d.width * 1.22, U * 104), h: Math.max(d.height * 1.3, U * 100) };
+      if (phoneLike) Object.assign(s, { w: Math.max(d.width * 1.5, U * 88), h: d.height * 0.78 });
+      if (beside) {
+        const free = maxW + gap * 0.7;
+        x = side === "right" ? A.left + A.width - maxW / 2 : A.left + maxW / 2;
+        s.w = Math.max(d.width * 1.2, U * 92);
+        s.h = Math.max(d.height * 1.25, U * 92);
+        // grow outward only: the edge near the label stays put
+        s.x = side === "right" ? A.left + A.width - free + s.w / 2 : A.left + free - s.w / 2;
+        label.place(side === "right" ? A.left : A.left + A.width - labelW, y);
+      } else if (label) {
+        s.h = Math.min(s.h, A.height - label.height - air);
+        const block = Math.max(d.height, s.h);
+        const top = cy - (label.height + air + block) / 2;
+        label.place(cx, top + label.height / 2);
+        y = top + label.height + air + block / 2;
+      }
+      if (kind === "circle" && !phoneLike) s.w = s.h = beside ? s.w : Math.min(Math.max(s.w, s.h), label ? s.h : Infinity);
+      backdrop({ at: m.at, until: m.until, x: s.x || x, y, w: s.w, h: s.h, kind, color, bg });
+
+      // In
+      gsap.set(rig, { x: x - d.width / 2, y: y - d.height / 2 });
+      const home = { x: x - d.width / 2, y: y - d.height / 2, scale: 1, rotation: 0 };
+      const enter = m.enter || ["pop", "rise", "side"][i % 3];
+      const from = { pop: { scale: 0.3, rotation: look.tilt }, rise: { y: C.height + U * 4, rotation: -look.tilt }, side: { x: side === "right" || !beside ? C.width + U * 4 : -d.width - U * 4, rotation: look.tilt } }[enter];
+      tl.fromTo(rig, Object.assign({}, home, from), Object.assign({}, home, { duration: v.d(0.6), ease: enter === "pop" ? v.enter : "expo.out" }), Math.max(0, m.at - 0.12));
+      hit(m.at, "whoosh");
+      if (label) playLabel(label, m);
+
+      // Hold: a slow push, so nothing freezes
+      const settled = m.at + v.d(0.6) - 0.1;
+      const out = m.until - 0.2;
+      if (out > settled + 0.2) tl.to(rig, { scale: beside || !label ? 1.03 : 1.02, rotation: look.tilt ? (i % 2 ? 0.8 : -0.8) : 0, duration: out - settled, ease: "sine.inOut" }, settled);
+
+      const focusAt = m.focusAt || m.at + 1;
+      if (m.media.tagName === "VIDEO") syncVideo(m.media, { start: m.at, from: m.from || 0 });
+      if (d.tall && !m.detail && !m.tap && !m.ring) d.scroll(tl, { to: m.scrollTo || 0.5, at: m.at + 0.75, duration: Math.max(0.6, m.until - m.at - 1.25), ease: "power2.inOut" });
+      // A brand color that shows on a screen and isn't already around it
+      const accent = seenOn(brand.find((c) => c !== color && c !== bg && contrast(c, "#ffffff") >= 1.35) || brand[0], "#ffffff");
+      if (m.detail && !m.crop && m.media.tagName !== "VIDEO") {
+        const I = d.image;
+        const r = m.detail;
+        const limitW = beside ? d.width * 0.94 : Math.min(A.width - U * 4, d.width * 1.05);
+        // Never blown up past 1.6 times the real pixels
+        const natural = r.w * (m.media.naturalWidth || m.media.videoWidth) * 1.6;
+        const card = cropCard(m.media.cloneNode(), r, Math.min(limitW, natural), d.height * 0.8, accent);
+        rig.appendChild(card.el);
+        const fx = I.x + (r.x + r.w / 2) * I.w - card.width / 2;
+        const fy = I.y + (r.y + r.h / 2) * I.h - card.height / 2;
+        const px = clamp(fx, (d.width - limitW) / 2, (d.width + limitW) / 2 - card.width);
+        const py = clamp(fy, d.height * 0.06, d.height * 0.94 - card.height);
+        gsap.set(card.el, { left: 0, top: 0, x: fx, y: fy, scale: (r.w * I.w) / card.width, autoAlpha: 0 });
+        tl.set(card.el, { autoAlpha: 1 }, focusAt - 0.15);
+        tl.to(card.el, { x: px, y: py, scale: 1, duration: v.d(0.5), ease: v.move }, focusAt - 0.15);
+        tl.fromTo(d.el, { filter: "brightness(1)" }, { filter: "brightness(0.55)", duration: v.d(0.4), ease: "power2.out", immediateRender: false }, focusAt - 0.1);
+        hit(focusAt, "click");
+      }
+      if (m.tap && !m.crop) click(rig, d.image.x + m.tap.x * d.image.w, d.image.y + m.tap.y * d.image.h, focusAt, accent);
+      if (m.ring && !m.crop) {
+        const { x: imgX, y: imgY, w: imgW, h: imgH } = d.image;
+        const line = box(rig, { left: imgX + m.ring.x * imgW - U + "px", top: imgY + m.ring.y * imgH - U + "px", width: m.ring.w * imgW + U * 2 + "px", height: m.ring.h * imgH + U * 2 + "px", boxSizing: "border-box", border: U * 0.9 + "px solid " + accent, borderRadius: U * 2.4 + "px" });
+        tl.fromTo(line, { scale: 1.35, autoAlpha: 0 }, { scale: 1, autoAlpha: 1, duration: v.d(0.4), ease: "expo.out" }, focusAt - 0.1);
+        hit(focusAt, "click");
+      }
+
+      // Out, the way it's heading
+      const exit = enter === "side" ? { x: beside && side === "right" ? C.width + U * 4 : -d.width - U * 4 } : enter === "rise" ? { y: -d.height - U * 4 } : { scale: 0, rotation: -look.tilt };
+      tl.to(rig, Object.assign(exit, { duration: 0.28, ease: "power3.in" }), out);
+      return { el, rig, device: d, label };
+    }
+
+    // A cursor that glides to a point, presses, and a ring that answers
+    function click(parent, x, y, at, color) {
+      const ring = box(parent, { left: x - U * 5 + "px", top: y - U * 5 + "px", width: U * 10 + "px", height: U * 10 + "px", borderRadius: "50%", border: U * 0.9 + "px solid " + color });
+      tl.fromTo(ring, { scale: 0.2, autoAlpha: 0 }, { scale: 1, autoAlpha: 1, duration: 0.12, ease: "power2.out" }, at);
+      tl.to(ring, { scale: 1.5, autoAlpha: 0, duration: 0.35, ease: "power2.out" }, at + 0.12);
+      const c = box(parent, { left: x + "px", top: y + "px", width: U * 8 + "px", height: U * 8 + "px" });
+      c.innerHTML = CURSOR;
+      const start = Math.max(0, at - 0.6);
+      tl.fromTo(c, { x: U * 26, y: U * 30, scale: 1, autoAlpha: 0 }, { x: 0, y: 0, autoAlpha: 1, duration: 0.55, ease: "power3.inOut" }, start);
+      tl.to(c, { scale: 0.8, duration: 0.08, yoyo: true, repeat: 1, ease: "power2.out" }, at);
+      tl.to(c, { x: U * 5, y: U * 7, duration: 0.4, ease: "power2.inOut" }, at + 0.35);
+      hit(at, "click");
+      return c;
+    }
+
+    // 2 to 6 screens landing one after another, as large as they fit
+    function grid(m) {
+      const i = count++;
+      const bg = m.bg || base;
+      const color = m.color || brand[i % brand.length];
+      const el = layer(m.at, m.until);
+      const label = m.label ? textBlock(el, m.label, { width: A.width, maxHeight: U * 14, size: U * 9.5, color: inkOn(bg) }) : null;
+      const top = A.top + (label ? label.height + U * 4 : 0);
+      const H = A.top + A.height - top;
+      if (label) label.place(cx, A.top + label.height / 2);
+      const n = m.media.length;
+      const g = U * 3.5;
+      const aspect = Math.max(...m.media.map((x) => mediaAspect(x)));
+      let best = { w: 0 };
+      for (let cols = 1; cols <= n; cols++) {
+        const rows = Math.ceil(n / cols);
+        const cellW = (A.width - g * (cols - 1)) / cols;
+        const cellH = (H - g * (rows - 1)) / rows;
+        const w = Math.min(cellW, cellH / (aspect + 0.045));
+        if (w > best.w) best = { w, cols, rows, h: cellH };
+      }
+      backdrop({ at: m.at, until: m.until, x: cx, y: top + H / 2, w: A.width * 0.94, h: H * 0.72, kind: m.kind || look.kinds[(i + 1) % look.kinds.length], color, bg });
+      const step = m.until - m.at >= n * 0.25 + 1 ? 0.25 : 0.125;
+      const frames = m.media.map((media) => screenFrame(media, m.model, best.w, best.h));
+      const rowH = Math.max(...frames.map((d) => d.height));
+      frames.forEach((d, k) => {
+        const row = Math.floor(k / best.cols);
+        const inRow = Math.min(best.cols, n - row * best.cols);
+        d.place(cx + ((k % best.cols) - (inRow - 1) / 2) * (best.w + g), top + H / 2 + (row - (best.rows - 1) / 2) * (rowH + g));
+        el.appendChild(d.el);
+        const t = m.at + k * step;
+        tl.fromTo(d.el, { y: C.height, rotation: k % 2 ? look.tilt * 1.5 : -look.tilt * 1.5 }, { y: 0, rotation: 0, duration: v.d(0.55), ease: "expo.out" }, Math.max(0, t - 0.12));
+        hit(t, "pop");
+        const settled = t + v.d(0.55) - 0.12;
+        if (m.until - 0.3 > settled) tl.to(d.el, { y: (k % 2 ? 1 : -1) * U * 1.2, duration: m.until - 0.3 - settled, ease: "sine.inOut" }, settled);
+        tl.to(d.el, { y: -C.height, duration: 0.3, ease: "power3.in" }, m.until - 0.28 + (k % best.cols) * 0.02);
+      });
+      if (label) playLabel(label, m);
+      return { el, frames, label };
+    }
+
+    // The logo cut in strips that drop in one per beat and click together. Returns when the last one lands.
+    function assemble(holder, logo, n, at) {
+      const landed = at + (n - 1) * 0.5;
+      for (let k = 0; k < n; k++) {
+        const strip = logo.cloneNode();
+        strip.style.clipPath = "inset(0 " + (100 - ((k + 1) * 100) / n) + "% 0 " + (k * 100) / n + "%)";
+        strip.style.position = "absolute";
+        strip.style.left = strip.style.top = 0;
+        holder.appendChild(strip);
+        const t = at + k * 0.5;
+        tl.fromTo(strip, { y: (k % 2 ? 1 : -1) * C.height, rotation: k % 2 ? -8 : 8 }, { y: 0, rotation: 0, duration: 0.45, ease: "expo.out" }, Math.max(0, t - 0.15));
+        tl.set(strip, { autoAlpha: 0 }, landed + 0.4);
+        hit(t, k === n - 1 ? "impact" : "pop");
+      }
+      gsap.set(logo, { autoAlpha: 0 });
+      tl.set(logo, { autoAlpha: 1 }, landed + 0.4); // the whole logo takes over, so no seams show
+      tl.to(holder, { scale: 1.08, duration: 0.12, yoyo: true, repeat: 1, ease: "power2.out" }, landed + 0.05);
+      return landed;
+    }
+
+    // The logo (and name) on a shape in the base color, the brand color all around it.
+    // With "button" it's the ending: a real button, a cursor that clicks it, and a last pulse.
+    function brandMoment(m) {
+      const under = m.bg || base; // the color the logo sits on
+      const around = m.color || brand[0];
+      const el = layer(m.at, m.last ? 0 : m.until);
+      const stack = [];
+      const maxH = m.button ? A.height * 0.36 : A.height * 0.5;
+      if (m.logo) {
+        const ratio = m.logo.naturalHeight / m.logo.naturalWidth;
+        const w = Math.min(A.width * (wide ? 0.42 : 0.7), (m.name ? maxH * 0.6 : maxH) / ratio);
+        const holder = box(el, { width: w + "px", height: w * ratio + "px" });
+        Object.assign(m.logo.style, { display: "block", width: "100%", height: "100%" });
+        holder.appendChild(m.logo);
+        stack.push({ el: holder, width: w, height: w * ratio, logo: true });
+      }
+      const name = m.name || (m.logo ? "" : m.brandName);
+      if (name) {
+        const b = textBlock(el, [name], { width: A.width * (m.logo ? 0.6 : 0.74), maxHeight: maxH, size: U * (m.logo ? 13 : 22), color: inkOn(under) });
+        stack.push({ el: b.el, width: b.width, height: b.height, text: b, at: 0.25 });
+      }
+      if (m.tagline) {
+        const b = textBlock(el, m.tagline, { width: A.width * (wide ? 0.6 : 0.7), maxHeight: U * 18, size: U * 8, color: inkOn(under) });
+        stack.push({ el: b.el, width: b.width, height: b.height, text: b, at: 0.75 });
+      }
+      const gap = U * 3;
+      const innerH = stack.reduce((sum, p) => sum + p.height, gap * (stack.length - 1));
+      const innerW = Math.max(...stack.map((p) => p.width));
+
+      let btn = null;
+      let btnH = 0;
+      if (m.button) {
+        const fill = inkOn(under);
+        btn = box(el, { boxSizing: "border-box", background: fill, color: inkOn(fill), borderRadius: m.radius || "999px", padding: U * 4 + "px " + U * 7 + "px", fontFamily: "var(--font-display)", fontWeight: weight, lineHeight: 1.08, letterSpacing: "-0.02em", textAlign: "center", whiteSpace: "nowrap", width: "max-content" });
+        btn.setAttribute("data-safe", "");
+        btn.textContent = m.button;
+        const size = (px) => (btn.style.fontSize = px + "px");
+        let px = U * 9.5;
+        size(px);
+        while (btn.offsetWidth > A.width * 0.94 && px > U * 6.5) size((px *= 0.97));
+        if (btn.offsetWidth > A.width * 0.94) Object.assign(btn.style, { whiteSpace: "normal", width: A.width * 0.94 + "px", textWrap: "balance", borderRadius: m.radius || U * 6 + "px" });
+        btnH = btn.offsetHeight;
+      }
+
+      const kind = m.kind || "circle";
+      // An ellipse has to be this much bigger than what sits in it
+      const shapeW = Math.max(innerW * 1.5, U * 84);
+      let shapeH = Math.max(innerH * 2, innerW * 0.95, U * (wide ? 62 : 84));
+      if (m.button) shapeH = Math.min(shapeH, A.height - btnH * 0.6);
+      const top = cy - (shapeH + btnH * 0.6) / 2;
+      const midY = top + shapeH / 2 - (btn ? btnH * 0.15 : 0);
+      backdrop({ at: m.at, until: m.until, x: cx, y: top + shapeH / 2, w: shapeW, h: shapeH, kind, color: under, bg: around });
+
+      let landed = m.at;
+      let yy = midY - innerH / 2;
+      stack.forEach((p) => {
+        p.el.style.left = cx - p.el.offsetWidth / 2 + "px";
+        p.el.style.top = yy + "px";
+        yy += p.height + gap;
+        if (p.logo && m.pieces) landed = assemble(p.el, m.logo, m.pieces, m.at);
+        else if (p.logo) tl.fromTo(p.el, { scale: 0.4, rotation: -look.tilt, autoAlpha: 0 }, { scale: 1, rotation: 0, autoAlpha: 1, duration: v.d(0.6), ease: v.pop }, m.at ? m.at + 0.05 : 0); // once the last screen is gone, so the logo never sits on it
+        else p.text.els.forEach((e) => reveal(tl, e, { at: landed + (m.logo || p.at > 0.5 ? p.at : 0), vibe: v, ease: "expo.out" }));
+        if (!m.last) tl.to(p.el, { scale: 0.4, autoAlpha: 0, duration: 0.25, ease: "power3.in" }, m.until - 0.25);
+      });
+      if (!m.pieces) hit(m.at, "impact");
+      if (btn) {
+        btn.style.left = cx - btn.offsetWidth / 2 + "px";
+        btn.style.top = top + shapeH - btnH * 0.4 + "px";
+        tl.fromTo(btn, { y: U * 5, scale: 0.6, autoAlpha: 0 }, { y: 0, scale: 1, autoAlpha: 1, duration: v.d(0.5), ease: v.pop }, m.at + 0.4);
+        hit(m.at + 0.5, "pop");
+        const tapAt = m.at + 1.5;
+        if (m.until - tapAt > 0.5) {
+          const c = click(el, cx + Math.min(btn.offsetWidth * 0.3, U * 26), parseFloat(btn.style.top) + btnH * 0.72, tapAt, around === inkOn(under) ? brand[0] : around);
+          tl.to(c, { x: U * 10, y: U * 9, autoAlpha: 0, duration: 0.4, ease: "power2.in" }, tapAt + 0.75);
+          tl.to(btn, { scale: 0.93, duration: 0.09, yoyo: true, repeat: 1, ease: "power2.out" }, tapAt);
+        }
+        // Last pulse, half a second before the end
+        if (m.until - tapAt > 1.2) tl.to(btn, { scale: 1.06, duration: 0.14, yoyo: true, repeat: 1, ease: "power2.out" }, m.until - 0.5);
+      }
+      return { el, button: btn };
+    }
+
+    return {
+      stage, shape, area: A,
+      layer, backdrop, textBlock, playText, click,
+      hook, words, feature, grid,
+      brand: (m) => brandMoment(m),
+      ending: (m) => brandMoment(Object.assign({ last: true }, m)),
+    };
+  }
+
+  // ---------------------------------------------------------------------------
   // Safe area check
   //   await Wrenn.checkSafeArea()  -> list of problems, empty when all is well
   // Nothing visible may touch a corner zone (6% of width by 6% of height at each
@@ -852,6 +1424,7 @@
     random,
     hit,
     sound,
+    kit,
     checkSafeArea,
     showSafeArea,
   };

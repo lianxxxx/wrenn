@@ -38,7 +38,7 @@ job-folder/
 ├── assets/            the user's logo, screenshots, recordings, fonts (Wrenn copies these in)
 ├── scene/
 │   ├── index.html     the video (Claude Code writes this; the starter is a placeholder)
-│   ├── wrenn.js       helpers: canvas, timing, device frames, text reveal, colors, safe area
+│   ├── wrenn.js       helpers: canvas, ready-made moments (Wrenn.kit), device frames, text reveal, colors, safe area
 │   ├── vendor/gsap.min.js
 │   └── fonts/         Figtree (default font) and its license
 └── done.json          {"ok": true} or {"ok": false, "reason": "..."}  (Claude Code writes this last)
@@ -51,6 +51,12 @@ job-folder/
 - `vibe`: `playful`, `clean`, `bold` or `calm`
 
 Wrenn has to create the job folder's `assets/` folder itself (the template has no empty folders, since git doesn't keep them).
+
+## The look
+
+Big bold shapes in the brand's own colors, large screenshots, a huge hook in the first second (see `feature-walkthrough/examples/`). `Wrenn.kit` in `wrenn.js` has a ready-made moment for each part (hook, feature, grid, words, logo, ending), so a weaker AI gets a good video from about ten lines. Each `CLAUDE.md` explains the kit and gives its own plan.
+
+`wrenn.js` is the same file in every template except `talk-subtitles` (its own, without the kit). Change one, copy it to the others and to `sample-job/`.
 
 ## The scene contract
 
