@@ -305,7 +305,7 @@ function FreeModelPicker({
     )
   }
 
-  const all: { id: string; label: string; best?: boolean }[] = [
+  const all: { id: string; label: string; best?: boolean; images?: boolean }[] = [
     { id: '', label: 'Pick for me' },
     ...(models ?? [])
   ]
@@ -336,6 +336,11 @@ function FreeModelPicker({
               {option.best && (
                 <span className="rounded-pill border-2 border-ink bg-lemon px-sm text-[0.8125rem] font-semibold text-ink">
                   Best videos
+                </span>
+              )}
+              {option.images && (
+                <span className="rounded-pill border-2 border-line px-sm text-[0.8125rem] font-semibold text-navy-body">
+                  Sees pictures
                 </span>
               )}
             </span>
