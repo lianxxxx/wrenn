@@ -183,6 +183,11 @@ export function cancelJob(jobId: unknown): void {
   send(job, { stage: 'cancelled' })
 }
 
+// Is a video being made right now?
+export function anyJobRunning(): boolean {
+  return jobs.size > 0
+}
+
 // Deletes job folders older than a week, so they don't pile up on the user's computer.
 // Only folders named like a job id, and never one that's running. Errors are ignored.
 export async function cleanOldJobs(): Promise<void> {

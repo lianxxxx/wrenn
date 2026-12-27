@@ -462,6 +462,11 @@ export function cancelEdit(jobId: unknown): void {
   if (typeof jobId === 'string') edits.get(jobId)?.controller.abort()
 }
 
+/** Is an edit being saved right now? */
+export function anyEditRunning(): boolean {
+  return edits.size > 0
+}
+
 /** Wrenn is closing: stop every edit (their .part files are deleted) */
 export function stopAllEdits(): void {
   for (const edit of edits.values()) edit.controller.abort()

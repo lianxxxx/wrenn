@@ -1,4 +1,4 @@
-import { app, clipboard, shell, BrowserWindow, session, systemPreferences } from 'electron'
+import { app, clipboard, dialog, shell, BrowserWindow, session, systemPreferences } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer } from '@electron-toolkit/utils'
 import { helperFor } from './ai'
@@ -7,7 +7,7 @@ import { checkKey as checkFreeKey, freeModels, requestsLeft } from './ai/free'
 import { isAiId, isFreeProvider } from '../shared/models'
 import { reloadAfterCrash, watchForErrors } from './crashes'
 import { deleteCustomTemplate, listCustomTemplates, saveCustomTemplate } from './customTemplates'
-import { cancelJob, cleanOldJobs, openClaudeInJob, startJob, stopAllJobs } from './jobs'
+import { anyJobRunning, cancelJob, cleanOldJobs, openClaudeInJob, startJob, stopAllJobs } from './jobs'
 import { devServer, handle, PAGE_FILE } from './ipc'
 import { clearEditDraft, editDraftSaved, loadEditDraft, saveEditDraft } from './editDraft'
 import { launchPackFolder, outputDir, listVideos, videoPathFor } from './library'
@@ -20,7 +20,7 @@ import { setPermissions } from './permissions'
 import { getSettings, saveSettings } from './settings'
 import { cleanOldGrabs, grabSite } from './siteGrab'
 import { probeWithLooks } from './edit/probe'
-import { cancelEdit, checkFile, cleanPartFiles, pausesFor, startEdit, stopAllEdits, VIDEO_EXTS } from './edit/run'
+import { anyEditRunning, cancelEdit, checkFile, cleanPartFiles, pausesFor, startEdit, stopAllEdits, VIDEO_EXTS } from './edit/run'
 import { listEditSounds, saveRecording, speakText } from './edit/sounds'
 import { MODEL_MB, modelReady } from './subtitles/model'
 import { startUpdateChecks } from './updates'
@@ -169,6 +169,22 @@ async function saveLastEdit(window: BrowserWindow): Promise<void> {
   await editDraftSaved()
 }
 
+// Closing the window stops the video that's being made, so ask first. True: close anyway.
+async function closeAnyway(window: BrowserWindow): Promise<boolean> {
+  if (!anyJobRunning() && !anyEditRunning()) return true
+  const { response } = await dialog.showMessageBox(window, {
+    type: 'warning',
+    title: 'Wrenn',
+    message: "Your video isn't finished yet",
+    detail: 'If you close Wrenn now, it stops making your video.',
+    buttons: ['Keep making it', 'Close Wrenn'],
+    defaultId: 0,
+    cancelId: 0,
+    noLink: true
+  })
+  return response === 1
+}
+
 function createWindow(): void {
   const window = new BrowserWindow({
     width: 1200,
@@ -223,12 +239,18 @@ function createWindow(): void {
     event.preventDefault()
     if (closing) return
     closing = true
-    const enough = new Promise((resolve) => setTimeout(resolve, 2000))
-    void Promise.race([saveLastEdit(window).catch(() => {}), enough]).then(() => {
+    void (async () => {
+      // Quitting already stopped the videos (before-quit), so there's nothing left to ask
+      if (!quitting && !(await closeAnyway(window))) {
+        closing = false
+        return
+      }
+      const enough = new Promise((resolve) => setTimeout(resolve, 2000))
+      await Promise.race([saveLastEdit(window).catch(() => {}), enough])
       window.destroy()
       // Holding the window open stopped the quit, so ask again
       if (quitting) app.quit()
-    })
+    })()
   })
 
   // Closing Wrenn's window closes Wrenn. A video being rendered has its own hidden window, so
