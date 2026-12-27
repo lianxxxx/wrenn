@@ -13,6 +13,7 @@ import { prepareVoice } from '../audio/voiceJob'
 import { CUSTOM_BASE } from '../../shared/templates'
 import { SIZE_PX } from '../edit/filters'
 import { playableVideo, playsAsIs } from '../edit/probe'
+import { logoColors } from '../logoColors'
 import { subtitleBand } from '../subtitles/ass'
 
 import { VIDEO_EXTS, type RunningJob, send } from './job'
@@ -195,6 +196,13 @@ ${asUserText(custom.prompt)}
 `
 }
 
+// The logo's colors, read from the picture (logoColors.ts)
+const LOGO_COLORS_SECTION = `
+## The logo's colors
+
+\`brief.json\` has \`logoColors\`: the colors Wrenn measured in the user's logo, the one that covers the most first. Use these as the brand colors, main one first. Don't make up others. Still check text contrast.
+`
+
 // Fills a new job folder: the template, the user's files in assets/, their song and voiceover
 // (if any) and brief.json. Returns where the user's own song and voiceover went, if they picked them.
 export async function makeJobFolder(
@@ -235,6 +243,10 @@ export async function makeJobFolder(
     else talkFile = playable
   }
 
+  // The colors of the user's website say more than the logo's, so those win
+  const logo = request.files.find((file) => file.role === 'logo')
+  const colors = logo && !request.site ? logoColors(logo.path) : []
+
   const brief = {
     brandName: request.brandName,
     endingText: request.endingText,
@@ -245,6 +257,7 @@ export async function makeJobFolder(
     vibe: request.vibe,
     // From "Grab from my site": the colors and fonts the user's website really uses
     ...(request.site ? { site: request.site } : {}),
+    ...(colors.length ? { logoColors: colors } : {}),
     // From "GitHub release": the version and its changes, for a "What's new" video
     ...(request.release ? { release: request.release } : {}),
     // The voiceover, so the AI can time the video to it ("voiceover": kind and seconds)
@@ -254,6 +267,7 @@ export async function makeJobFolder(
   }
   await writeFile(join(dir, 'brief.json'), JSON.stringify(brief, null, 2) + '\n', 'utf8')
   if (request.site) await appendFile(join(dir, 'CLAUDE.md'), siteSection(), 'utf8')
+  if (colors.length) await appendFile(join(dir, 'CLAUDE.md'), LOGO_COLORS_SECTION, 'utf8')
   if (request.release) await appendFile(join(dir, 'CLAUDE.md'), RELEASE_SECTION, 'utf8')
   if (request.custom) await appendFile(join(dir, 'CLAUDE.md'), customBriefSection(request.custom), 'utf8')
   if (request.extra) await appendFile(join(dir, 'CLAUDE.md'), extraSection(request.extra), 'utf8')
