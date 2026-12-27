@@ -1242,7 +1242,9 @@
     function brandMoment(m) {
       if (m.logo) m = Object.assign({}, m, { logo: own(m.logo) });
       const under = m.bg || base; // the color the logo sits on
-      const around = m.color || brand[0];
+      // The button is half on this color: when the two look alike, the next brand color goes around it
+      const seen = (c) => contrast(c, inkOn(under)) >= 1.6 && contrast(c, under) >= 1.2;
+      const around = m.color || (m.button && !seen(brand[0]) && brand.find(seen)) || brand[0];
       const el = layer(m.at, m.last ? 0 : m.until);
       const stack = [];
       const maxH = m.button ? A.height * 0.36 : A.height * 0.5;
