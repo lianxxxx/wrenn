@@ -125,6 +125,15 @@ If a test fails, Playwright tries it once more. A test that passes on the second
 - **Stills.** The render CLI's `--stills` saves one PNG per time, at the scene's size.
 - **Times.** A 30 second video gets 6 times, inside the video, sorted and evenly spread. Broken lengths give none.
 
+`app-safety.spec.ts` (Wrenn's own safety rules, in the real app)
+
+- **Who may ask.** Another page with Wrenn's bridge gets turned down by the main process.
+- **Permissions.** Microphone and full screen work. The camera, reading the clipboard and location are a no.
+- **One Wrenn at a time.** A second one closes itself, shows the first window, and leaves the first one's half-made videos alone. (Tests use their own settings folder, so they never clash with your open Wrenn.)
+- **A page that crashes** is loaded again, and the reason is in `errors.log` in the settings folder.
+- **Planted programs** (Windows). A `claude.cmd` left in the job folder never runs in place of the real one. Closing the window in the middle of that render closes Wrenn.
+- **No videos folder.** A plain message before the AI starts.
+
 `scene-lockdown.spec.ts` (what the AI's scene may touch, no app window)
 
 - **Files.** A hostile scene can read its own video's folder, but not another file on the computer.

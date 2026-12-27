@@ -596,13 +596,14 @@ async function runInWindow<T>(url: URL, run: GrabRun<T>, totalMs: number): Promi
 
 // Deletes grab folders older than a week. Errors are ignored (try again next time).
 export async function cleanOldGrabs(): Promise<void> {
-  try {
-    for (const name of await readdir(grabsDir())) {
-      const folder = join(grabsDir(), name)
+  const names = await readdir(grabsDir()).catch(() => [] as string[])
+  for (const name of names) {
+    const folder = join(grabsDir(), name)
+    try {
       const info = await stat(folder)
       if (Date.now() - info.mtimeMs > KEEP_GRABS_MS) await rm(folder, { recursive: true, force: true })
+    } catch {
+      // This folder is in use: try it again next time, and go on with the others
     }
-  } catch {
-    // No grabs folder yet
   }
 }
