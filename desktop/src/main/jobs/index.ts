@@ -14,12 +14,13 @@
 
 import type { WebContents } from 'electron'
 import { existsSync } from 'fs'
-import { readdir, rm, stat } from 'fs/promises'
+import { rm } from 'fs/promises'
 import { extname, join } from 'path'
 
 import { helperFor } from '../ai'
 import { DISK_FULL, isDiskFull } from '../diskFull'
 import { outputDir } from '../library'
+import { deleteOldFolders } from '../oldFolders'
 import { getSettings } from '../settings'
 import { expectedTimes } from '../timings'
 
@@ -29,9 +30,6 @@ import { checkRequest } from './request'
 import { listenToTalk } from './talk'
 import { openClaudeConsole, runAi, stopAi } from './aiRun'
 import { checkForDone } from './finish'
-
-// Old job folders are deleted when Wrenn starts (the videos themselves stay in Videos\Wrenn)
-const KEEP_JOBS_MS = 7 * 24 * 60 * 60 * 1000
 
 // Between real updates, send the time left again every second so it keeps counting down
 const TICK_MS = 1000
@@ -188,20 +186,10 @@ export function anyJobRunning(): boolean {
   return jobs.size > 0
 }
 
-// Deletes job folders older than a week, so they don't pile up on the user's computer.
+// Deletes job folders older than a week (the videos themselves stay in Videos\Wrenn).
 // Only folders named like a job id, and never one that's running. Errors are ignored.
-export async function cleanOldJobs(): Promise<void> {
-  const names = await readdir(jobsDir()).catch(() => [] as string[])
-  for (const name of names) {
-    if (!JOB_ID.test(name) || jobs.has(name)) continue
-    const dir = join(jobsDir(), name)
-    try {
-      const info = await stat(dir)
-      if (Date.now() - info.mtimeMs > KEEP_JOBS_MS) await rm(dir, { recursive: true, force: true })
-    } catch {
-      // This folder is in use: try it again next time, and go on with the others
-    }
-  }
+export function cleanOldJobs(): Promise<void> {
+  return deleteOldFolders(jobsDir(), (name) => JOB_ID.test(name) && !jobs.has(name))
 }
 
 // When the app quits: stop every Claude Code, timer and render. The job folders stay on disk.

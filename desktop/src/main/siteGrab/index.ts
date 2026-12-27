@@ -12,10 +12,10 @@
 // Each step has its own file in this folder. This one runs the steps and cleans up old grabs.
 
 import type { Session, WebContents } from 'electron'
-import { mkdir, readdir, rm, stat } from 'fs/promises'
-import { join } from 'path'
+import { mkdir } from 'fs/promises'
 
 import type { SiteGrab } from '../../preload'
+import { deleteOldFolders } from '../oldFolders'
 
 import { cleanBrand, READ_BRAND } from './brand'
 import { saveFonts, saveLogo, siteName } from './files'
@@ -24,9 +24,6 @@ import { grabsDir, withGrabWindow } from './window'
 
 // The whole grab (two page loads, screenshots, logo, fonts) never takes longer than this
 const TOTAL_TIMEOUT_MS = 90_000
-
-// Grab folders older than this are deleted when Wrenn starts
-const KEEP_GRABS_MS = 7 * 24 * 60 * 60 * 1000
 
 // The steps, in the hidden window. withGrabWindow (window.ts) sets it up and tidies up after.
 async function runGrab(url: URL, dir: string, ses: Session, wc: WebContents, stop: AbortSignal): Promise<SiteGrab> {
@@ -61,15 +58,6 @@ export function grabSite(input: unknown): Promise<SiteGrab> {
 }
 
 // Deletes grab folders older than a week. Errors are ignored (try again next time).
-export async function cleanOldGrabs(): Promise<void> {
-  const names = await readdir(grabsDir()).catch(() => [] as string[])
-  for (const name of names) {
-    const folder = join(grabsDir(), name)
-    try {
-      const info = await stat(folder)
-      if (Date.now() - info.mtimeMs > KEEP_GRABS_MS) await rm(folder, { recursive: true, force: true })
-    } catch {
-      // This folder is in use: try it again next time, and go on with the others
-    }
-  }
+export function cleanOldGrabs(): Promise<void> {
+  return deleteOldFolders(grabsDir())
 }
