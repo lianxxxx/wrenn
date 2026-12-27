@@ -11,6 +11,7 @@ import { join } from 'path'
 
 import type { AiId, Settings } from '../preload'
 import { readJsonFile, writeJsonFile } from './jsonFile'
+import { saveQueue } from './saveQueue'
 import { DEFAULT_MODEL, isAiId, isFreeProvider, isModelFor } from '../shared/models'
 
 // No AI saved yet: Claude, on its middle model. The look check and the watermark start on.
@@ -52,7 +53,7 @@ let loading: Promise<Settings> | null = null
 const lockedKeys = new Map<KeyField, string>()
 
 // Saves run one after another, so two quick saves can't trip over each other
-let saveQueue: Promise<unknown> = Promise.resolve()
+const queue = saveQueue()
 
 function settingsPath(): string {
   return join(app.getPath('userData'), 'settings.json')
@@ -174,7 +175,7 @@ async function writeSettings(settings: Settings): Promise<void> {
 
 // The changes come straight from the page, so cleanChanges checks them first
 export async function saveSettings(changes: unknown): Promise<Settings> {
-  const run = async (): Promise<Settings> => {
+  return queue(async () => {
     const current = await loaded().catch((error: unknown) => {
       // Saving now would write over settings (and keys) Wrenn hasn't seen
       console.error('Could not open the settings file, so nothing was saved:', error)
@@ -187,9 +188,5 @@ export async function saveSettings(changes: unknown): Promise<Settings> {
     await writeSettings(next)
     cache = next
     return { ...next }
-  }
-  const result = saveQueue.then(run, run)
-  // Keep the queue going even if this save fails
-  saveQueue = result.catch(() => undefined)
-  return result
+  })
 }

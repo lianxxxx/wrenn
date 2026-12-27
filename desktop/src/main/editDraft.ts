@@ -14,6 +14,7 @@ import { join, resolve } from 'path'
 
 import { isNetworkPath } from './edit/run'
 import { writeJsonFile } from './jsonFile'
+import { saveQueue } from './saveQueue'
 
 // A draft is a few KB. Anything near this is a mistake, so it isn't saved.
 const MAX_BYTES = 1_000_000
@@ -24,7 +25,7 @@ type Draft = { videoPath: string; timeline?: { voice?: Clip[]; sound?: Clip[] } 
 // The files wrenn-media://file/ may play, as full lower-case paths
 let allowed = new Set<string>()
 // One save at a time, in order, so an older draft can't land after a newer one
-let queue: Promise<unknown> = Promise.resolve()
+const queue = saveQueue()
 
 function draftPath(): string {
   return join(app.getPath('userData'), 'edit-draft.json')
@@ -94,30 +95,24 @@ export async function loadEditDraft(): Promise<unknown> {
 
 /** Saves the editor's draft. Returns false if it was turned down. */
 export function saveEditDraft(value: unknown): Promise<boolean> {
-  const run = async (): Promise<boolean> => {
+  return queue(async () => {
     const draft = asDraft(value)
     if (!draft) return false
     if (JSON.stringify(draft).length > MAX_BYTES) return false
     await writeJsonFile(draftPath(), draft)
     allow(draft)
     return true
-  }
-  const result = queue.then(run, run)
-  queue = result.catch(() => undefined)
-  return result
+  })
 }
 
 /** Resolves once every save so far is on the disk (closing the app waits for it) */
 export async function editDraftSaved(): Promise<void> {
-  await queue
+  await queue(async () => undefined)
 }
 
 /** "Start over", or a new video: forget the saved edit */
 export function clearEditDraft(): Promise<void> {
-  const run = async (): Promise<void> => {
+  return queue(async () => {
     await fs.rm(draftPath(), { force: true })
-  }
-  const result = queue.then(run, run)
-  queue = result.catch(() => undefined)
-  return result
+  })
 }

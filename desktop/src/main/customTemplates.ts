@@ -9,12 +9,13 @@ import { join } from 'path'
 
 import type { CustomTemplate } from '../preload'
 import { readJsonFile, writeJsonFile } from './jsonFile'
+import { saveQueue } from './saveQueue'
 import { MAX_CREDIT, MAX_CUSTOM_PROMPT, MAX_CUSTOM_TEMPLATES, MAX_TEMPLATE_NAME } from '../shared/limits'
 import { isCustomTemplateId } from '../shared/templates'
 import { oneLine } from '../shared/text'
 
 // Saves run one after another, so two quick saves can't trip over each other
-let saveQueue: Promise<unknown> = Promise.resolve()
+const queue = saveQueue()
 
 function filePath(): string {
   return join(app.getPath('userData'), 'custom-templates.json')
@@ -50,13 +51,6 @@ export async function listCustomTemplates(): Promise<CustomTemplate[]> {
 
 export async function getCustomTemplate(id: string): Promise<CustomTemplate | undefined> {
   return (await listCustomTemplates()).find((t) => t.id === id)
-}
-
-function queue<T>(run: () => Promise<T>): Promise<T> {
-  const result = saveQueue.then(run, run)
-  // Keep the queue going even if this save fails
-  saveQueue = result.catch(() => undefined)
-  return result
 }
 
 // The input comes from the page, so every field is checked first.
