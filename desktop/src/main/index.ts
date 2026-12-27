@@ -135,7 +135,7 @@ handle('record-site-demo', (_event, url: unknown) => recordSiteDemo(url))
 // "GitHub release": the version and changes from GitHub's public API (see githubRelease.ts)
 handle('read-github-release', (_event, url: unknown) => readRelease(url))
 
-// Video jobs (see jobs.ts). Progress goes back to the window that started the job.
+// Video jobs (see jobs/). Progress goes back to the window that started the job.
 handle('start-job', (event, request: unknown) => startJob(event.sender, request))
 handle('open-claude-in-job', (_event, jobId: unknown) => openClaudeInJob(jobId))
 handle('cancel-job', (_event, jobId: unknown) => cancelJob(jobId))

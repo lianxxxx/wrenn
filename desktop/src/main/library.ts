@@ -10,7 +10,7 @@ import type { SizeId, VideoInfo } from '../preload'
 import type { PostCaption } from '../shared/caption'
 import { cleanCaption } from './caption'
 
-// Every video size. jobs.ts uses it too, to check the size a new job asks for.
+// Every video size. jobs/ uses it too, to check the size a new job asks for.
 export const SIZES: SizeId[] = ['reels', 'feed', 'square', 'youtube']
 
 // What the sidecar file holds

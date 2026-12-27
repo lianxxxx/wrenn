@@ -1,5 +1,5 @@
 // The look check prompt: the one line Wrenn gives the AI on its second run, after taking
-// still pictures of its video (see jobs.ts). Every AI helper uses this same text.
+// still pictures of its video (see jobs/). Every AI helper uses this same text.
 //
 // It goes inside double quotes on a Windows command line, so it must never hold
 // " % & | < > ^ ! or a new line (a test checks this).

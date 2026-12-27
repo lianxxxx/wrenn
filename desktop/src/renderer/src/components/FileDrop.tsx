@@ -14,7 +14,7 @@ type Props = {
   typeHint?: string
 }
 
-// What "image/*" and "video/*" really mean here: the kinds the main process takes (main/jobs.ts).
+// What "image/*" and "video/*" really mean here: the kinds the main process takes (main/jobs/).
 // Checked by name, so an iPhone HEIC photo or an AVI is turned down here, not after "Make my video".
 const KINDS: Record<string, string[]> = {
   'image/*': ['.png', '.jpg', '.jpeg', '.webp', '.gif', '.svg'],

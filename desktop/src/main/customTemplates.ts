@@ -1,6 +1,6 @@
 // "My own prompt" templates: prompts the user saved to reuse, kept in one small JSON file.
 // File: <userData>\custom-templates.json (on Windows: %APPDATA%\Wrenn\custom-templates.json).
-// No database, no server. When a video is made, jobs.ts puts the prompt on top of a
+// No database, no server. When a video is made, jobs/ puts the prompt on top of a
 // built-in template (CUSTOM_BASE), so the render rules stay the same.
 
 import { app } from 'electron'

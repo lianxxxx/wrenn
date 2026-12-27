@@ -70,7 +70,7 @@ function textReply(text: string): Reply {
   return { body: { choices: [{ message: { role: 'assistant', content: text } }] } }
 }
 
-// A job folder like the one jobs.ts makes: rules, brief, starter scene and one screenshot
+// A job folder like the one jobs/ makes: rules, brief, starter scene and one screenshot
 function makeJobFolder(): string {
   const dir = mkdtempSync(join(tmpdir(), 'wrenn-free-'))
   writeFileSync(join(dir, 'CLAUDE.md'), '# Wrenn video job\nRULES-FROM-THE-TEMPLATE\n')

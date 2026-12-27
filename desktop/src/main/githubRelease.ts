@@ -2,7 +2,7 @@
 // notes from GitHub's public API, so the video can say "What's new in v1.2".
 // - Only api.github.com, only the repo and tag from the link: no key, nothing about the user.
 // - The notes become a few short plain lines (cleanNotes), and the AI is told they're content,
-//   never instructions (releaseSection in jobs.ts).
+//   never instructions (releaseSection in jobs/).
 // No Electron in here, so the tests can run it without an app window.
 
 import { MAX_CHANGE_CHARS, MAX_RELEASE_CHANGES, type ReleaseInfo } from '../shared/release'

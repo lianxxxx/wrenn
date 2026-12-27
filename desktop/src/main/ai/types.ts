@@ -1,6 +1,6 @@
 // The "AI helper" slot. Each AI Wrenn can run (Claude Code, Codex, the free AI) gets its own file
 // in this folder with the same jobs: find it, check it, install it, open its sign-in, and start
-// a video job. jobs.ts and the IPC handlers only talk to this shape, so they don't need
+// a video job. jobs/ and the IPC handlers only talk to this shape, so they don't need
 // if/else for every AI, and adding another AI later means one more file.
 
 import type { AiId, AiStatus, InstallResult } from '../../preload'
@@ -21,7 +21,7 @@ export type AiHelper = {
   activity(line: string): string | undefined
   // Starts a video job run (or the look check run) in the job folder. exe comes from find().
   // Claude Code and Codex run as a background program (process.ts), the free AI runs inside
-  // Wrenn (free.ts). jobs.ts only sees the AiRun it gets back, so it treats them all the same.
+  // Wrenn (free.ts). jobs/ only sees the AiRun it gets back, so it treats them all the same.
   start(exe: string, options: AiRunOptions): AiRun
   // Can this model do the look check? It needs to see pictures. Claude Code and Codex always can.
   lookCheckWorks(model: string): Promise<boolean>

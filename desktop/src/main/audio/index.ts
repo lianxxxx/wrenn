@@ -1,4 +1,4 @@
-// Adds music, a voiceover and sound effects to a rendered video. jobs.ts calls addSound() once the
+// Adds music, a voiceover and sound effects to a rendered video. jobs/ calls addSound() once the
 // silent MP4 is ready. Sound is a bonus: if something is missing, we do less (sfx only,
 // or no sound at all), and the video always still finishes.
 

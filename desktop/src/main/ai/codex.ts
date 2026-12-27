@@ -171,10 +171,10 @@ async function runInstaller(): Promise<InstallResult> {
 // Running a video job
 // ---------------------------------------------------------------------------
 
-// Codex reads AGENTS.md in the job folder (jobs.ts writes it, same text as CLAUDE.md)
+// Codex reads AGENTS.md in the job folder (jobs/ writes it, same text as CLAUDE.md)
 const PROMPT = 'make my video'
 
-// The background command for a video job. jobs.ts starts it inside the job folder, so "--cd ."
+// The background command for a video job. jobs/ starts it inside the job folder, so "--cd ."
 // is the job folder. What each part is for:
 //   --sandbox workspace-write   Codex may only write inside the job folder
 //   --ignore-user-config        skip the user's ~/.codex/config.toml (their MCP servers, other providers...)

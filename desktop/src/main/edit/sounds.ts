@@ -5,7 +5,7 @@
 // - An AI voice clip: ElevenLabs reads the text the user typed, with their own key. Saved in
 //   the same folder as recordings.
 // - A recording made in the editor is sent here as bytes and saved in a job folder
-//   (cleaned up after a week like the other job folders, see jobs.ts).
+//   (cleaned up after a week like the other job folders, see jobs/).
 
 import { app } from 'electron'
 import { randomBytes } from 'crypto'

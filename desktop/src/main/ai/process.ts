@@ -1,5 +1,5 @@
 // Runs Claude Code or Codex as a background program for a video job, and wraps it in the
-// AiRun shape (types.ts) that jobs.ts uses for every AI.
+// AiRun shape (types.ts) that jobs/ uses for every AI.
 
 import { spawn, spawnSync } from 'child_process'
 

@@ -1,0 +1,123 @@
+// Running the user's AI in the job folder, and waiting for its done.json.
+
+import { spawn } from 'child_process'
+import { existsSync } from 'fs'
+import { readFile } from 'fs/promises'
+import { join } from 'path'
+
+import { parseAiJson } from '../aiJson'
+import { findClaude } from '../ai/claude'
+import { openInMacTerminal, shellQuote } from '../ai/shell'
+
+import { POLL_MS, type RunningJob, jobs, send, finish, sleep } from './job'
+
+const isWindows = process.platform === 'win32'
+
+// How long the AI may work on one video before Wrenn calls it stuck
+const AI_TIME_LIMIT_MS = 20 * 60 * 1000
+
+// After done.json shows up, how long the AI gets to finish on its own before Wrenn stops it
+const AI_EXIT_WAIT_MS = 15_000
+
+// The command that starts Claude Code, or a plain error the screen can show
+async function requireClaude(): Promise<string> {
+  const claude = await findClaude()
+  if (!claude) throw new Error("Wrenn can't find Claude Code on this computer. Run setup again.")
+  return claude
+}
+
+// Opens a new, visible console window in the job folder with Claude Code running.
+export async function openClaudeConsole(jobDir: string): Promise<void> {
+  const claude = await requireClaude()
+
+  if (isWindows) {
+    // "start" opens a new console window. We build the command line ourselves
+    // (windowsVerbatimArguments) so Node doesn't add its own quotes around the title.
+    const command = `/c start "Wrenn: make your video" /D "${jobDir}" cmd /k ${claude}`
+    spawn('cmd.exe', [command], {
+      cwd: jobDir,
+      detached: true,
+      stdio: 'ignore',
+      windowsHide: false,
+      windowsVerbatimArguments: true
+    }).unref()
+  } else if (process.platform === 'darwin') {
+    // Mac: a new Terminal window in the job folder with Claude Code running (not tried on a real Mac yet)
+    openInMacTerminal(`cd ${shellQuote(jobDir)} && ${claude}`)
+  } else {
+    throw new Error('Opening Claude Code is only set up for Windows for now.')
+  }
+}
+
+// Runs the user's AI (Claude Code, Codex or the free AI) in the job folder.
+// What it's doing comes back as plain words for the progress screen.
+export async function runAi(job: RunningJob): Promise<void> {
+  const { helper } = job
+  const exe = await helper.find()
+  if (!exe) throw new Error(`Finish setting up ${helper.name} in Settings.`)
+  // Cancelled while we looked for it: never start it
+  if (job.abort.signal.aborted) return
+
+  let lastActivity = ''
+  const run = helper.start(exe, {
+    dir: job.dir,
+    model: job.model,
+    review: false,
+    onActivity: (activity) => {
+      // Once rendering started, the AI's last steps must not move the screen back
+      if (activity !== lastActivity && !job.busy && jobs.has(job.id)) {
+        lastActivity = activity
+        send(job, { stage: 'waiting-for-claude', message: activity })
+      }
+    }
+  })
+  job.ai = run
+
+  // Time limit: if the AI is still going after 20 minutes, it's stuck. Stop it and say so.
+  const tooLong = setTimeout(() => {
+    if (!jobs.has(job.id) || job.busy) return
+    stopAi(job)
+    send(job, {
+      stage: 'failed',
+      message: `${helper.name} took too long, so Wrenn stopped it. Try again, maybe with fewer screenshots.`
+    })
+    finish(job)
+  }, AI_TIME_LIMIT_MS)
+
+  void run.ended.then((end) => {
+    clearTimeout(tooLong)
+    // Only if it's still this run: the look check may have started a second one by now
+    if (job.ai === run) job.ai = undefined
+    // Give done.json a moment, then if it's still missing, the AI stopped without finishing
+    setTimeout(() => {
+      if (!jobs.has(job.id) || job.busy || existsSync(join(job.dir, 'done.json'))) return
+      console.error(`${helper.toolName} stopped (code ${end.code}) for job ${job.id}:`, end.log)
+      send(job, { stage: 'failed', message: end.message ?? helper.stoppedMessage })
+      finish(job)
+    }, POLL_MS + 500)
+  })
+}
+
+// Stops the background AI (see AiRun in ai/types.ts)
+export function stopAi(job: RunningJob): void {
+  job.ai?.stop()
+  job.ai = undefined
+}
+
+// Reads done.json. Returns undefined while it's missing or can't be read yet.
+export async function readDone(job: RunningJob): Promise<{ ok?: unknown; reason?: unknown } | undefined> {
+  try {
+    return parseAiJson(await readFile(join(job.dir, 'done.json'))) as { ok?: unknown; reason?: unknown }
+  } catch {
+    return undefined
+  }
+}
+
+// The AI may still be wrapping up after writing done.json. Give it a moment to stop on its own,
+// then stop it, so two AI runs never work in the same folder at once.
+export async function waitForAiToStop(job: RunningJob): Promise<void> {
+  const run = job.ai
+  if (!run || !run.isRunning()) return
+  await Promise.race([run.ended, sleep(AI_EXIT_WAIT_MS)])
+  if (job.ai === run) stopAi(job)
+}

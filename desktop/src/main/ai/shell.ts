@@ -138,7 +138,7 @@ export function runHiddenInstaller(
     child.stdout?.on('data', keep)
     child.stderr?.on('data', keep)
 
-    // On Windows the installer starts its own helpers, so stop the whole tree (like jobs.ts does)
+    // On Windows the installer starts its own helpers, so stop the whole tree (like jobs/ does)
     const timer = setTimeout(() => {
       if (isWindows && child.pid) {
         spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true, timeout: 5000 })

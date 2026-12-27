@@ -1,4 +1,4 @@
-// The voiceover parts of a template job, kept here so jobs.ts only calls three functions:
+// The voiceover parts of a template job, kept here so jobs/ only calls three functions:
 //   checkVoice   -> checks what the page sent (like the music check)
 //   prepareVoice -> copies the user's recording into the job folder and tells the AI about the voice
 //   (makeAiVoice in aiVoice.ts runs after rendering, for the AI voice)
