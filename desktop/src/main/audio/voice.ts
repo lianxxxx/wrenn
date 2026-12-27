@@ -7,6 +7,8 @@
 //          scenes. Wrenn reads each line with ElevenLabs (speech.ts), then places every clip at its
 //          time on one track (voice/ai.wav, see aiVoice.ts). Either way the music dips under it (mixGraph.ts).
 
+import { oneLine } from '../../shared/text'
+
 export type VoiceLine = { t: number; text: string }
 export type PlacedClip = { file: string; start: number }
 
@@ -33,11 +35,7 @@ export function parseVoiceLines(data: unknown, duration: number): VoiceLine[] {
     if (!l || typeof l.t !== 'number' || !Number.isFinite(l.t)) continue
     if (l.t < 0 || l.t >= duration - END_CLEAR) continue
     if (typeof l.text !== 'string') continue
-    const text = l.text
-      // eslint-disable-next-line no-control-regex
-      .replace(/[\u0000-\u001f\u007f]/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim()
+    const text = oneLine(l.text)
     if (text === '' || text.length > MAX_LINE_CHARS) continue
     lines.push({ t: l.t, text })
   }
