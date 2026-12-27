@@ -93,7 +93,7 @@ export function getFfmpegPath(): string {
 }
 
 function startFfmpeg(info: SceneInfo, outFile: string) {
-  const args = [
+  return pipeToFfmpeg([
     '-y',
     // Input: raw BGRA pixels on stdin, one full frame after another
     // (measured faster than JPEG: no encode and decode step per frame)
@@ -112,8 +112,12 @@ function startFfmpeg(info: SceneInfo, outFile: string) {
     '-r', String(info.fps),
     '-movflags', '+faststart',
     outFile
-  ]
+  ])
+}
 
+// Starts ffmpeg with pictures coming in on its input. done resolves when the video is finished.
+// The site demo (siteDemo.ts) uses it too.
+export function pipeToFfmpeg(args: string[]) {
   const ffmpeg = spawn(getFfmpegPath(), args, { stdio: ['pipe', 'ignore', 'pipe'], windowsHide: true })
 
   // Keep only the end of the log, that's where ffmpeg explains what went wrong

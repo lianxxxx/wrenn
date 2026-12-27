@@ -9,7 +9,6 @@
 //    buy something or leave the page.
 // 4. Save "<site>-demo.mp4" in userData/grabs/<id>/. The screen adds it like an uploaded recording.
 
-import { spawn } from 'child_process'
 import { once } from 'events'
 import { mkdir, readFile, rm } from 'fs/promises'
 import { join } from 'path'
@@ -17,7 +16,7 @@ import type { WebContents } from 'electron'
 
 import type { GrabbedFile } from '../preload'
 import { BT709_TAGS } from './render/colors'
-import { getFfmpegPath } from './render/render'
+import { pipeToFfmpeg } from './render/render'
 import { namePart } from './siteGrab/files'
 import { cdp, openPage, SETTLE_MS } from './siteGrab/page'
 import { withGrabWindow, type GrabRun } from './siteGrab/window'
@@ -83,7 +82,7 @@ function cleanPrepared(raw: unknown): { height: number; targets: DemoTarget[] } 
 
 // ffmpeg reads JPEG pictures from its input, one after another, and makes an H.264 MP4
 function startFfmpeg(outFile: string) {
-  const args = [
+  return pipeToFfmpeg([
     '-y',
     '-f', 'image2pipe',
     '-c:v', 'mjpeg',
@@ -97,17 +96,7 @@ function startFfmpeg(outFile: string) {
     '-r', String(DEMO_FPS),
     '-movflags', '+faststart',
     outFile
-  ]
-  const ffmpeg = spawn(getFfmpegPath(), args, { stdio: ['pipe', 'ignore', 'pipe'], windowsHide: true })
-  let log = ''
-  ffmpeg.stderr.on('data', (chunk) => (log = (log + chunk.toString()).slice(-4000)))
-  const done = new Promise<void>((resolve, reject) => {
-    ffmpeg.on('error', reject)
-    ffmpeg.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`ffmpeg exited with code ${code}\n${log}`))))
-  })
-  ffmpeg.stdin.on('error', () => {})
-  done.catch(() => {})
-  return { stdin: ffmpeg.stdin, done, process: ffmpeg }
+  ])
 }
 
 async function recordFrames(wc: WebContents, outFile: string, stop: AbortSignal): Promise<void> {
