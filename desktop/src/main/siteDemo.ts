@@ -17,8 +17,8 @@ import type { WebContents } from 'electron'
 import type { GrabbedFile } from '../preload'
 import { BT709_TAGS } from './render/colors'
 import { pipeToFfmpeg } from './render/render'
-import { namePart } from './siteGrab/files'
-import { cdp, openPage, SETTLE_MS } from './siteGrab/page'
+import { siteName } from './siteGrab/files'
+import { cdp, openPage, preparePage, SETTLE_MS } from './siteGrab/page'
 import { withGrabWindow, type GrabRun } from './siteGrab/window'
 import { sleep } from './sleep'
 import { DEMO_FPS, DEMO_SIZE, demoPath, type DemoTarget } from './siteDemoPath'
@@ -127,16 +127,13 @@ async function recordFrames(wc: WebContents, outFile: string, stop: AbortSignal)
 
 const runDemo: GrabRun<GrabbedFile> = async (url, dir, _ses, wc, stop) => {
   await mkdir(dir, { recursive: true })
-  // The debugger's emulation commands wait forever on a window that has no page yet
-  await wc.loadURL('about:blank')
-  wc.debugger.attach('1.3')
-  await cdp(wc, 'Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] })
+  await preparePage(wc)
   await cdp(wc, 'Emulation.setDeviceMetricsOverride', { width: DEMO_SIZE.width, height: DEMO_SIZE.height, deviceScaleFactor: 1, mobile: false })
   await openPage(wc, url.href)
   await sleep(SETTLE_MS)
   stop.throwIfAborted()
 
-  const name = `${namePart(url.hostname.replace(/^www\./, ''))}-demo.mp4`
+  const name = `${siteName(url)}-demo.mp4`
   const path = join(dir, name)
   await recordFrames(wc, path, stop)
   const data = await readFile(path)

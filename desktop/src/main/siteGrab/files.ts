@@ -68,8 +68,13 @@ function logoExt(type: string, address: string): string | null {
   return m ? (m[1].toLowerCase() === 'jpeg' ? '.jpg' : `.${m[1].toLowerCase()}`) : null
 }
 
+// The site's name for its files: "www.my-site.com" becomes "my-site-com"
+export function siteName(url: URL): string {
+  return namePart(url.hostname.replace(/^www\./, ''))
+}
+
 // A safe file name part, like "Inter" or "Open-Sans"
-export function namePart(text: string): string {
+function namePart(text: string): string {
   return text.replace(/[^a-z0-9]+/gi, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'font'
 }
 

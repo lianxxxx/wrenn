@@ -18,8 +18,8 @@ import { join } from 'path'
 import type { SiteGrab } from '../../preload'
 
 import { cleanBrand, READ_BRAND } from './brand'
-import { namePart, saveFonts, saveLogo } from './files'
-import { cdp, takeShots, VIEWPORTS } from './page'
+import { saveFonts, saveLogo, siteName } from './files'
+import { preparePage, takeShots, VIEWPORTS } from './page'
 import { grabsDir, withGrabWindow } from './window'
 
 // The whole grab (two page loads, screenshots, logo, fonts) never takes longer than this
@@ -31,12 +31,8 @@ const KEEP_GRABS_MS = 7 * 24 * 60 * 60 * 1000
 // The steps, in the hidden window. withGrabWindow (window.ts) sets it up and tidies up after.
 async function runGrab(url: URL, dir: string, ses: Session, wc: WebContents, stop: AbortSignal): Promise<SiteGrab> {
   await mkdir(dir, { recursive: true })
-  // The debugger's emulation commands wait forever on a window that has no page yet
-  await wc.loadURL('about:blank')
-  wc.debugger.attach('1.3')
-  // Light mode: most screenshots look best that way, and it matches what most people see first
-  await cdp(wc, 'Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] })
-  const host = namePart(url.hostname.replace(/^www\./, ''))
+  await preparePage(wc)
+  const host = siteName(url)
 
   // Desktop first, and read the brand there (the full header and logo show at desktop width)
   const desktop = await takeShots(wc, url.href, VIEWPORTS[0], dir, host)

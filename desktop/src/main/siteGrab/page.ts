@@ -30,6 +30,15 @@ export async function cdp<T = unknown>(wc: WebContents, method: string, params: 
   return (await wc.debugger.sendCommand(method, params)) as T
 }
 
+// The first steps in a new hidden window, before any address
+export async function preparePage(wc: WebContents): Promise<void> {
+  // The debugger's emulation commands wait forever on a window that has no page yet
+  await wc.loadURL('about:blank')
+  wc.debugger.attach('1.3')
+  // Light mode: most screenshots look best that way, and it matches what most people see first
+  await cdp(wc, 'Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] })
+}
+
 // Opens the address. Waits for the page, or at least its HTML, for up to 30 seconds.
 export async function openPage(wc: WebContents, url: string): Promise<void> {
   let domReady = false
