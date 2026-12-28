@@ -102,10 +102,13 @@ test('the sidebar moves between Home, Templates, Your videos and Settings', asyn
 
 test('the sidebar can be made small, and Wrenn remembers it', async () => {
   const page = await openHome()
+  // The button is only there in a wide window, and GitHub's screen is too small for one
+  const devtools = await page.context().newCDPSession(page)
+  await devtools.send('Emulation.setDeviceMetricsOverride', { width: 1200, height: 800, deviceScaleFactor: 1, mobile: false })
   const toggle = page.getByRole('button', { name: 'Full sidebar' })
   const sidebar = page.locator('aside[data-sidebar]')
 
-  // The window is wide (1200px), so the sidebar starts full size with its button
+  // The page is wide (1200px), so the sidebar starts full size with its button
   await expect(toggle).toHaveAttribute('aria-pressed', 'true')
   const fullWidth = (await sidebar.boundingBox())!.width
 
