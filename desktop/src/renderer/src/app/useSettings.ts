@@ -16,7 +16,7 @@ export function useSettings(onLoaded: (settings: Settings) => void) {
           setupDone: false,
           voiceoverKey: '',
           ai: 'claude',
-          model: 'sonnet',
+          model: 'opus',
           lookCheck: true,
           watermark: true,
           freeProvider: 'openrouter',

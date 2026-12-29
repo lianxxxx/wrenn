@@ -12,9 +12,9 @@ import { join } from 'path'
 import type { AiId, Settings } from '../preload'
 import { readJsonFile, writeJsonFile } from './jsonFile'
 import { saveQueue } from './saveQueue'
-import { DEFAULT_MODEL, isAiId, isFreeProvider, isModelFor } from '../shared/models'
+import { CLAUDE_FALLBACK_MODEL, DEFAULT_MODEL, isAiId, isFreeProvider, isModelFor } from '../shared/models'
 
-// No AI saved yet: Claude, on its middle model. The look check and the watermark start on.
+// No AI saved yet: Claude, on its best model. The look check and the watermark start on.
 const DEFAULTS: Settings = {
   setupDone: false,
   voiceoverKey: '',
@@ -86,11 +86,13 @@ async function load(): Promise<Settings> {
   // The file could be hand-edited or from an older Wrenn: an AI or model we don't know
   // falls back to the defaults, so junk never reaches a command line
   const ai: AiId = isAiId(file.ai) ? file.ai : DEFAULTS.ai
+  // Someone who set up Wrenn before it saved a model was on Sonnet, and stays there
+  const start = ai === 'claude' && file.setupDone === true && file.model === undefined ? CLAUDE_FALLBACK_MODEL : DEFAULT_MODEL[ai]
   return {
     setupDone: typeof file.setupDone === 'boolean' ? file.setupDone : DEFAULTS.setupDone,
     voiceoverKey: await decryptKey(file, 'voiceoverKey'),
     ai,
-    model: isModelFor(ai, file.model) ? (file.model as string) : DEFAULT_MODEL[ai],
+    model: isModelFor(ai, file.model) ? (file.model as string) : start,
     // Missing in settings from before the look check: on
     lookCheck: typeof file.lookCheck === 'boolean' ? file.lookCheck : DEFAULTS.lookCheck,
     watermark: typeof file.watermark === 'boolean' ? file.watermark : DEFAULTS.watermark,

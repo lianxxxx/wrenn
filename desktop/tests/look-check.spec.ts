@@ -6,7 +6,7 @@
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { existsSync, readdirSync, readFileSync } from 'fs'
 import { join } from 'path'
-import { fakeClaudeCalls, launchApp, makePicture, makeTempDirs, removeTempDirs, seedSettings, type TestDirs } from './helpers'
+import { fakeClaudeCalls, type ReviewKind, launchApp, makePicture, makeTempDirs, removeTempDirs, seedSettings, type TestDirs } from './helpers'
 
 let dirs: TestDirs
 let app: ElectronApplication | undefined
@@ -19,7 +19,7 @@ test.afterEach(async () => {
 
 type JobEvent = { jobId: string; stage: string; message?: string; lookCheck?: boolean }
 
-async function start(review: 'review-ok' | 'review-fails', settings: Record<string, unknown>): Promise<Page> {
+async function start(review: ReviewKind, settings: Record<string, unknown>): Promise<Page> {
   dirs = makeTempDirs()
   seedSettings(dirs, { setupDone: true, ...settings })
   const launched = await launchApp(dirs, { workingClaude: review })
@@ -75,13 +75,16 @@ function videos(): string[] {
   return readdirSync(dirs.output).filter((name) => name.endsWith('.mp4'))
 }
 
-test('look check on: the AI runs twice, looks at 6 stills, and the checked video comes out', async () => {
+test('look check on: the AI looks at the pictures, says nothing serious is left, and the checked video comes out', async () => {
   test.setTimeout(150_000)
   const page = await start('review-ok', {})
   const events = await makeVideo(page)
 
   expect(events.at(-1)?.stage).toBe('done')
   expect(fakeClaudeCalls(dirs)).toEqual(['make', 'review 6'])
+  expect(readFileSync(join(jobDir(), 'review', 'LOOK.md'), 'utf8')).toContain('what would a great motion designer be ashamed of here?')
+  // Its idea is kept for the next video
+  expect(JSON.parse(readFileSync(join(dirs.userData, 'ideas.json'), 'utf8'))).toEqual(['Test blobs that sing'])
   // The new step shows between building and rendering, with its own text
   const stages = events.map((e) => e.stage)
   expect(stages).toContain('checking-look')
@@ -179,4 +182,42 @@ test('the progress screen shows "Checking how it looks" between building and put
   await expect(page.getByText('Checking how it looks', { exact: true }).first()).toBeVisible()
   await expect(page.getByRole('status')).toHaveText('Checking how it looks', { timeout: 30_000 })
   await expect(page.getByRole('status')).toHaveText('Putting your video together', { timeout: 30_000 })
+})
+
+test('something serious every time: it stops after 3 rounds', async () => {
+  test.setTimeout(240_000)
+  const events = await makeVideo(await start('review-again', {}))
+  expect(fakeClaudeCalls(dirs)).toEqual(['make', 'review 6', 'review 6', 'review 6'])
+  expect(events.at(-1)?.stage).toBe('done')
+  expect(readFileSync(join(jobDir(), 'review', 'LOOK.md'), 'utf8')).toContain('This is the last round')
+})
+
+test('a round breaks the page and says it is done: the last good version comes out', async () => {
+  test.setTimeout(240_000)
+  const events = await makeVideo(await start('review-breaks', {}))
+  expect(events.at(-1)?.stage).toBe('done')
+  // The AI was told what went wrong, but never fixed it
+  expect(readFileSync(join(jobDir(), 'review', 'LOOK.md'), 'utf8')).toContain("couldn't take any pictures")
+  expect(readFileSync(join(jobDir(), 'scene', 'index.html'), 'utf8')).not.toContain('half done')
+  expect(videos()).toHaveLength(1)
+})
+
+test("a plan without Opus: Wrenn uses Sonnet, says so in one line, and keeps the user's pick", async () => {
+  test.setTimeout(150_000)
+  const page = await start('no-opus', { ai: 'claude', model: 'opus', lookCheck: false })
+  const events = await makeVideo(page)
+  expect(fakeClaudeCalls(dirs)).toEqual(['no opus', 'make'])
+  expect(events.at(-1)?.stage).toBe('done')
+  expect(events.at(-1)?.message).toBe("Your Claude plan doesn't have Opus, so Wrenn used Sonnet.")
+  expect(JSON.parse(readFileSync(join(dirs.userData, 'settings.json'), 'utf8')).model).toBe('opus')
+})
+
+test('a Claude Code too old to be locked in never runs', async () => {
+  dirs = makeTempDirs()
+  seedSettings(dirs, { setupDone: true })
+  const launched = await launchApp(dirs, { workingClaude: 'review-ok', oldClaude: true })
+  app = launched.app
+  await expect(launched.page.getByRole('heading', { name: /What are we/ })).toBeVisible()
+  await expect(makeVideo(launched.page)).rejects.toThrow(/too old for Wrenn/)
+  expect(fakeClaudeCalls(dirs)).toEqual([])
 })

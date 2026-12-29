@@ -10,3 +10,8 @@ export const REVIEW_PROMPT =
   'text too small to read on a phone, things touching the corners, screens too small. ' +
   "Don't start over and don't change the size or length. " +
   'When done, write done.json again, the same way as before.'
+
+// The same for the v2 brief ("go all out"): the question and the list of pictures are in
+// review/LOOK.md (jobs/lookCheck.ts writes it), so this line stays short.
+export const SHOWREEL_REVIEW_PROMPT =
+  'Read CLAUDE.md first, all of it: it is the brief for the video in scene/. Then read review/LOOK.md and do what it says.'

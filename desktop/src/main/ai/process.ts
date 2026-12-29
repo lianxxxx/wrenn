@@ -3,6 +3,7 @@
 
 import { spawn } from 'child_process'
 
+import { SHOWREEL_REVIEW_PROMPT } from './review'
 import { stopTree } from './shell'
 import type { AiRun, AiRunEnd, AiRunOptions, CommandHelper } from './types'
 
@@ -11,10 +12,11 @@ import type { AiRun, AiRunEnd, AiRunOptions, CommandHelper } from './types'
 // model list (no user input), so the shell line is safe.
 // The AI prints JSON lines, which we only use to show what it's doing (helper.activity).
 export function startCommand(helper: CommandHelper, exe: string, options: AiRunOptions): AiRun {
-  const line = options.review ? helper.reviewCommand(exe, options.model) : helper.runCommand(exe, options.model)
+  const line = options.review ? helper.reviewCommand(exe, options.model, options.showreel ? SHOWREEL_REVIEW_PROMPT : undefined) : helper.runCommand(exe, options.model)
   const child = spawn(line, { cwd: options.dir, shell: true, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
 
   let buffer = ''
+  let modelMissing = false
   child.stdout?.on('data', (chunk) => {
     buffer += String(chunk)
     const lines = buffer.split('\n')
@@ -22,6 +24,7 @@ export function startCommand(helper: CommandHelper, exe: string, options: AiRunO
     for (const text of lines) {
       const activity = helper.activity(text)
       if (activity) options.onActivity(activity)
+      if (helper.modelMissing?.(text)) modelMissing = true
     }
   })
 
@@ -32,7 +35,7 @@ export function startCommand(helper: CommandHelper, exe: string, options: AiRunO
   const ended = new Promise<AiRunEnd>((resolve) => {
     child.on('close', (code) => {
       running = false
-      resolve({ code, log })
+      resolve({ code, log, modelMissing })
     })
     child.on('error', (error) => {
       running = false

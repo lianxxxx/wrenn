@@ -1,7 +1,7 @@
 // The Sign in button's command line. Plain function, no app window.
 
 import { expect, test } from '@playwright/test'
-import { claude, signInCommand } from '../src/main/ai/claude'
+import { claude, modelMissing, signInCommand } from '../src/main/ai/claude'
 import { REVIEW_PROMPT } from '../src/main/ai/review'
 
 test('sign in keeps the quotes around a full Claude Code path (right after a one-click install)', () => {
@@ -21,9 +21,9 @@ test('sign in survives a Windows user name with brackets or &', () => {
   expect(signInCommand(claude)).toBe(`/c start "Sign in to Claude" cmd /k "${claude} auth login"`)
 })
 
-test("Claude's background command keeps today's limits and adds the model", () => {
+test("Claude's background command only has file tools, locked to the job folder, and adds the model", () => {
   expect(claude.runCommand('claude', 'opus')).toBe(
-    'claude -p "make my video" --permission-mode acceptEdits --allowedTools "Read,Write,Edit,Glob,Grep" --disallowedTools "Bash,PowerShell,WebFetch,WebSearch" --strict-mcp-config --max-turns 80 --output-format stream-json --verbose --model opus'
+    'claude -p "Read CLAUDE.md first, all of it. Then make my video." --restricted --permission-mode acceptEdits --tools "Read,Write,Edit,Glob,Grep" --allowedTools "Read,Write,Edit,Glob,Grep" --disallowedTools "Bash,PowerShell,WebFetch,WebSearch" --strict-mcp-config --disable-slash-commands --max-turns 120 --output-format stream-json --verbose --model opus'
   )
 })
 
@@ -43,6 +43,15 @@ test("Claude's look check command is the same as the video command, with the rev
   const run = claude.runCommand('claude', 'sonnet')
   const review = claude.reviewCommand('claude', 'sonnet')
   // Same tools, limits and model: only the prompt changes
-  expect(review).toBe(run.replace('"make my video"', `"${REVIEW_PROMPT}"`))
+  expect(review).toBe(run.replace('"Read CLAUDE.md first, all of it. Then make my video."', `"${REVIEW_PROMPT}"`))
   expect(review).toContain('--allowedTools "Read,Write,Edit,Glob,Grep"')
+})
+
+test("a plan without Opus is only read from Claude Code's own error, never from a file's words", () => {
+  const words = "There's an issue with the selected model (opus). It may not exist or you may not have access to it."
+  expect(modelMissing(JSON.stringify({ type: 'result', is_error: true, result: words }))).toBe(true)
+  expect(modelMissing(JSON.stringify({ type: 'result', is_error: false, result: words }))).toBe(false)
+  expect(modelMissing(JSON.stringify({ type: 'result', is_error: true, result: 'Usage limit reached' }))).toBe(false)
+  expect(modelMissing(JSON.stringify({ type: 'user', message: { content: words } }))).toBe(false)
+  expect(modelMissing('not json')).toBe(false)
 })

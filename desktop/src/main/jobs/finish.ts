@@ -18,7 +18,9 @@ import { elevenLabsVoiceId } from '../../shared/voices'
 
 import { POLL_MS, type RunningJob, send, finish, saveTimings } from './job'
 import { addTalkSubtitles, addVoiceSubtitles } from './talk'
-import { stopAi, waitForAiToStop } from './aiRun'
+import { type DoneFile, stopAi, waitForAiToStop } from './aiRun'
+import { ideasFile } from './folder'
+import { cleanIdea, saveIdea } from './ideas'
 import { restoreFirstVersion, checkTheLook } from './lookCheck'
 
 // A done.json that stays unreadable this long is broken, not half-written
@@ -124,9 +126,9 @@ export async function checkForDone(job: RunningJob): Promise<void> {
   if (job.busy || !existsSync(doneFile)) return
   job.busy = true
 
-  let done: { ok?: unknown; reason?: unknown }
+  let done: DoneFile
   try {
-    done = parseAiJson(await readFile(doneFile)) as { ok?: unknown; reason?: unknown }
+    done = parseAiJson(await readFile(doneFile)) as DoneFile
   } catch {
     // The AI may still be writing it: try again on the next check.
     // But not forever: if it's still unreadable after about 30 seconds, it's broken.
@@ -164,6 +166,8 @@ export async function checkForDone(job: RunningJob): Promise<void> {
     return
   }
 
+  job.idea = cleanIdea(done.idea)
+
   // Render inside the job folder first, then move the finished file to Videos\Wrenn.
   // That way the library never sees a half-written video.
   const tempFile = join(job.dir, 'video.mp4')
@@ -191,7 +195,7 @@ export async function checkForDone(job: RunningJob): Promise<void> {
     const voiceSubtitlesNote = voice.file && job.voiceSubtitles && !job.talk ? await addVoiceSubtitles(job, tempFile, voice.file) : undefined
     if (job.abort.signal.aborted) throw new Error('Cancelled')
     const soundNote =
-      [subtitlesNote, voiceSubtitlesNote, voice.note, await addJobSound(job, tempFile, voice.file)].filter(Boolean).join(' ') || undefined
+      [job.modelNote, subtitlesNote, voiceSubtitlesNote, voice.note, await addJobSound(job, tempFile, voice.file)].filter(Boolean).join(' ') || undefined
     // A cancel during the sound stops everything (addJobSound doesn't throw for it)
     if (job.abort.signal.aborted) throw new Error('Cancelled')
 
@@ -207,6 +211,7 @@ export async function checkForDone(job: RunningJob): Promise<void> {
       // The post caption the AI wrote, if it wrote a usable one
       caption: await readCaption(job.dir)
     })
+    if (job.showreel && job.idea) await saveIdea(ideasFile(), job.idea)
     saveTimings(job)
     send(job, { stage: 'done', video, message: soundNote })
   } catch (error) {

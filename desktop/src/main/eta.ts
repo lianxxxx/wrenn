@@ -27,6 +27,14 @@ export const DEFAULT_TIMES: Record<VideoLength, StageTimes> = {
 // First-time guesses for the look check (stills, then a short second AI run)
 export const DEFAULT_LOOK_TIMES: Record<VideoLength, number> = { '15': 90, '30': 120, '60': 150 }
 
+// The v2 brief (Claude and ChatGPT) works longer and looks up to 3 times.
+// Measured on 2026-12-29: a 15 second video took 6.5 minutes to build and 17 to look at and fix.
+export const SHOWREEL_TIMES: Record<VideoLength, StageTimes> = {
+  '15': { claude: 400, look: 1000, render: 60, sound: 20 },
+  '30': { claude: 600, look: 1200, render: 120, sound: 25 },
+  '60': { claude: 900, look: 1400, render: 240, sound: 35 }
+}
+
 // First-time guesses for ElevenLabs reading the AI voiceover (one call per line)
 export const DEFAULT_VOICE_TIMES: Record<VideoLength, number> = { '15': 15, '30': 25, '60': 40 }
 
@@ -39,7 +47,8 @@ export const SONG_EXTRA_SECONDS = 45
 
 // A past run. `kind` is missing in older timings.json files: those count as "other".
 // `ai` is missing in runs from before ChatGPT support: those were all Claude.
-export type PastRun = StageTimes & { kind?: SoundKind; ai?: AiId }
+// `showreel`: made with the v2 brief. Its AI times say nothing about the other runs.
+export type PastRun = StageTimes & { kind?: SoundKind; ai?: AiId; showreel?: boolean }
 
 // Moving the file to Videos\Wrenn at the very end
 const SAVE_SECONDS = 2

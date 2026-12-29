@@ -7,13 +7,15 @@ import { join } from 'path'
 
 import { parseAiJson } from '../aiJson'
 import { findClaude } from '../ai/claude'
+import { CLAUDE_FALLBACK_MODEL } from '../../shared/models'
 import { isMac, isWindows, openInMacTerminal, shellQuote } from '../ai/shell'
 import { sleep } from '../sleep'
 
 import { POLL_MS, type RunningJob, jobs, send, finish } from './job'
 
-// How long the AI may work on one video before Wrenn calls it stuck
+// How long the AI may work on one video before Wrenn calls it stuck. The v2 brief asks for more.
 const AI_TIME_LIMIT_MS = 20 * 60 * 1000
+const SHOWREEL_TIME_LIMIT_MS = 35 * 60 * 1000
 
 // After done.json shows up, how long the AI gets to finish on its own before Wrenn stops it
 const AI_EXIT_WAIT_MS = 15_000
@@ -72,7 +74,7 @@ export async function runAi(job: RunningJob): Promise<void> {
   })
   job.ai = run
 
-  // Time limit: if the AI is still going after 20 minutes, it's stuck. Stop it and say so.
+  // Time limit: if the AI is still going after that long, it's stuck. Stop it and say so.
   const tooLong = setTimeout(() => {
     if (!jobs.has(job.id) || job.busy) return
     stopAi(job)
@@ -81,12 +83,23 @@ export async function runAi(job: RunningJob): Promise<void> {
       message: `${helper.name} took too long, so Wrenn stopped it. Try again, maybe with fewer screenshots.`
     })
     finish(job)
-  }, AI_TIME_LIMIT_MS)
+  }, job.showreel ? SHOWREEL_TIME_LIMIT_MS : AI_TIME_LIMIT_MS)
 
   void run.ended.then((end) => {
     clearTimeout(tooLong)
     // Only if it's still this run: the look check may have started a second one by now
     if (job.ai === run) job.ai = undefined
+    // The plan doesn't have Opus: make this video with Sonnet instead, and say so at the end
+    if (end.modelMissing && helper.id === 'claude' && job.model !== CLAUDE_FALLBACK_MODEL && jobs.has(job.id) && !job.busy) {
+      job.model = CLAUDE_FALLBACK_MODEL
+      job.modelNote = "Your Claude plan doesn't have Opus, so Wrenn used Sonnet."
+      void runAi(job).catch((error) => {
+        if (!jobs.has(job.id)) return
+        send(job, { stage: 'failed', message: error instanceof Error ? error.message : helper.stoppedMessage })
+        finish(job)
+      })
+      return
+    }
     // Give done.json a moment, then if it's still missing, the AI stopped without finishing
     setTimeout(() => {
       if (!jobs.has(job.id) || job.busy || existsSync(join(job.dir, 'done.json'))) return
@@ -104,9 +117,11 @@ export function stopAi(job: RunningJob): void {
 }
 
 // Reads done.json. Returns undefined while it's missing or can't be read yet.
-export async function readDone(job: RunningJob): Promise<{ ok?: unknown; reason?: unknown } | undefined> {
+export type DoneFile = { ok?: unknown; reason?: unknown; idea?: unknown; serious?: unknown }
+
+export async function readDone(job: RunningJob): Promise<DoneFile | undefined> {
   try {
-    return parseAiJson(await readFile(join(job.dir, 'done.json'))) as { ok?: unknown; reason?: unknown }
+    return parseAiJson(await readFile(join(job.dir, 'done.json'))) as DoneFile
   } catch {
     return undefined
   }

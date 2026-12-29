@@ -26,7 +26,9 @@ export function ModelPicker({ ai, model, onChange }: { ai: AiId; model: string; 
         ))}
       </div>
       <p id="model-hint" className="mt-xs text-[0.8125rem] font-medium text-navy-body">
-        Better models make better videos but use up your plan's limit faster.
+        {ai === 'claude'
+          ? "Opus makes the best videos but uses more of your plan. Sonnet uses less. If your plan doesn't have Opus, Wrenn uses Sonnet."
+          : "Better models make better videos but use up your plan's limit faster."}
       </p>
       {error && (
         <p role="alert" className="mt-xs text-[0.8125rem] font-semibold text-error">

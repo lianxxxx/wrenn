@@ -119,8 +119,9 @@ async function runInstaller(): Promise<InstallResult> {
 // Running a video job
 // ---------------------------------------------------------------------------
 
-// The one line Wrenn gives Claude Code. The template's CLAUDE.md in the job folder does the rest.
-const PROMPT = 'make my video'
+// The one line Wrenn gives Claude Code. The CLAUDE.md in the job folder does the rest. It has to be
+// named here: with --restricted, Claude Code doesn't open that file by itself.
+const PROMPT = 'Read CLAUDE.md first, all of it. Then make my video.'
 // Only file tools, and only inside the job folder (Claude Code's working directory)
 const TOOLS = 'Read,Write,Edit,Glob,Grep'
 // Never these, even if the user's own Claude Code settings allow them: a video needs no commands
@@ -130,10 +131,14 @@ const NEVER = 'Bash,PowerShell,WebFetch,WebSearch'
 // The background command for a video job. Windows needs a shell because npm installs
 // Claude Code as "claude.cmd". Every part is fixed text or from our own model list
 // (no user input), so building the line ourselves is safe.
+// --restricted: the file tools only work inside the job folder (without it, Claude Code can read any
+//   file on the computer), and the user's own settings, plugins and rules stay out of the video.
+// --tools: no other tools exist for this run at all.
 // --strict-mcp-config: skip the user's own MCP servers (other apps Claude Code is connected to).
-// prompt is one of our own fixed lines (PROMPT or REVIEW_PROMPT), never user text.
+// --disable-slash-commands: skip the user's own skills.
+// prompt is one of our own fixed lines (PROMPT or a review prompt), never user text.
 function command(claude: string, model: string, prompt: string): string {
-  return `${claude} -p "${prompt}" --permission-mode acceptEdits --allowedTools "${TOOLS}" --disallowedTools "${NEVER}" --strict-mcp-config --max-turns 80 --output-format stream-json --verbose --model ${model}`
+  return `${claude} -p "${prompt}" --restricted --permission-mode acceptEdits --tools "${TOOLS}" --allowedTools "${TOOLS}" --disallowedTools "${NEVER}" --strict-mcp-config --disable-slash-commands --max-turns 120 --output-format stream-json --verbose --model ${model}`
 }
 
 function runCommand(claude: string, model: string): string {
@@ -141,8 +146,29 @@ function runCommand(claude: string, model: string): string {
 }
 
 // The look check run (see review.ts): same tools and limits. Read already opens PNGs.
-function reviewCommand(claude: string, model: string): string {
-  return command(claude, model, REVIEW_PROMPT)
+function reviewCommand(claude: string, model: string, prompt = REVIEW_PROMPT): string {
+  return command(claude, model, prompt)
+}
+
+// An older Claude Code doesn't know --restricted. Wrenn never runs it without that lock.
+const TOO_OLD = 'Your Claude Code is too old for Wrenn. Open Claude Code once so it updates itself, then try again.'
+let checkedLock = ''
+
+async function problem(claude: string): Promise<string | undefined> {
+  // Only a yes is remembered, so an update counts right away
+  if (checkedLock === claude) return undefined
+  const help = await run(claude, ['--help'])
+  if (!help.out.includes('--restricted')) return TOO_OLD
+  checkedLock = claude
+  return undefined
+}
+
+// What Claude Code answers when the plan doesn't have the picked model. Only its own final error
+// line counts ("is_error"), never words inside a file it read.
+export function modelMissing(line: string): boolean {
+  const msg = parseJsonLine(line) as { type?: unknown; is_error?: unknown; result?: unknown } | undefined
+  if (msg?.type !== 'result' || msg.is_error !== true || typeof msg.result !== 'string') return false
+  return /issue with the selected model|opus is not available/i.test(msg.result)
 }
 
 // What Claude Code is doing, in plain words for the progress screen
@@ -176,6 +202,8 @@ export const claude: CommandHelper = {
   openSignIn: openClaudeSignIn,
   runCommand,
   reviewCommand,
+  modelMissing,
+  problem,
   activity,
   start: (exe, options) => startCommand(claude, exe, options),
   lookCheckWorks: async () => true,

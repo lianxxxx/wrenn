@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      /* The brand font from ../assets/ goes here the same way, if there is one */
+      @font-face { font-family: "Figtree"; src: url("fonts/Figtree-Variable.woff2") format("woff2"); font-weight: 300 900; font-display: block; }
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { overflow: hidden; }
+      #stage { position: relative; width: {{width}}px; height: {{height}}px; overflow: hidden; }
+    </style>
+  </head>
+  <body>
+    <div id="stage"></div>
+    <script src="vendor/gsap.min.js"></script>
+    <script>
+      // Size and length from brief.json
+      window.WRENN = { width: {{width}}, height: {{height}}, fps: 30, duration: {{duration}} };
+
+      const tl = gsap.timeline({ paused: true });
+
+      // ...your video goes here, on tl...
+
+      // Draws second t. Anything not on the timeline (canvas, camera math) gets drawn here too, from t.
+      window.seek = (t) => {
+        tl.time(t);
+      };
+
+      window.wrennReady = (async () => {
+        await Promise.all([...document.fonts].map((font) => font.load()));
+        await Promise.all([...document.images].map((img) => img.decode().catch(() => {})));
+        window.seek(0);
+      })();
+    </script>
+  </body>
+</html>

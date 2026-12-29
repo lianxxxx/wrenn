@@ -57,6 +57,11 @@ export type RunningJob = {
   // Look check on for this job (from Settings when it started), and whether it has run yet
   lookCheck: boolean
   lookChecked?: boolean
+  // Made with the v2 brief (showreelBrief.ts): up to 3 looking rounds, and its idea is remembered
+  showreel: boolean
+  idea?: string
+  // Shown on the Done screen when the plan didn't have the picked model
+  modelNote?: string
   // The Wrenn logo on the last second (from Settings when it started)
   watermark: boolean
   // A copy of the scene from before the look check, put back if the check goes wrong
@@ -149,6 +154,7 @@ export function saveTimings(job: RunningJob): void {
     // Only when ElevenLabs read an AI voiceover. A voice step that failed right away
     // (no script, wrong key) took almost no time and would make the next guess too short.
     ...(voice !== undefined && voice >= 3 ? { voice } : {}),
+    ...(job.showreel ? { showreel: true } : {}),
     kind: soundKind(job.music),
     ai: job.helper.id
   })

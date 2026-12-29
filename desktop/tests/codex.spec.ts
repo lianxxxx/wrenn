@@ -3,12 +3,12 @@
 
 import { expect, test } from '@playwright/test'
 import { codex, codexSignInCommand, parseLoginStatus } from '../src/main/ai/codex'
-import { REVIEW_PROMPT } from '../src/main/ai/review'
+import { REVIEW_PROMPT, SHOWREEL_REVIEW_PROMPT } from '../src/main/ai/review'
 
 test("run command is locked to the job folder and skips the user's config", () => {
   const line = codex.runCommand('codex', 'gpt-x')
   expect(line).toBe(
-    'codex exec --cd . --sandbox workspace-write --skip-git-repo-check --ignore-user-config --ignore-rules --ephemeral --json -c windows.sandbox=unelevated -m gpt-x "make my video"'
+    'codex exec --cd . --sandbox workspace-write --skip-git-repo-check --ignore-user-config --ignore-rules --ephemeral --json -c windows.sandbox=unelevated -m gpt-x "Read AGENTS.md first, all of it. Then make my video."'
   )
   expect(line).not.toContain('dangerously')
   expect(line).not.toContain('--add-dir')
@@ -76,7 +76,7 @@ test('activity: a command that writes a file counts as building', () => {
 test('the look check command keeps the same sandbox, with the review prompt', () => {
   const run = codex.runCommand('codex', 'gpt-x')
   const review = codex.reviewCommand('codex', 'gpt-x')
-  expect(review).toBe(run.replace('"make my video"', `"${REVIEW_PROMPT}"`))
+  expect(review).toBe(run.replace('"Read AGENTS.md first, all of it. Then make my video."', `"${REVIEW_PROMPT}"`))
   expect(review).toContain('--sandbox workspace-write')
   expect(review).not.toContain('dangerously')
   expect(review).not.toContain('--add-dir')
@@ -88,4 +88,6 @@ test('the review prompt is safe on a command line and names the pictures and don
   expect(REVIEW_PROMPT).toContain('review/')
   expect(REVIEW_PROMPT).toContain('done.json')
   expect(REVIEW_PROMPT.length).toBeLessThan(800)
+  expect(SHOWREEL_REVIEW_PROMPT).not.toMatch(/["%&|<>^!\r\n]/)
+  expect(SHOWREEL_REVIEW_PROMPT).toContain('review/LOOK.md')
 })

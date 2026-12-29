@@ -15,6 +15,7 @@ import {
   DEFAULT_LOOK_TIMES,
   DEFAULT_TIMES,
   DEFAULT_VOICE_TIMES,
+  SHOWREEL_TIMES,
   type PastRun,
   type SoundKind,
   type StageTimes,
@@ -44,6 +45,7 @@ function cleanRuns(value: unknown): PastRun[] {
       ...(ok(r.look) ? { look: r.look } : {}),
       // Only runs with the AI voice have it
       ...(ok(r.voice) ? { voice: r.voice } : {}),
+      ...(r.showreel === true ? { showreel: true } : {}),
       kind: r.kind === 'elevenlabs' ? 'elevenlabs' : 'other',
       // Older runs have no "ai": they were all Claude
       ai: r.ai === 'codex' || r.ai === 'free' ? r.ai : 'claude'
@@ -70,11 +72,16 @@ export async function expectedTimes(
   kind: SoundKind,
   ai: AiId,
   lookCheck = false,
-  aiVoice = false
+  aiVoice = false,
+  showreel = false
 ): Promise<StageTimes> {
   const timings = await readTimings()
-  const times = averageTimes(timings[length], DEFAULT_TIMES[length], kind, ai)
-  if (lookCheck) times.look = averageLook(timings[length], DEFAULT_LOOK_TIMES[length], ai)
+  const guess = showreel ? SHOWREEL_TIMES[length] : DEFAULT_TIMES[length]
+  // The AI parts only learn from runs with the same kind of brief, the rest from every run
+  const sameBrief = timings[length]?.filter((run) => (run.showreel ?? false) === showreel)
+  const times = averageTimes(timings[length], guess, kind, ai)
+  times.claude = averageTimes(sameBrief, guess, kind, ai).claude
+  if (lookCheck) times.look = averageLook(sameBrief, guess.look ?? DEFAULT_LOOK_TIMES[length], ai)
   if (aiVoice) times.voice = averageVoice(timings[length], DEFAULT_VOICE_TIMES[length])
   return times
 }

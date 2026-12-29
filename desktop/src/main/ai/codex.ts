@@ -172,7 +172,7 @@ async function runInstaller(): Promise<InstallResult> {
 // ---------------------------------------------------------------------------
 
 // Codex reads AGENTS.md in the job folder (jobs/ writes it, same text as CLAUDE.md)
-const PROMPT = 'make my video'
+const PROMPT = 'Read AGENTS.md first, all of it. Then make my video.'
 
 // The background command for a video job. jobs/ starts it inside the job folder, so "--cd ."
 // is the job folder. What each part is for:
@@ -184,7 +184,7 @@ const PROMPT = 'make my video'
 //   --json                      one event per line, for the progress screen
 //   -c windows.sandbox=...      the sandbox that needs no admin (the user's own setting is ignored)
 // Never --dangerously-*, never --add-dir. model comes from our own list (shared/models.ts).
-// prompt is one of our own fixed lines (PROMPT or REVIEW_PROMPT), never user text.
+// prompt is one of our own fixed lines (PROMPT or a review prompt), never user text.
 function command(codex: string, model: string, prompt: string): string {
   return `${codex} exec --cd . --sandbox workspace-write --skip-git-repo-check --ignore-user-config --ignore-rules --ephemeral --json ${SANDBOX} -m ${model} "${prompt}"`
 }
@@ -195,8 +195,8 @@ function runCommand(codex: string, model: string): string {
 
 // The look check run (see review.ts): same sandbox. The stills are in the job folder,
 // which the sandbox already lets Codex read.
-function reviewCommand(codex: string, model: string): string {
-  return command(codex, model, REVIEW_PROMPT)
+function reviewCommand(codex: string, model: string, prompt = REVIEW_PROMPT): string {
+  return command(codex, model, prompt)
 }
 
 // A shell command that writes a file. On Windows, Codex often writes its scenes with

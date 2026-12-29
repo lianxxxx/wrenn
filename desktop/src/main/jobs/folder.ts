@@ -4,7 +4,7 @@
 import { app } from 'electron'
 import { randomBytes } from 'crypto'
 import { existsSync } from 'fs'
-import { appendFile, copyFile, cp, mkdir, rm, writeFile } from 'fs/promises'
+import { appendFile, copyFile, cp, mkdir, readFile, rm, writeFile } from 'fs/promises'
 import { basename, dirname, extname, join } from 'path'
 
 import type { CustomTemplate, JobRequest } from '../../preload'
@@ -18,7 +18,11 @@ import { subtitleBand } from '../subtitles/ass'
 
 import { VIDEO_EXTS, type RunningJob, send } from './job'
 import type { CheckedRequest } from './request'
+import { readIdeas } from './ideas'
+import { showreelBrief, starterScene, usesShowreelBrief } from './showreelBrief'
 import { VOICE_SUBTITLES, VOICE_SUBTITLES_SECTION } from './talk'
+import { asUserText } from './userText'
+import type { AiId } from '../../shared/models'
 
 // Where the templates live. In dev that's desktop/templates.
 // Packaged app: next to the app in process.resourcesPath (electron-builder "extraResources").
@@ -36,6 +40,11 @@ export function templatesDir(): string {
 
 export function jobsDir(): string {
   return join(app.getPath('userData'), 'jobs')
+}
+
+// The ideas of the last few videos (ideas.ts)
+export function ideasFile(): string {
+  return join(app.getPath('userData'), 'ideas.json')
 }
 
 export function newJobId(): string {
@@ -110,20 +119,6 @@ export async function convertRecordings(job: RunningJob): Promise<void> {
     // Only the converted one stays, so the AI can't pick the wrong file
     if (made !== join(assetsDir, name)) await rm(join(assetsDir, name), { force: true })
   }
-}
-
-// The user's typed text goes inside a tag. Swap < and > for look-alike marks (‹ ›),
-// so no tag can be formed and the text can't close its tag early, whatever trick it tries.
-// Control characters go too (new lines and tabs stay).
-function asUserText(text: string): string {
-  return (
-    text
-      // eslint-disable-next-line no-control-regex
-      .replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '')
-      .replace(/</g, '‹')
-      .replace(/>/g, '›')
-      .trim()
-  )
 }
 
 // "Extra instructions" from Advanced, added to the end of the job's CLAUDE.md.
@@ -203,15 +198,31 @@ const LOGO_COLORS_SECTION = `
 \`brief.json\` has \`logoColors\`: the colors Wrenn measured in the user's logo, the one that covers the most first. Use these as the brand colors, main one first. Don't make up others. Still check text contrast.
 `
 
+// The v2 brief for Claude and ChatGPT: one short CLAUDE.md, a starter page, GSAP and a spare font.
+async function copyShowreelBrief(request: CheckedRequest, dir: string): Promise<void> {
+  const from = join(templatesDir(), 'go-all-out')
+  // GSAP and Figtree are the same files the other templates use
+  const shared = join(templatesDir(), CUSTOM_BASE, 'template', 'scene')
+  await mkdir(join(dir, 'scene', 'vendor'), { recursive: true })
+  await copyFile(join(shared, 'vendor', 'gsap.min.js'), join(dir, 'scene', 'vendor', 'gsap.min.js'))
+  await cp(join(shared, 'fonts'), join(dir, 'scene', 'fonts'), { recursive: true })
+  const { templateId, size, custom } = request
+  await writeFile(join(dir, 'CLAUDE.md'), showreelBrief(await readFile(join(from, 'CLAUDE.md'), 'utf8'), { templateId, size, custom }), 'utf8')
+  const page = starterScene(await readFile(join(from, 'scene', 'index.html'), 'utf8'), { ...SIZE_PX[size], duration: Number(request.length) })
+  await writeFile(join(dir, 'scene', 'index.html'), page, 'utf8')
+}
+
 // Fills a new job folder: the template, the user's files in assets/, their song and voiceover
 // (if any) and brief.json. Returns where the user's own song and voiceover went, if they picked them.
 export async function makeJobFolder(
   request: CheckedRequest,
-  dir: string
+  dir: string,
+  ai: AiId
 ): Promise<{ ownSongFile?: string; ownVoiceFile?: string; talkFile?: string; toConvert: string[] }> {
+  const showreel = usesShowreelBrief(ai, request.templateId)
+  if (showreel) await copyShowreelBrief(request, dir)
   // A "My own prompt" template starts from the base template, so the render rules come with it
-  const base = request.custom ? CUSTOM_BASE : request.templateId
-  await cp(join(templatesDir(), base, 'template'), dir, { recursive: true })
+  else await cp(join(templatesDir(), request.custom ? CUSTOM_BASE : request.templateId, 'template'), dir, { recursive: true })
   const assetsDir = join(dir, 'assets')
   await mkdir(assetsDir, { recursive: true })
   const toConvert = await recordingsToConvert(await copyAssets(request.files, assetsDir), assetsDir)
@@ -247,6 +258,7 @@ export async function makeJobFolder(
   const logo = request.files.find((file) => file.role === 'logo')
   const colors = logo && !request.site ? logoColors(logo.path) : []
 
+  const recentIdeas = showreel ? await readIdeas(ideasFile()) : []
   const brief = {
     brandName: request.brandName,
     endingText: request.endingText,
@@ -260,6 +272,8 @@ export async function makeJobFolder(
     ...(colors.length ? { logoColors: colors } : {}),
     // From "GitHub release": the version and its changes, for a "What's new" video
     ...(request.release ? { release: request.release } : {}),
+    // What the last videos on this computer looked like, so this one is different
+    ...(recentIdeas.length ? { recentIdeas } : {}),
     // The voiceover, so the AI can time the video to it ("voiceover": kind and seconds)
     ...voice.brief,
     // Subtitles of the voiceover: the AI keeps this band of the frame free for them
@@ -269,11 +283,12 @@ export async function makeJobFolder(
   if (request.site) await appendFile(join(dir, 'CLAUDE.md'), siteSection(), 'utf8')
   if (colors.length) await appendFile(join(dir, 'CLAUDE.md'), LOGO_COLORS_SECTION, 'utf8')
   if (request.release) await appendFile(join(dir, 'CLAUDE.md'), RELEASE_SECTION, 'utf8')
-  if (request.custom) await appendFile(join(dir, 'CLAUDE.md'), customBriefSection(request.custom), 'utf8')
+  // In the v2 brief the user's prompt is already in, at the top
+  if (request.custom && !showreel) await appendFile(join(dir, 'CLAUDE.md'), customBriefSection(request.custom), 'utf8')
   if (request.extra) await appendFile(join(dir, 'CLAUDE.md'), extraSection(request.extra), 'utf8')
   if (request.voiceSubtitles) await appendFile(join(dir, 'CLAUDE.md'), VOICE_SUBTITLES_SECTION, 'utf8')
-  // Every video: the AI also writes the text to post with it (caption.ts)
-  await appendFile(join(dir, 'CLAUDE.md'), CAPTION_SECTION, 'utf8')
+  // Every video: the AI (the v2 brief already asks for it) also writes the text to post with it (caption.ts)
+  if (!showreel) await appendFile(join(dir, 'CLAUDE.md'), CAPTION_SECTION, 'utf8')
   // Codex (ChatGPT) only reads AGENTS.md, not CLAUDE.md. So it gets the same finished text,
   // copied last so every addition above is in both.
   await copyFile(join(dir, 'CLAUDE.md'), join(dir, 'AGENTS.md'))

@@ -56,14 +56,17 @@ export const MODELS: Record<AiId, ModelOption[]> = {
   free: []
 }
 
-// What new users start on. Claude: the middle model (Sonnet makes good videos and lasts longer
-// on the plan). ChatGPT: the strong one, since the lighter one makes weak videos.
+// What new users start on. Claude: Opus since v2 (Lian, 2026-12-29), it makes the best videos. A plan
+// without Opus gets Sonnet for that video (jobs/aiRun.ts). ChatGPT: the strong one, since the lighter one makes weak videos.
 export const DEFAULT_MODEL: Record<AiId, string> = {
-  claude: 'sonnet',
+  claude: 'opus',
   codex: 'gpt-6-astra',
   // '' means "pick for me": the best free model the provider has right now
   free: ''
 }
+
+// Used when the plan doesn't have Opus, and for people who set up Wrenn before Opus was the default
+export const CLAUDE_FALLBACK_MODEL = 'sonnet'
 
 export function isAiId(value: unknown): value is AiId {
   return typeof value === 'string' && (AI_IDS as string[]).includes(value)

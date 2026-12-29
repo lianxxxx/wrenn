@@ -398,16 +398,16 @@ test('Settings switches to ChatGPT and back', async () => {
   await expect(page.getByRole('radio', { name: /GPT-6-Astra/ })).toBeVisible()
 
   await aiGroup.getByText('Claude', { exact: true }).click()
-  await expect.poll(() => savedSettings(page)).toEqual(expect.objectContaining({ ai: 'claude', model: 'sonnet' }))
-  await expect(page.getByRole('radio', { name: /Sonnet/ })).toBeChecked()
+  await expect.poll(() => savedSettings(page)).toEqual(expect.objectContaining({ ai: 'claude', model: 'opus' }))
+  await expect(page.getByRole('radio', { name: /Opus/ })).toBeChecked()
 })
 
 test('the best model says Best videos', async () => {
   const page = await openSettingsWithoutCodex()
   const opus = page.getByRole('radio', { name: /Opus/ })
-  await expect(page.getByText('Opus').locator('..')).toContainText('Best videos')
-  await expect(page.getByText("Better models make better videos but use up your plan's limit faster.")).toBeVisible()
-  await page.getByText('Opus').click()
+  await expect(page.getByText('Opus', { exact: true }).locator('..')).toContainText('Best videos')
+  await expect(page.getByText(/Opus makes the best videos but uses more of your plan/)).toBeVisible()
+  await page.getByText('Opus', { exact: true }).click()
   await expect(opus).toBeChecked()
   await expect.poll(() => savedSettings(page)).toEqual(expect.objectContaining({ ai: 'claude', model: 'opus' }))
 })

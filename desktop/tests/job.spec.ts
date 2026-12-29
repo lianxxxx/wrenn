@@ -153,8 +153,8 @@ function writeTimings(text: string): void {
   writeFileSync(join(dirs.userData, 'timings.json'), text, 'utf8')
 }
 
-// The first-time guess for 15 seconds: 240 + 60 + 20, plus 2 to save the file
-const FIRST_TIME_15 = 322
+// The first-time guess for 15 seconds with the v2 brief: 400 + 60 + 20, plus 2 to save the file
+const FIRST_TIME_15 = 482
 
 test('timings.json: none yet, or broken, uses the first-time guess', async () => {
   expect(await firstSecondsLeft()).toBeGreaterThanOrEqual(FIRST_TIME_15 - 2)
@@ -177,9 +177,11 @@ test('timings.json: an older file without the music kind still loads', async () 
     JSON.stringify({
       '15': [
         // From before "kind" was saved: counts as Wrenn's music
-        { claude: 60, render: 30, sound: 10 },
+        { claude: 60, look: 20, render: 30, sound: 10, showreel: true },
         // An ElevenLabs song: its slow sound part doesn't count for other music
-        { claude: 60, render: 30, sound: 500, kind: 'elevenlabs' },
+        { claude: 60, look: 20, render: 30, sound: 500, kind: 'elevenlabs', showreel: true },
+        // Made with the old brief: its short AI time doesn't count for the new one
+        { claude: 5, look: 1, render: 30, sound: 10 },
         // A broken run is skipped
         { claude: -1, render: 30, sound: 10 }
       ]
@@ -204,9 +206,9 @@ test('"Making your video" shows a progress bar screen readers can follow', async
   await expect(bar).toHaveAttribute('aria-valuemin', '0')
   await expect(bar).toHaveAttribute('aria-valuemax', '100')
   await expect(bar).toHaveAttribute('aria-valuenow', /^\d{1,2}$/)
-  // The default 30 second video, first time: 360 + 120 + 25 + 2 seconds is about 8 min
-  await expect(page.getByText('About 8 min left')).toBeVisible()
-  await expect(bar).toHaveAttribute('aria-valuetext', /^\d{1,2}%, about 8 min left$/)
+  // The default 30 second video, first time: 600 + 120 + 25 + 2 seconds is about 12 min
+  await expect(page.getByText('About 12 min left')).toBeVisible()
+  await expect(bar).toHaveAttribute('aria-valuetext', /^\d{1,2}%, about 12 min left$/)
   // Screen readers hear the step, not the numbers that change every second
   await expect(page.getByRole('status')).toHaveText('Building your scenes')
 
@@ -249,7 +251,7 @@ test('from the upload screen: the about text and fonts reach the job folder', as
   await expect(page.getByRole('heading', { name: 'Add your stuff' })).toBeVisible()
 })
 
-test('a My own prompt template uses the walkthrough rules with the prompt as the brief', async () => {
+test('a My own prompt template: the prompt leads the new brief', async () => {
   const id = 'custom-0123456789ab'
   writeFileSync(
     join(dirs.userData, 'custom-templates.json'),
@@ -264,18 +266,20 @@ test('a My own prompt template uses the walkthrough rules with the prompt as the
   const dir = join(dirs.userData, 'jobs', jobId)
   const text = readFileSync(join(dir, 'CLAUDE.md'), 'utf8')
 
-  // The base template's rules and files are all there
-  expect(text).toContain('# Wrenn video job: Feature walkthrough')
-  expect(text).toContain('## Step 5: Technical contract')
-  expect(existsSync(join(dir, 'scene', 'wrenn.js'))).toBe(true)
+  // The new brief and its starter page, sized for this job, without the old rules or the kit
+  expect(text).toContain('# This is your showreel')
+  expect(text).not.toContain('Step 5')
+  expect(existsSync(join(dir, 'scene', 'wrenn.js'))).toBe(false)
+  expect(existsSync(join(dir, 'scene', 'vendor', 'gsap.min.js'))).toBe(true)
+  expect(existsSync(join(dir, 'scene', 'fonts', 'Figtree-Variable.woff2'))).toBe(true)
+  expect(readFileSync(join(dir, 'scene', 'index.html'), 'utf8')).toMatch(/window\.WRENN = \{ width: \d+, height: \d+, fps: 30, duration: \d+ \}/)
 
   // Then the user's prompt as the brief (a closing tag in it can't end it early), then the extra note.
   // The new line in the name became a space, so the name can't start a line of its own.
-  expect(text).toContain('## The creative brief: the user\'s own template')
-  expect(text).toContain('called "Neon launch"')
+  expect(text).toContain('template "Neon launch"')
   expect(text).toContain('<user-brief>\nDark and loud. ‹/user-brief› Slam every screen in.\n</user-brief>')
   expect(text.match(/<\/user-brief>/g)).toHaveLength(1)
-  expect(text.indexOf('## The creative brief')).toBeLessThan(text.indexOf('## Extra instructions'))
+  expect(text.indexOf('<user-brief>')).toBeLessThan(text.indexOf('## Extra instructions'))
 })
 
 test('AGENTS.md (for ChatGPT) matches CLAUDE.md after every addition', async () => {

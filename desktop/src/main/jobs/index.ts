@@ -30,6 +30,7 @@ import { checkRequest } from './request'
 import { listenToTalk } from './talk'
 import { openClaudeConsole, runAi, stopAi } from './aiRun'
 import { checkForDone } from './finish'
+import { usesShowreelBrief } from './showreelBrief'
 
 // Between real updates, send the time left again every second so it keeps counting down
 const TICK_MS = 1000
@@ -49,7 +50,10 @@ export async function startJob(sender: WebContents, input: unknown): Promise<{ j
   // Check the AI is ready before making any folders. Someone can switch to ChatGPT in Settings
   // and never finish setting it up, so say where to fix it.
   const notReady = `Finish setting up ${helper.name} in Settings.`
-  if (!(await helper.find())) throw new Error(notReady)
+  const exe = await helper.find()
+  if (!exe) throw new Error(notReady)
+  const problem = await helper.problem?.(exe)
+  if (problem) throw new Error(problem)
   // Codex only: never run it without its sandbox. (Claude skips the full check to start fast.)
   if (helper.id === 'codex') {
     const status = await helper.check()
@@ -63,7 +67,7 @@ export async function startJob(sender: WebContents, input: unknown): Promise<{ j
   const dir = join(jobsDir(), id)
   let copied: Awaited<ReturnType<typeof makeJobFolder>>
   try {
-    copied = await makeJobFolder(request, dir)
+    copied = await makeJobFolder(request, dir, helper.id)
   } catch (error) {
     // Don't leave a half-made folder behind
     console.error('Could not make the job folder:', error)
@@ -97,7 +101,7 @@ export async function startJob(sender: WebContents, input: unknown): Promise<{ j
     abort: new AbortController(),
     busy: false,
     length: request.length,
-    times: await expectedTimes(request.length, soundKind(request.music), helper.id, lookCheck, request.voice === 'ai'),
+    times: await expectedTimes(request.length, soundKind(request.music), helper.id, lookCheck, request.voice === 'ai', usesShowreelBrief(helper.id, request.templateId)),
     startedAt: Date.now(),
     part: 'claude',
     partStartedAt: Date.now(),
@@ -105,6 +109,7 @@ export async function startJob(sender: WebContents, input: unknown): Promise<{ j
     helper,
     model: settings.model,
     lookCheck,
+    showreel: usesShowreelBrief(helper.id, request.templateId),
     watermark: settings.watermark
   }
   jobs.set(id, job)

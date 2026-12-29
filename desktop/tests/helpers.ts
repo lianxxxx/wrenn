@@ -13,6 +13,9 @@ export const APP_ENTRY = join(DESKTOP, 'out', 'main', 'index.js')
 export const RENDER_CLI = join(DESKTOP, 'out', 'main', 'render-cli.js')
 export const FFMPEG = join(DESKTOP, 'node_modules', 'ffmpeg-static', process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg')
 
+// What the working fake does when it looks at its own video (see workingClaudeScript)
+export type ReviewKind = 'review-ok' | 'review-fails' | 'review-again' | 'review-breaks' | 'no-opus'
+
 export type TestDirs = {
   // Parent temp folder, deleted after the test
   root: string
@@ -61,7 +64,9 @@ export async function launchApp(
   options: {
     hideClaude?: boolean
     fakeClaude?: boolean
-    workingClaude?: 'review-ok' | 'review-fails'
+    workingClaude?: ReviewKind
+    // The fake Claude Code is an old one that doesn't know --restricted
+    oldClaude?: boolean
     hideCodex?: boolean
     allowLocalSites?: boolean
     freeBaseUrl?: string
@@ -115,7 +120,7 @@ export async function launchApp(
     // First on the PATH, so "claude" means the fake
     const pathKey = Object.keys(env).find((k) => k.toUpperCase() === 'PATH') ?? 'PATH'
     const script = options.workingClaude ? workingClaudeScript(options.workingClaude) : FAKE_CLAUDE_SCRIPT
-    env[pathKey] = [makeFakeClaude(dirs, script), env[pathKey] ?? ''].join(delimiter)
+    env[pathKey] = [makeFakeClaude(dirs, helpAnswer(options.oldClaude) + script), env[pathKey] ?? ''].join(delimiter)
   }
 
   const app = await electron.launch({ args: [APP_ENTRY], cwd: DESKTOP, env })
@@ -130,6 +135,11 @@ export async function launchApp(
 // Returns its folder, to put on the PATH.
 function fakeClaudeFolder(dirs: TestDirs): string {
   return join(dirs.root, 'fake-claude')
+}
+
+// Wrenn asks "claude --help" first, to be sure it can lock Claude Code inside the job folder
+function helpAnswer(old = false): string {
+  return `if (process.argv.includes('--help')) { console.log('Usage: claude${old ? '' : ' --restricted'}'); process.exit(0) }\n`
 }
 
 const FAKE_CLAUDE_SCRIPT = `const fs = require('fs')
@@ -152,12 +162,21 @@ const timer = setInterval(() => {
 //   When CLAUDE.md asks for a post caption, it also writes caption.json.
 // - Look check run (Wrenn made review/ first): checks the stills are there, then
 //   'review-ok' marks the scene as checked and writes done.json again,
+//   'review-again' does the same but always says something serious was wrong,
+//   'review-breaks' breaks the scene (an error in the page) and still says it's done,
 //   'review-fails' breaks the scene (deletes index.html) and stops without done.json.
+// 'no-opus': says the plan doesn't have Opus, the way Claude Code does, and works with any other model.
 // It never waits, so there is nothing to stop.
-function workingClaudeScript(review: 'review-ok' | 'review-fails'): string {
+function workingClaudeScript(review: ReviewKind): string {
   const testScene = join(DESKTOP, 'src', 'main', 'render', 'test-scene')
   return `const fs = require('fs')
 const path = require('path')
+const model = process.argv[process.argv.indexOf('--model') + 1]
+if (${JSON.stringify(review)} === 'no-opus' && model === 'opus') {
+  fs.appendFileSync(path.join(__dirname, 'calls.txt'), 'no opus\\n')
+  console.log(JSON.stringify({ type: 'result', is_error: true, result: "There's an issue with the selected model (opus). It may not exist or you may not have access to it." }))
+  process.exit(1)
+}
 const reviewing = fs.existsSync('review')
 const stills = reviewing ? fs.readdirSync('review').filter((n) => n.endsWith('.png')).length : 0
 fs.appendFileSync(path.join(__dirname, 'calls.txt'), (reviewing ? 'review ' + stills : 'make') + '\\n')
@@ -173,10 +192,13 @@ if (!reviewing) {
       x: { caption: 'Out now.', hashtags: ['#wrenn'], firstComment: 'Try it.' }
     }))
   }
-  fs.writeFileSync('done.json', '{ "ok": true }')
-} else if (${JSON.stringify(review)} === 'review-ok') {
+  fs.writeFileSync('done.json', '{ "ok": true, "idea": "Test blobs that sing" }')
+} else if (['review-ok', 'review-again', 'no-opus'].includes(${JSON.stringify(review)})) {
   fs.appendFileSync(path.join('scene', 'index.html'), '\\n<!-- checked -->\\n')
-  fs.writeFileSync('done.json', '{ "ok": true }')
+  fs.writeFileSync('done.json', JSON.stringify({ ok: true, serious: ${JSON.stringify(review)} === 'review-again' }))
+} else if (${JSON.stringify(review)} === 'review-breaks') {
+  fs.writeFileSync(path.join('scene', 'index.html'), '<script>throw new Error("half done")</script>')
+  fs.writeFileSync('done.json', '{ "ok": true, "serious": true }')
 } else {
   fs.rmSync(path.join('scene', 'index.html'))
   process.exit(1)
@@ -197,9 +219,9 @@ function makeFakeClaude(dirs: TestDirs, scriptText: string): string {
   writeFileSync(script, scriptText, 'utf8')
   // The full path to Node, so the fake works whatever the PATH says
   if (process.platform === 'win32') {
-    writeFileSync(join(folder, 'claude.cmd'), `@"${process.execPath}" "${script}"\r\n`, 'utf8')
+    writeFileSync(join(folder, 'claude.cmd'), `@"${process.execPath}" "${script}" %*\r\n`, 'utf8')
   } else {
-    writeFileSync(join(folder, 'claude'), `#!/bin/sh\nexec "${process.execPath}" "${script}"\n`, {
+    writeFileSync(join(folder, 'claude'), `#!/bin/sh\nexec "${process.execPath}" "${script}" "$@"\n`, {
       encoding: 'utf8',
       mode: 0o755
     })

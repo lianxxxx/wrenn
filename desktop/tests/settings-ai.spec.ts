@@ -41,19 +41,19 @@ function saveSettings(page: Page, changes: Record<string, unknown>): Promise<Rec
   return page.evaluate((c) => (window as unknown as LooseApi).api.saveSettings(c), changes)
 }
 
-test('new settings start on Claude and Sonnet', async () => {
+test('new settings start on Claude and Opus', async () => {
   const page = await open()
   const settings = await getSettings(page)
   expect(settings.ai).toBe('claude')
-  expect(settings.model).toBe('sonnet')
+  expect(settings.model).toBe('opus')
 })
 
-test('a junk ai or model in the file falls back to Claude and Sonnet', async () => {
+test('a junk ai or model in the file falls back to Claude and Opus', async () => {
   seedSettings(dirs, { setupDone: true, ai: 'gemini', model: 'rm -rf' })
   const page = await open()
   const settings = await getSettings(page)
   expect(settings.ai).toBe('claude')
-  expect(settings.model).toBe('sonnet')
+  expect(settings.model).toBe('opus')
 })
 
 test('a model that belongs to the other AI in the file falls back to the default', async () => {
@@ -76,7 +76,7 @@ test('a model from the other AI is ignored', async () => {
   const page = await open()
   const settings = await saveSettings(page, { model: DEFAULT_MODEL.codex })
   expect(settings.ai).toBe('claude')
-  expect(settings.model).toBe('sonnet')
+  expect(settings.model).toBe('opus')
 })
 
 test('ai and model survive a restart', async () => {
@@ -100,4 +100,12 @@ test("a saved key that can't be opened right now survives changing another setti
   // Removing the key on purpose does remove it
   await saveSettings(page, { voiceoverKey: '' })
   expect(file().voiceoverKeyEncrypted).toBeUndefined()
+})
+
+test('nobody is moved to Opus: a picked model stays, and so does an old setup with no model saved', async () => {
+  seedSettings(dirs, { setupDone: true, ai: 'claude', model: 'sonnet' })
+  expect((await getSettings(await open())).model).toBe('sonnet')
+  await app?.close()
+  seedSettings(dirs, { setupDone: true })
+  expect((await getSettings(await open())).model).toBe('sonnet')
 })

@@ -23,6 +23,8 @@ export type AiHelper = {
   // Claude Code and Codex run as a background program (process.ts), the free AI runs inside
   // Wrenn (free.ts). jobs/ only sees the AiRun it gets back, so it treats them all the same.
   start(exe: string, options: AiRunOptions): AiRun
+  // Why this AI can't be used safely as it is now (too old), in plain words. Missing: no such check.
+  problem?(exe: string): Promise<string | undefined>
   // Can this model do the look check? It needs to see pictures. Claude Code and Codex always can.
   lookCheckWorks(model: string): Promise<boolean>
   // Shown when the AI stops before the video is ready and didn't say why
@@ -34,9 +36,11 @@ export type CommandHelper = AiHelper & {
   // The full background command line for a video job. exe comes from find(), model from our
   // own list (shared/models.ts): nothing the user typed goes on it.
   runCommand(exe: string, model: string): string
-  // The look check run: the same command with the review prompt (review.ts), so the AI looks at
+  // The look check run: the same command with a review prompt (review.ts), so the AI looks at
   // still pictures of its video and fixes what looks bad
-  reviewCommand(exe: string, model: string): string
+  reviewCommand(exe: string, model: string, prompt?: string): string
+  // This line says the user's plan doesn't have the picked model
+  modelMissing?(line: string): boolean
 }
 
 export type AiRunOptions = {
@@ -45,13 +49,16 @@ export type AiRunOptions = {
   model: string
   // true: the look check run (review.ts), false: the first run that makes the video
   review: boolean
+  // The look rounds of the v2 brief (review/LOOK.md says what to do). Only with review: true.
+  showreel?: boolean
   // What the AI is doing right now, in plain words, for the progress screen
   onActivity: (text: string) => void
 }
 
 // How a run ended. message: plain words for the screen when we know what went wrong (only the
 // free AI does, for example "daily limit reached"). log: the last error output, for the log.
-export type AiRunEnd = { code: number | null; log: string; message?: string }
+// modelMissing: the user's plan doesn't have this model.
+export type AiRunEnd = { code: number | null; log: string; message?: string; modelMissing?: boolean }
 
 export type AiRun = {
   // Resolves once the run has stopped, on its own or after stop(). Never rejects.

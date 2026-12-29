@@ -18,7 +18,7 @@ export function VideoSwitches({ lookCheck, onChangeLookCheck, watermark, onChang
       <div className="divide-y-2 divide-line">
         <Toggle
           label="Check the look before rendering"
-          hint="The AI looks at a few stills of your video and fixes what looks off. Turn it off for faster videos and fewer AI calls."
+          hint="The AI looks at pictures of its own video, up to 3 times, and fixes what looks off. Turn it off for faster videos that use less of your plan."
           checked={lookCheck}
           onChange={(next) => {
             setLookError(false)
