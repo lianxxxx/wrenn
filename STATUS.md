@@ -27,3 +27,9 @@ Work happens in the worktree `Projects/wrenn-v2`, branch `dev`, one branch per s
 ## Full videos made (limit 20)
 
 0
+
+## Found on the way
+
+- Safety: in Wrenn today, Claude Code can read files outside the job folder (tested 2026-12-29 with a planted file,
+  same switches as the app). `--restricted` stops it, and also keeps the user's own plugins and settings out of the
+  video. With it, CLAUDE.md is not loaded by itself, so the first line has to say "read CLAUDE.md". Fix in Step 2.
