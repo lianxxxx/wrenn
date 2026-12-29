@@ -33,8 +33,6 @@ type BriefOptions = {
   size: string
   // A "My own prompt" template: the user's prompt takes the place of the purpose, so it leads
   custom?: { name: string; prompt: string }
-  // The user's project files are in project/
-  project?: boolean
 }
 
 function customPurpose(custom: { name: string; prompt: string }): string {
@@ -45,12 +43,11 @@ ${asUserText(custom.prompt)}
 </user-brief>`
 }
 
-export function showreelBrief(text: string, { templateId, size, custom, project }: BriefOptions): string {
+export function showreelBrief(text: string, { templateId, size, custom }: BriefOptions): string {
   const purpose =
     custom && isCustomTemplateId(templateId) ? customPurpose(custom) : (PURPOSES[templateId] ?? PURPOSES['feature-walkthrough'])
   // The user's own prompt goes in last, so nothing in it is ever treated as a placeholder
   return text
-    .replace('{{project}}', project ? ', `project/` the real code' : '')
     .replace('{{tall}}', size === 'reels' ? ', and nothing important in the bottom 20%, where the app puts its own text' : '')
     .replace('{{purpose}}', () => purpose)
 }

@@ -43,6 +43,8 @@ export type Settings = {
   // The model id for that AI, always one from MODELS[ai] in shared/models.ts.
   // For the free AI: '' (pick for me) or an OpenRouter free model id.
   model: string
+  // The model last used with each of the other AIs, so switching back brings the user's own pick back
+  otherModels?: Partial<Record<AiId, string>>
   // The free AI: which service, and the user's own free key for each one. Stored encrypted like
   // the ElevenLabs key. Only ever sent to that service.
   freeProvider: FreeProvider

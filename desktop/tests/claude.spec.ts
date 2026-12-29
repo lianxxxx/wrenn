@@ -43,7 +43,7 @@ test("Claude's look check command is the same as the video command, with the rev
   const run = claude.runCommand('claude', 'sonnet')
   const review = claude.reviewCommand('claude', 'sonnet')
   // Same tools, limits and model: only the prompt changes
-  expect(review).toBe(run.replace('"Read CLAUDE.md first, all of it. Then make my video."', `"${REVIEW_PROMPT}"`))
+  expect(review).toBe(run.replace('"Read CLAUDE.md first, all of it. Then make my video."', `"Read CLAUDE.md first, all of it. ${REVIEW_PROMPT}"`))
   expect(review).toContain('--allowedTools "Read,Write,Edit,Glob,Grep"')
 })
 

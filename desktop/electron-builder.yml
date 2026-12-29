@@ -42,6 +42,8 @@ extraResources:
     to: templates
     filter:
       - "*/template/**"
+      # The v2 brief for Claude and ChatGPT (jobs/showreelBrief.ts)
+      - "go-all-out/**"
   # audio/sounds.ts soundsDir(): resources/music and resources/sfx
   - from: resources/music
     to: music

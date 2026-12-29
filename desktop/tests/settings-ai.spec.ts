@@ -109,3 +109,10 @@ test('nobody is moved to Opus: a picked model stays, and so does an old setup wi
   seedSettings(dirs, { setupDone: true })
   expect((await getSettings(await open())).model).toBe('sonnet')
 })
+
+test("trying another AI and coming back keeps the user's own model", async () => {
+  seedSettings(dirs, { setupDone: true, ai: 'claude', model: 'sonnet' })
+  const page = await open()
+  expect((await saveSettings(page, { ai: 'codex' })).model).toBe(DEFAULT_MODEL.codex)
+  expect((await saveSettings(page, { ai: 'claude' })).model).toBe('sonnet')
+})

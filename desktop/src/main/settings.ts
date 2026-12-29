@@ -38,6 +38,7 @@ type SettingsFile = {
   setupDone?: boolean
   ai?: string
   model?: string
+  otherModels?: unknown
   lookCheck?: boolean
   watermark?: boolean
   freeProvider?: string
@@ -78,6 +79,12 @@ async function decryptKey(file: SettingsFile, field: KeyField): Promise<string> 
   return ''
 }
 
+// Only models we know, each with its own AI
+function knownModels(value: unknown): Partial<Record<AiId, string>> {
+  const pairs = value && typeof value === 'object' ? Object.entries(value) : []
+  return Object.fromEntries(pairs.filter(([ai, model]) => isAiId(ai) && isModelFor(ai, model)))
+}
+
 // Reads the file. Throws only when it's there but can't be opened right now.
 async function load(): Promise<Settings> {
   const file = (await readJsonFile(settingsPath())) as SettingsFile | undefined
@@ -93,6 +100,7 @@ async function load(): Promise<Settings> {
     voiceoverKey: await decryptKey(file, 'voiceoverKey'),
     ai,
     model: isModelFor(ai, file.model) ? (file.model as string) : start,
+    otherModels: knownModels(file.otherModels),
     // Missing in settings from before the look check: on
     lookCheck: typeof file.lookCheck === 'boolean' ? file.lookCheck : DEFAULTS.lookCheck,
     watermark: typeof file.watermark === 'boolean' ? file.watermark : DEFAULTS.watermark,
@@ -138,9 +146,10 @@ function cleanChanges(changes: unknown, current: Settings): Partial<Settings> {
     clean.model = input.model as string
   } else if (clean.ai && clean.ai !== current.ai && !isModelFor(ai, current.model)) {
     // Switched AI, and the old model belongs to the other one ("opus" can't go to ChatGPT):
-    // start the new AI on its default model
-    clean.model = DEFAULT_MODEL[ai]
+    // go back to the one the user had with this AI, or start on its default model
+    clean.model = current.otherModels?.[ai] ?? DEFAULT_MODEL[ai]
   }
+  if (ai !== current.ai) clean.otherModels = { ...current.otherModels, [current.ai]: current.model }
   // API keys are short. A very long string is a mistake, so it's ignored.
   for (const field of KEY_FIELDS) {
     const value = input[field]
@@ -154,6 +163,7 @@ async function writeSettings(settings: Settings): Promise<void> {
     setupDone: settings.setupDone,
     ai: settings.ai,
     model: settings.model,
+    otherModels: settings.otherModels,
     lookCheck: settings.lookCheck,
     watermark: settings.watermark,
     freeProvider: settings.freeProvider

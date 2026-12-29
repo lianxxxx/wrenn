@@ -398,8 +398,8 @@ test('Settings switches to ChatGPT and back', async () => {
   await expect(page.getByRole('radio', { name: /GPT-6-Astra/ })).toBeVisible()
 
   await aiGroup.getByText('Claude', { exact: true }).click()
-  await expect.poll(() => savedSettings(page)).toEqual(expect.objectContaining({ ai: 'claude', model: 'opus' }))
-  await expect(page.getByRole('radio', { name: /Opus/ })).toBeChecked()
+  await expect.poll(() => savedSettings(page)).toEqual(expect.objectContaining({ ai: 'claude', model: 'sonnet' }))
+  await expect(page.getByRole('radio', { name: /Sonnet/ })).toBeChecked()
 })
 
 test('the best model says Best videos', async () => {

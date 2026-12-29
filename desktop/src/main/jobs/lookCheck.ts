@@ -24,7 +24,8 @@ const MAX_ROUNDS = 3
 async function runReview(job: RunningJob): Promise<DoneFile | undefined> {
   const { helper } = job
   const exe = await helper.find()
-  if (!exe) return undefined
+  // Cancelled while Wrenn was getting ready: never start an AI that nobody will stop
+  if (!exe || job.abort.signal.aborted) return undefined
 
   // Nobody shows its steps: the screen already says "Checking how it looks"
   const run = helper.start(exe, { dir: job.dir, model: job.model, review: true, showreel: job.showreel, onActivity: () => undefined })
@@ -129,6 +130,8 @@ async function lookingRounds(job: RunningJob): Promise<void> {
 
 async function keepVersion(job: RunningJob): Promise<void> {
   const copy = join(job.dir, 'scene-last-good')
+  // If copying fails, the scene as it is now (it just opened) is better than half a copy
+  job.firstVersion = undefined
   await rm(copy, { recursive: true, force: true })
   await cp(join(job.dir, 'scene'), copy, { recursive: true })
   job.firstVersion = copy

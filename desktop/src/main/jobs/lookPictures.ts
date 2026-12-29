@@ -9,6 +9,7 @@ import { SIZE_PX } from '../edit/filters'
 import { runFfmpeg } from '../edit/probe'
 import { checkScene, renderStills } from '../render/render'
 import { subtitleFontsDir } from '../subtitles'
+import { filterPath } from '../subtitles/ass'
 
 import type { RunningJob } from './job'
 import { lookPlan } from './lookPlan'
@@ -72,12 +73,12 @@ async function drawSheets(job: RunningJob, plan: ReturnType<typeof lookPlan>, st
   const columns = width > height ? 2 : 4
   const w = Math.floor(1600 / columns)
   const h = Math.round((w * height) / width)
-  const font = join(subtitleFontsDir(), 'Figtree-Bold.ttf').replace(/\\/g, '/').replace(/:/g, '\\:')
+  const font = filterPath(join(subtitleFontsDir(), 'Figtree-Bold.ttf'))
 
   const sheet = async (times: number[], file: string): Promise<void> => {
     const cells = times.map(
       (t, i) =>
-        `[${i}]scale=${w - 8}:${h},pad=${w}:${h + 44}:4:40:color=0x222222,drawtext=fontfile='${font}':text='${t.toFixed(1)} s':x=10:y=8:fontsize=26:fontcolor=white[c${i}]`
+        `[${i}]scale=${w - 8}:${h},pad=${w}:${h + 44}:4:40:color=0x222222,drawtext=fontfile=${font}:text='${t.toFixed(1)} s':x=10:y=8:fontsize=26:fontcolor=white[c${i}]`
     )
     const layout = times.map((_, i) => `${(i % columns) * w}_${Math.floor(i / columns) * (h + 44)}`).join('|')
     const stack = times.length > 1 ? `${times.map((_, i) => `[c${i}]`).join('')}xstack=inputs=${times.length}:layout=${layout}:fill=0x222222[out]` : '[c0]null[out]'

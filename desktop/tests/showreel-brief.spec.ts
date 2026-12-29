@@ -40,6 +40,10 @@ test("My own prompt: the user's prompt leads, and it can't close its own tag", (
   expect(brief).not.toContain(PURPOSES['feature-walkthrough'])
 })
 
+test('the installer takes the new brief along', () => {
+  expect(readFileSync(join(DESKTOP, 'electron-builder.yml'), 'utf8')).toContain('- "go-all-out/**"')
+})
+
 test('the phone buttons rule is only there for a tall video', () => {
   expect(showreelBrief(text, { templateId: 'showreel', size: 'reels' })).toContain('bottom 20%')
   expect(showreelBrief(text, { templateId: 'showreel', size: 'youtube' })).not.toContain('bottom 20%')

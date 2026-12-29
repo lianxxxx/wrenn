@@ -146,18 +146,20 @@ function runCommand(claude: string, model: string): string {
 }
 
 // The look check run (see review.ts): same tools and limits. Read already opens PNGs.
-function reviewCommand(claude: string, model: string, prompt = REVIEW_PROMPT): string {
+// It has to be told to open the rules too (see PROMPT).
+function reviewCommand(claude: string, model: string, prompt = `Read CLAUDE.md first, all of it. ${REVIEW_PROMPT}`): string {
   return command(claude, model, prompt)
 }
 
 // An older Claude Code doesn't know --restricted. Wrenn never runs it without that lock.
-const TOO_OLD = 'Your Claude Code is too old for Wrenn. Open Claude Code once so it updates itself, then try again.'
+const TOO_OLD = 'Your Claude Code is too old for Wrenn. Open Claude Code, wait a minute so it can update itself, then try again.'
 let checkedLock = ''
 
 async function problem(claude: string): Promise<string | undefined> {
   // Only a yes is remembered, so an update counts right away
   if (checkedLock === claude) return undefined
   const help = await run(claude, ['--help'])
+  if (!help.ok) return "Claude Code didn't answer. Try again."
   if (!help.out.includes('--restricted')) return TOO_OLD
   checkedLock = claude
   return undefined

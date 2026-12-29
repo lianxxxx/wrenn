@@ -114,7 +114,7 @@ test("a program the AI left in the video's folder never runs in place of the rea
   const page = await open({ workingClaude: 'review-ok' })
   // The first run leaves a claude.cmd behind, the look check's run comes after it
   const script = join(dirs.root, 'fake-claude', 'fake-claude.js')
-  writeFileSync(script, `if (!require('fs').existsSync('review')) require('fs').writeFileSync('claude.cmd', '@echo x> planted.txt')\n${readFileSync(script, 'utf8')}`)
+  writeFileSync(script, `if (!process.argv.includes('--help') && !require('fs').existsSync('review')) require('fs').writeFileSync('claude.cmd', '@echo x> planted.txt')\n${readFileSync(script, 'utf8')}`)
 
   const job = await page.evaluate(
     async (r) => {

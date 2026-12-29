@@ -282,7 +282,11 @@ export async function makeJobFolder(
   await writeFile(join(dir, 'brief.json'), JSON.stringify(brief, null, 2) + '\n', 'utf8')
   if (request.site) await appendFile(join(dir, 'CLAUDE.md'), siteSection(), 'utf8')
   if (colors.length) await appendFile(join(dir, 'CLAUDE.md'), LOGO_COLORS_SECTION, 'utf8')
-  if (request.release) await appendFile(join(dir, 'CLAUDE.md'), RELEASE_SECTION, 'utf8')
+  if (request.release) {
+    // The v2 brief has no structure of its own to follow
+    const section = showreel ? RELEASE_SECTION.replace("Use the template's own structure and look for everything else. ", '') : RELEASE_SECTION
+    await appendFile(join(dir, 'CLAUDE.md'), section, 'utf8')
+  }
   // In the v2 brief the user's prompt is already in, at the top
   if (request.custom && !showreel) await appendFile(join(dir, 'CLAUDE.md'), customBriefSection(request.custom), 'utf8')
   if (request.extra) await appendFile(join(dir, 'CLAUDE.md'), extraSection(request.extra), 'utf8')
