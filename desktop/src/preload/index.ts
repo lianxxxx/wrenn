@@ -126,6 +126,16 @@ export type SiteGrab = {
 // The brand bits from the user's website that go into brief.json
 export type SiteBrand = { url: string; colors: string[]; fonts: string[] }
 
+// What Wrenn would copy from the user's project folder (main/projectFolder.ts)
+export type ProjectScan = {
+  count: number
+  bytes: number
+  kinds: Record<'styles' | 'code' | 'images' | 'fonts' | 'readme', number>
+  // Useful looking files that stay out because they may hold a secret
+  leftOut: number
+}
+export type PickedProject = ProjectScan & { folder: string; name: string }
+
 // Everything the template path collected
 export type JobRequest = {
   templateId: string
@@ -147,6 +157,8 @@ export type JobRequest = {
   site?: SiteBrand
   // From "GitHub release": the version and changes, so the video says what's new
   release?: ReleaseInfo
+  // The user's project folder, only one they picked in Wrenn's own window (pickProject)
+  projectFolder?: string
   // The voiceover. Missing means no voice (older screens don't send it).
   voice?: VoiceChoice
   // Only when voice is "own": real path of the recording (same file types as a song)
@@ -330,6 +342,10 @@ const api = {
   // Reads a public GitHub release (or a repo's latest) from GitHub's API: version and changes.
   // Rejects with a plain message.
   readRelease: (url: string): Promise<ReleaseInfo> => ipcRenderer.invoke('read-github-release', url),
+
+  // Opens a window to pick the user's project folder, and counts what would go to the AI.
+  // Undefined when they close it. Rejects with a plain message.
+  pickProject: (): Promise<PickedProject | undefined> => ipcRenderer.invoke('pick-project'),
 
   // Makes the job folder, runs Claude Code in it in the background, and starts waiting for it
   startJob: (request: JobRequest): Promise<{ jobId: string }> => ipcRenderer.invoke('start-job', request),

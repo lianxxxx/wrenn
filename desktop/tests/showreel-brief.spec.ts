@@ -83,7 +83,7 @@ test('looking: junk or missing hits, and a very short or long video, still give 
 
 test('an idea is one short plain line, and only the last 5 are kept', () => {
   expect(cleanIdea('  A bar\nbecomes <b>the logo</b>\u0007 ')).toBe('A bar becomes ‹b›the logo‹/b›')
-  expect(cleanIdea('x'.repeat(500))).toHaveLength(160)
+  expect(cleanIdea('x'.repeat(500))).toHaveLength(300)
   expect(cleanIdea(42)).toBe('')
   expect(cleanIdea('  ')).toBe('')
   const all = ['1', '2', '3', '4', '5', '6'].reduce<string[]>(addIdea, [])

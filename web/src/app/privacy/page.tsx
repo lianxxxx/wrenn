@@ -34,6 +34,12 @@ export default function PrivacyPage() {
           text, size, length and vibe). Wrenn deletes these folders after 7 days. Your original files are never
           moved or changed.
         </li>
+        <li>
+          If you pick your project folder, Wrenn copies only the files that show how your app looks: styles, page
+          code, pictures, fonts and the README. It skips .env files, keys, databases, exports, and any text file that
+          looks like it holds a password or key. You see how many files there are before anything is sent to the AI you
+          picked. No check is perfect, so don&apos;t pick a folder with secrets written into its page code.
+        </li>
       </ul>
 
       <h2>Claude or ChatGPT</h2>

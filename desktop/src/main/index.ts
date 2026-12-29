@@ -13,6 +13,7 @@ import { clearEditDraft, editDraftSaved, loadEditDraft, saveEditDraft } from './
 import { launchPackFolder, outputDir, listVideos, videoPathFor } from './library'
 import { makeLaunchPack } from './launchPack'
 import { readRelease } from './githubRelease'
+import { pickProject } from './pickProject'
 import { recordSiteDemo } from './siteDemo'
 import { getFfmpegPath } from './render/render'
 import { registerMediaHandler, registerMediaScheme } from './media'
@@ -138,6 +139,12 @@ handle('record-site-demo', (_event, url: unknown) => recordSiteDemo(url))
 
 // "GitHub release": the version and changes from GitHub's public API (see githubRelease.ts)
 handle('read-github-release', (_event, url: unknown) => readRelease(url))
+
+// "Your project folder" (see pickProject.ts and projectFolder.ts)
+handle('pick-project', (event) => {
+  const window = BrowserWindow.fromWebContents(event.sender)
+  return window ? pickProject(window) : undefined
+})
 
 // Video jobs (see jobs/). Progress goes back to the window that started the job.
 handle('start-job', (event, request: unknown) => startJob(event.sender, request))

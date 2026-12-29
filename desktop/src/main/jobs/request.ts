@@ -9,6 +9,7 @@ import { checkVoice } from '../audio/voiceJob'
 import { getCustomTemplate } from '../customTemplates'
 import { SIZES } from '../library'
 import { statPicked } from '../pickedFile'
+import { wasPicked } from '../pickProject'
 import { getSettings } from '../settings'
 import { AUDIO_EXTS, FONT_EXTS, MAX_ABOUT, MAX_EXTRA, MAX_SITE_URL, MAX_JOB_FILES, MAX_SHORT_TEXT, VIBES } from '../../shared/limits'
 import { isCustomTemplateId, rulesFor } from '../../shared/templates'
@@ -91,8 +92,9 @@ export async function checkRequest(input: unknown): Promise<CheckedRequest> {
     files.push({ path: f.path, role: f.role as JobRequest['files'][number]['role'] })
   }
   if (files.filter((f) => f.role === 'logo').length > 1) throw new Error('Add just one logo.')
+  if (r.projectFolder !== undefined && !wasPicked(r.projectFolder)) throw new Error('Pick your project folder again.')
   // What counts as "enough files" depends on the template
-  if (rules.needs === 'screens' && !files.some((f) => f.role === 'photo' || f.role === 'recording')) {
+  if (rules.needs === 'screens' && !r.projectFolder && !files.some((f) => f.role === 'photo' || f.role === 'recording')) {
     throw new Error('Add at least one screenshot or recording.')
   }
   if (rules.needs === 'logo' && !files.some((f) => f.role === 'logo')) throw new Error('Add your logo.')
@@ -165,6 +167,7 @@ export async function checkRequest(input: unknown): Promise<CheckedRequest> {
     site,
     // Optional, from "GitHub release": short plain lines only (shared/release.ts)
     release: cleanReleaseInfo(r.release) ?? undefined,
+    projectFolder: r.projectFolder as string | undefined,
     custom,
     ...voice,
     // Only with a voiceover to write down

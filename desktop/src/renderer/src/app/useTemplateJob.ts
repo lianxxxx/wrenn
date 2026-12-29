@@ -83,7 +83,7 @@ export function useTemplateJob({ templateDraft, setTemplateDraft, latest, lookCh
       // so the link alone is enough
       let draft = templateDraft
       const siteUrl = draft.siteUrl.trim()
-      const noScreens = draft.photos.length === 0 && draft.recordings.length === 0
+      const noScreens = draft.photos.length === 0 && draft.recordings.length === 0 && !draft.project
       if (rulesFor(draft.templateId).needs === 'screens' && noScreens && siteUrl) {
         setAutoGrabbing(true)
         const grab = await window.api.grabSite(siteUrl)
@@ -107,7 +107,8 @@ export function useTemplateJob({ templateDraft, setTemplateDraft, latest, lookCh
         ...draftVoice(draft),
         ...draftTalk(draft),
         ...(draft.site ? { site: draft.site } : {}),
-        ...(draft.release ? { release: draft.release } : {})
+        ...(draft.release ? { release: draft.release } : {}),
+        ...(draft.project ? { projectFolder: draft.project.folder } : {})
       }
       const { jobId } = await window.api.startJob(request)
       jobIdRef.current = jobId

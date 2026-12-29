@@ -4,6 +4,7 @@ import { StoppedNote } from '../components/CancelButton'
 import { FileDrop } from '../components/FileDrop'
 import { ScreenTitle } from '../components/ScreenTitle'
 import { SiteGrabber } from '../components/SiteGrabber'
+import { ProjectFolder } from '../components/ProjectFolder'
 import { ReleaseReader } from '../components/ReleaseReader'
 import { SubtitleOptions } from '../components/SubtitleOptions'
 import { TextArea } from '../components/TextArea'
@@ -24,6 +25,8 @@ import { rulesFor } from '../../../shared/templates'
 
 type Props = {
   draft: TemplateDraft
+  // Who gets the files, for the project folder's note
+  aiName: string
   onChange: (changes: Partial<TemplateDraft>) => void
   // "Grab from my site" finished: add its files, colors and fonts to the draft
   onSiteGrabbed: (grab: SiteGrab) => void
@@ -44,7 +47,7 @@ type Props = {
 }
 
 // Step 3 of the template path: your files and a few words.
-export function TemplateUpload({ draft, onChange, onSiteGrabbed, onDemoRecorded, onReleaseRead, onBack, onGenerate, starting, grabbing = false, error, stopped = false }: Props) {
+export function TemplateUpload({ draft, aiName, onChange, onSiteGrabbed, onDemoRecorded, onReleaseRead, onBack, onGenerate, starting, grabbing = false, error, stopped = false }: Props) {
   // What this template needs: screenshots, a logo, or the user's own words
   const { needs } = rulesFor(draft.templateId)
   // Read once when the screen opens. It never changes after, so clearing the box doesn't snap it shut.
@@ -54,7 +57,7 @@ export function TemplateUpload({ draft, onChange, onSiteGrabbed, onDemoRecorded,
   const hasLink = looksLikeSite(draft.siteUrl)
   const hasMain =
     needs === 'screens'
-      ? draft.photos.length > 0 || draft.recordings.length > 0 || hasLink
+      ? draft.photos.length > 0 || draft.recordings.length > 0 || hasLink || draft.project !== undefined
       : needs === 'logo'
         ? draft.logo.length > 0
         : needs === 'talk'
@@ -66,7 +69,7 @@ export function TemplateUpload({ draft, onChange, onSiteGrabbed, onDemoRecorded,
   // Says exactly what's missing. For "screens", a logo or font alone doesn't count.
   const mainMissing =
     needs === 'screens'
-      ? 'your website link, a screenshot or a recording'
+      ? 'your website link, a project folder, a screenshot or a recording'
       : needs === 'logo'
         ? 'your logo'
         : needs === 'talk'
@@ -165,6 +168,12 @@ export function TemplateUpload({ draft, onChange, onSiteGrabbed, onDemoRecorded,
           onClearSite={() => onChange({ site: undefined })}
           onDemo={needs === 'screens' ? onDemoRecorded : undefined}
         />
+        <ProjectFolder
+          aiName={aiName}
+          project={draft.project}
+          onPick={(project) => onChange({ project })}
+          onClear={() => onChange({ project: undefined })}
+        />
         <ReleaseReader
           url={draft.releaseUrl}
           onUrl={(releaseUrl) => onChange({ releaseUrl })}
@@ -194,7 +203,7 @@ export function TemplateUpload({ draft, onChange, onSiteGrabbed, onDemoRecorded,
         {needs === 'screens' && (
           <>
             <FileDrop
-              label={hasLink ? 'Photos and screenshots (optional)' : 'Photos and screenshots'}
+              label={hasLink || draft.project ? 'Photos and screenshots (optional)' : 'Photos and screenshots'}
               hint={hasLink ? 'Wrenn takes screenshots of your website. Add your own too if you like.' : undefined}
               accept="image/*"
               multiple

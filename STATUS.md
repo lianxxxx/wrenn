@@ -17,7 +17,15 @@ Work happens in the worktree `Projects/wrenn-v2`, branch `dev`, one branch per s
 
 ## Now
 
-- Step 2: put the new brief in the app (branch `feat/v2-brief`).
+Paused on 2026-12-29 (Lian had to go). Everything is on branch `feat/v2-brief`, not merged into `dev` yet, nothing pushed.
+
+- Step 2: built and reviewed once. Trackr and elyu videos came out of the real app and look good and different
+  (`wrenn-v2-proof/step2`). Left to do, in order:
+  1. Keep the computer awake while a video is made (Electron `powerSaveBlocker`). The laptop slept in the middle of
+     the g-track video, then the app closed, so that video never came out. Its scene is fine.
+  2. Make the g-track video again: `node tools/app.mjs gtrack runs/ideas-2.json` in `wrenn-v2-proof`.
+  3. Check the free AI in the real app, screenshots of Settings in light and dark, `/ponytail-review`, LEARN.md, merge.
+- Step 3 (project folder): built on the same branch, its tests pass. Not reviewed yet, no screenshots looked at yet.
 
 ## Blocked
 
@@ -29,7 +37,7 @@ Work happens in the worktree `Projects/wrenn-v2`, branch `dev`, one branch per s
 
 ## Full videos made (limit 20)
 
-3
+5 finished, plus g-track that was cut off halfway (count it: 6)
 
 ## Found on the way
 

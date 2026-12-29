@@ -6,7 +6,7 @@ import { readJsonFile, writeJsonFile } from '../jsonFile'
 import { asUserText } from './userText'
 
 const KEEP = 5
-const MAX_LETTERS = 160
+const MAX_LETTERS = 300
 
 // The AI wrote it, so: one line, plain text, not too long
 export function cleanIdea(value: unknown): string {

@@ -1,13 +1,13 @@
 // Shared types and the fixed lists the screens use (sizes, templates, vibes).
 // Types the main process also uses come from the preload (the contract), so both sides agree.
-import type { EditLook, EditProbe, EditRequest, GrabbedFile, JobRequest, MusicChoice, ReleaseInfo, SiteBrand, SiteGrab, SizeId, VideoInfo, VoiceChoice } from '../../preload'
+import type { EditLook, EditProbe, EditRequest, GrabbedFile, JobRequest, MusicChoice, PickedProject, ReleaseInfo, SiteBrand, SiteGrab, SizeId, VideoInfo, VoiceChoice } from '../../preload'
 import { AUDIO_EXTS } from '../../shared/limits'
 import { DEFAULT_SUBTITLES, type SubtitleSettings } from '../../shared/subtitles'
 import { textClipFrom, type AudioClip, type TextClip, type Timeline } from '../../shared/timeline'
 import { rulesFor } from '../../shared/templates'
 import { AI_VOICES, DEFAULT_AI_VOICE, type AiVoiceId } from '../../shared/voices'
 
-export type { CustomTemplate, EditEvent, EditLook, EditProbe, EditRequest, EditSounds, GrabbedFile, JobEvent, JobRequest, MusicChoice, NewCustomTemplate, ReleaseInfo, Settings, VoiceChoice, SiteBrand, SiteGrab, SizeId, VideoInfo } from '../../preload'
+export type { CustomTemplate, EditEvent, EditLook, EditProbe, EditRequest, EditSounds, GrabbedFile, JobEvent, JobRequest, MusicChoice, NewCustomTemplate, PickedProject, ReleaseInfo, Settings, VoiceChoice, SiteBrand, SiteGrab, SizeId, VideoInfo } from '../../preload'
 
 export type Size = {
   id: SizeId
@@ -172,6 +172,8 @@ export type TemplateDraft = {
   // The link typed in "GitHub release", and the version and changes it found
   releaseUrl: string
   release?: ReleaseInfo
+  // "Your project folder", and what Wrenn would copy from it
+  project?: PickedProject
   // "Talk + subtitles" only: one video of the user talking, or one voice recording,
   // how the subtitles look, and "Add a little motion"
   talkFile: File[]

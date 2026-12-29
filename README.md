@@ -66,6 +66,7 @@ Wrenn doesn't update itself on a Mac yet. To get a new version, download the new
 - Wrenn has no account, no server and no tracking. Your videos are saved on your computer.
 - Your ElevenLabs key is saved encrypted on your computer, using your computer's own protection (Windows' protection, or the Keychain on a Mac).
 - Your screenshots, logo and details go to the AI you picked (Claude, ChatGPT, or OpenRouter or Gemini if you picked Free), because it needs them to build the video. Claude Code only gets file tools, inside the folder Wrenn makes for that video. Codex runs in its own sandbox, so it can only change files in that folder.
+- If you pick your project folder, Wrenn copies only the files that show how your app looks (styles, page code, pictures, fonts and the README), and shows you how many before anything is sent. It skips `.env` files, keys, databases, exports, and any text file that looks like it holds a password or key. Your folder is never changed. No check is perfect, so don't pick a folder with secrets written into its page code.
 - If you pick the ElevenLabs song option, Wrenn sends ElevenLabs a short description of the music (the vibe and the length). Your files are never sent there.
 
 ## For developers
