@@ -12,11 +12,12 @@ Work happens in the worktree `Projects/wrenn-v2`, branch `dev`, one branch per s
   One test (`edit-ai-voice.spec.ts:68`) failed on its first try because Electron would not start, then passed.
   Web lint, build and typecheck pass (typecheck needs a build first).
 
+- Step 1: Lian likes New (1.mp4) and Direct (3.mp4) both, so New ties with Direct. Now (2.mp4) lost. The blind reviewer
+  put Direct slightly ahead of New, and both far ahead of Now. Files, brief and scripts: `Projects/wrenn-v2-proof`.
+
 ## Now
 
-- Step 1: the three Trackr videos are made and a blind reviewer scored them. Waiting for Lian to pick (the only stop).
-  Everything is in `Projects/wrenn-v2-proof`: videos `1.mp4` to `3.mp4`, the key in `answer.txt`, the new brief in
-  `new-template/CLAUDE.md`, the scripts in `tools/`. Times: Direct 21 min, Now 5 min, New 25 min.
+- Step 2: put the new brief in the app (branch `feat/v2-brief`).
 
 ## Blocked
 
@@ -24,7 +25,6 @@ Work happens in the worktree `Projects/wrenn-v2`, branch `dev`, one branch per s
 
 ## Needs Lian
 
-- Watch `1.mp4`, `2.mp4` and `3.mp4`: which one do you like most, and what still looks ugly?
 - The main folder has files that are not saved in git (`.claude/seo.json`, `docs/seo/`). Left alone.
 
 ## Full videos made (limit 20)
