@@ -41,7 +41,7 @@ motion-app/
 
 - Lian generates brand images herself (mascot, logo, app icon). Do NOT generate or draw these. If a task needs them and they're missing, ask her for the files and use a clearly marked placeholder meanwhile.
 
-- Stay inside the folder your task is about. Do not edit `web/` when working on `desktop/`, and vice versa.
+- Stay inside the folder your task is about. Do not edit `web/` when working on `desktop/`, and vice versa. Exception (Lian, v2): one task may touch both when a step of the v2 plan says so.
 - One task per session. If the task grows, stop and say so.
 - Local-first: no servers, no hosted database, no telemetry.
 - Ask before adding a new dependency. Prefer small, well-known packages.
@@ -54,8 +54,8 @@ motion-app/
 
 - Use the Superpowers workflow for features: brainstorm, write a plan, work in a worktree, test first (TDD), then review.
 - Keep plans short and in plain words. Lian is learning, so explain the why behind each step, not just the what.
-- Ask Lian to approve the plan before writing code.
-- Do not use Ponytail in this repo.
+- Ask Lian to approve the plan before writing code. Exception (Lian, v2): the v2 plan she gave is already approved, so do not ask again for its steps.
+- Ponytail is allowed since v2. Use it on new and changed code only. Do not rewrite working code just to make it shorter.
 
 ## Design skills and tools
 

@@ -21,7 +21,7 @@ Install at the repo root and COMMIT `.claude/skills` so every Orca worktree gets
 - [x] Superpowers (senior engineer workflow: brainstorm, plan, worktrees, TDD, review). Install this FIRST
   `/plugin marketplace add obra/superpowers-marketplace`
   `/plugin install superpowers@superpowers-marketplace`
-  Then restart Claude Code. Do NOT install Ponytail in this repo (it conflicts with Superpowers' tests and structure)
+  Then restart Claude Code. Ponytail was not allowed here at first. Since v2 it is (Lian, 2026-12-29), on new and changed code only
 
 - [x] Impeccable (design rules, anti-slop, `/impeccable audit`, `/impeccable critique`)
   `npx -y skills add pbakaus/impeccable --skill impeccable --agent claude-code`
