@@ -14,7 +14,9 @@ Work happens in the worktree `Projects/wrenn-v2`, branch `dev`, one branch per s
 
 ## Now
 
-- Step 1: three Trackr videos to compare.
+- Step 1: the three Trackr videos are made and a blind reviewer scored them. Waiting for Lian to pick (the only stop).
+  Everything is in `Projects/wrenn-v2-proof`: videos `1.mp4` to `3.mp4`, the key in `answer.txt`, the new brief in
+  `new-template/CLAUDE.md`, the scripts in `tools/`. Times: Direct 21 min, Now 5 min, New 25 min.
 
 ## Blocked
 
@@ -22,11 +24,12 @@ Work happens in the worktree `Projects/wrenn-v2`, branch `dev`, one branch per s
 
 ## Needs Lian
 
+- Watch `1.mp4`, `2.mp4` and `3.mp4`: which one do you like most, and what still looks ugly?
 - The main folder has files that are not saved in git (`.claude/seo.json`, `docs/seo/`). Left alone.
 
 ## Full videos made (limit 20)
 
-0
+3
 
 ## Found on the way
 
