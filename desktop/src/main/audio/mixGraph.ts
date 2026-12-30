@@ -43,6 +43,8 @@ export type MixArgsOptions = {
 // the video, so it stays up front and the effects sit just on top of it.
 const MUSIC_VOLUME = 0.7
 const SFX_VOLUME = 0.6
+// Pops and clicks are files as loud as an impact, and there are many of them: they sit under the music
+const SMALL_SFX = 0.3
 // With a voice, the voice leads: music and effects step back
 const MUSIC_UNDER_VOICE = 0.45
 const SFX_UNDER_VOICE = 0.4
@@ -140,7 +142,7 @@ export function buildMixArgs(o: MixArgsOptions): string[] | null {
     // Cut the beginning off if it would start before 0 s (checked above that enough is left)
     const trim = delay < 0 ? `atrim=start=${sec(-delay)},asetpts=PTS-STARTPTS,` : ''
     const delayMs = Math.round(Math.max(0, delay) * 1000)
-    filters.push(`[${next}:a]${FORMAT},${trim}volume=${sfxVolume},adelay=${delayMs}:all=1[s${i}]`)
+    filters.push(`[${next}:a]${FORMAT},${trim}volume=${sec(file.type === 'pop' || file.type === 'click' ? sfxVolume * SMALL_SFX : sfxVolume)},adelay=${delayMs}:all=1[s${i}]`)
     sfxLabels.push(`[s${i}]`)
     next++
   })
