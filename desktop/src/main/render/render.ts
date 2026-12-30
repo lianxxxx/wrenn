@@ -106,6 +106,8 @@ function startFfmpeg(info: SceneInfo, outFile: string) {
     '-c:v', 'libx264',
     '-preset', 'medium',
     '-crf', '18',
+    // Film grain can make a 15 second video 100 MB. This limit only touches videos like that.
+    '-maxrate', '16M', '-bufsize', '32M',
     // The scene's real colors on every screen (colors.ts)
     '-vf', TO_BT709,
     ...BT709_TAGS,

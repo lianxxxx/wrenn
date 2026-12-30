@@ -267,12 +267,12 @@ test('template path: options, music choices and the upload step', async () => {
   await expect(page.getByText('Photos and screenshots')).toBeVisible()
   await expect(page.getByText('Fonts (optional)')).toBeVisible()
   await expect(page.getByLabel('What does it do? (optional)')).toBeVisible()
-  await expect(page.getByText('Add your brand name and your website link, a screenshot or a recording.')).toBeVisible()
+  await expect(page.getByText('Add your brand name and your website link, a project folder, a screenshot or a recording.')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Make my video' })).toBeDisabled()
 
   // A brand name alone isn't enough
   await page.getByLabel('Brand name').fill('Test Brand')
-  await expect(page.getByText('Add your website link, a screenshot or a recording.')).toBeVisible()
+  await expect(page.getByText('Add your website link, a project folder, a screenshot or a recording.')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Make my video' })).toBeDisabled()
 })
 

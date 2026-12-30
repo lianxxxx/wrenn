@@ -24,6 +24,8 @@ export function burnArgs(o: BurnCommand): string[] {
     '-c:v', 'libx264',
     '-preset', 'medium',
     '-crf', '18',
+    // Same limit as the render (render/render.ts)
+    '-maxrate', '16M', '-bufsize', '32M',
     ...BT709_TAGS,
     '-c:a', 'copy',
     '-movflags', '+faststart',

@@ -12,7 +12,7 @@ import { subtitleFontsDir } from '../subtitles'
 import { filterPath } from '../subtitles/ass'
 
 import type { RunningJob } from './job'
-import { lookPlan } from './lookPlan'
+import { type LookPlan, lookPlan } from './lookPlan'
 
 const QUESTION = `You made the video in \`scene/\`. Wrenn opened it and took these pictures:
 
@@ -66,7 +66,7 @@ async function soundHits(sceneDir: string): Promise<unknown> {
   }
 }
 
-async function drawSheets(job: RunningJob, plan: ReturnType<typeof lookPlan>, stills: string, review: string): Promise<void> {
+async function drawSheets(job: RunningJob, plan: LookPlan, stills: string, review: string): Promise<void> {
   const still = (t: number): string => join(stills, `${t.toFixed(1)}s.png`)
   const { width, height } = SIZE_PX[job.size]
   // Small enough for the AI to see the sheet sharp (about 1600 px wide), big enough to judge
