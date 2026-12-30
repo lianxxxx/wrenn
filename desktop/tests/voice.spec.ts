@@ -192,6 +192,7 @@ test.describe('the ffmpeg commands', () => {
     // Small sounds sit under the rest
     expect(graph).toContain('volume=0.120,adelay=2000:all=1[s0]')
     expect(graph).toContain('volume=0.400,adelay=4000:all=1[s1]')
+    expect(graph).toContain('[ducked][vmix][sfx]amix=inputs=3')
   })
 
   test('nothing to add gives no command, and without a voice nothing changes', () => {
