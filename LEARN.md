@@ -79,3 +79,29 @@ Isang bahagi bawat step. Sabihin mo lang "quiz me" at isa-isa kong itatanong ang
 1. Baka nabago ang file pagkatapos mong pumili. Kung ano ang na-check, iyon mismo ang kinokopya.
 2. Ang link ay puwedeng tumuro sa labas ng project, kaya puwedeng makuha ang files na hindi mo pinili.
 3. Hindi iyon project. Maraming personal na files doon, gaya ng ID o bank statement.
+
+## Step 4: Tatlong idea muna
+
+**Ano ang ginawa:** Bago gawin ang buong video, gumagawa muna ang AI ng 3 magkakaibang idea, may isang totoong frame bawat isa. Pipili ka, o "Pick for me", o "Show 3 new ones" nang isang beses. Puwede ring i-skip, at puwedeng patayin sa Settings.
+
+**3 files na dapat kilalanin** (nasa `desktop/`):
+
+- `src/main/jobs/ideasFirst.ts`: ang buong usapan. Gawa ng ideas, tanong sa user, tapos isulat ang napili sa brief.
+- `src/main/jobs/ideasText.ts`: ang utos sa AI, at ang paglilinis ng sagot niya.
+- `src/renderer/src/screens/PickIdea.tsx`: ang screen kung saan ka pumipili.
+
+**Pinakamahirap na desisyon:** Isang frame lang bawat idea, hindi maikling video. Mga 3 minutes lang ito at kitang-kita na ang pagkakaiba. Kung mini video, tatlong beses ang hintay at gastos sa plan.
+
+**Ano ang puwedeng masira:** Naghihintay ang Wrenn ng sagot mo. Kung nag-crash ang screen habang naghihintay, walang sasagot. Kaya siya na ang pumipili kapag ganoon, para may video ka pa rin.
+
+**Mga tanong:**
+
+1. Ano ang mangyayari kapag pumalya ang paggawa ng ideas?
+2. Bakit bagong folder ang gamit ng ikalawang tatlo?
+3. Bakit nililinis ang pangalan ng idea bago ipakita?
+
+**Mga sagot:**
+
+1. Diretso na sa video, walang ideas. Hindi puwedeng mawala ang video dahil lang sa dagdag na feature.
+2. Para buo pa ang unang tatlo kung pumalya ang bago.
+3. Galing iyon sa AI, at nakabasa ang AI ng files at website. Content lang dapat iyon, hindi code o utos.

@@ -14,13 +14,14 @@ import { readJsonFile, writeJsonFile } from './jsonFile'
 import { saveQueue } from './saveQueue'
 import { CLAUDE_FALLBACK_MODEL, DEFAULT_MODEL, isAiId, isFreeProvider, isModelFor } from '../shared/models'
 
-// No AI saved yet: Claude, on its best model. The look check and the watermark start on.
+// No AI saved yet: Claude, on its best model. The look check, the ideas and the watermark start on.
 const DEFAULTS: Settings = {
   setupDone: false,
   voiceoverKey: '',
   ai: 'claude',
   model: DEFAULT_MODEL.claude,
   lookCheck: true,
+  ideasFirst: true,
   watermark: true,
   freeProvider: 'openrouter',
   openrouterKey: '',
@@ -40,6 +41,7 @@ type SettingsFile = {
   model?: string
   otherModels?: unknown
   lookCheck?: boolean
+  ideasFirst?: boolean
   watermark?: boolean
   freeProvider?: string
 } & Partial<Record<KeyField | `${KeyField}Encrypted`, string>>
@@ -103,6 +105,7 @@ async function load(): Promise<Settings> {
     otherModels: knownModels(file.otherModels),
     // Missing in settings from before the look check: on
     lookCheck: typeof file.lookCheck === 'boolean' ? file.lookCheck : DEFAULTS.lookCheck,
+    ideasFirst: typeof file.ideasFirst === 'boolean' ? file.ideasFirst : DEFAULTS.ideasFirst,
     watermark: typeof file.watermark === 'boolean' ? file.watermark : DEFAULTS.watermark,
     freeProvider: isFreeProvider(file.freeProvider) ? file.freeProvider : DEFAULTS.freeProvider,
     openrouterKey: await decryptKey(file, 'openrouterKey'),
@@ -137,6 +140,7 @@ function cleanChanges(changes: unknown, current: Settings): Partial<Settings> {
   const input = changes as Record<string, unknown>
   if (typeof input.setupDone === 'boolean') clean.setupDone = input.setupDone
   if (typeof input.lookCheck === 'boolean') clean.lookCheck = input.lookCheck
+  if (typeof input.ideasFirst === 'boolean') clean.ideasFirst = input.ideasFirst
   if (typeof input.watermark === 'boolean') clean.watermark = input.watermark
   if (isAiId(input.ai)) clean.ai = input.ai
   if (isFreeProvider(input.freeProvider)) clean.freeProvider = input.freeProvider
@@ -165,6 +169,7 @@ async function writeSettings(settings: Settings): Promise<void> {
     model: settings.model,
     otherModels: settings.otherModels,
     lookCheck: settings.lookCheck,
+    ideasFirst: settings.ideasFirst,
     watermark: settings.watermark,
     freeProvider: settings.freeProvider
   }

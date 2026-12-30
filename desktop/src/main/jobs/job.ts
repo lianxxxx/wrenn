@@ -2,7 +2,7 @@
 
 import { powerSaveBlocker, type WebContents } from 'electron'
 
-import type { JobEvent, JobRequest, MusicChoice, SizeId } from '../../preload'
+import type { IdeaChoice, JobEvent, JobRequest, MusicChoice, SizeId } from '../../preload'
 import type { AiHelper, AiRun } from '../ai'
 import { estimate, type EtaStage, type SoundKind, type StageTimes } from '../eta'
 import { notifyJobEnd } from '../notify'
@@ -60,6 +60,11 @@ export type RunningJob = {
   // Made with the v2 brief (showreelBrief.ts): up to 3 looking rounds, and its idea is remembered
   showreel: boolean
   idea?: string
+  // "Three ideas first" (ideasFirst.ts): on for this job, what to do with the user's tap, and
+  // whether they already asked for 3 new ones
+  ideasFirst: boolean
+  ideaChoice?: (choice: IdeaChoice) => void
+  askedForNewIdeas?: boolean
   // Shown on the Done screen when the plan didn't have the picked model
   modelNote?: string
   // The Wrenn logo on the last second (from Settings when it started)

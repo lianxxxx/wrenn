@@ -3,12 +3,12 @@
 import { cp, rm } from 'fs/promises'
 import { join } from 'path'
 
+import { SHOWREEL_REVIEW_PROMPT } from '../ai/review'
 import { renderStills } from '../render/render'
-import { sleep } from '../sleep'
 import { stillTimes } from '../stillTimes'
 
-import { POLL_MS, type RunningJob, send } from './job'
-import { type DoneFile, stopAi, readDone, waitForAiToStop } from './aiRun'
+import { type RunningJob, send } from './job'
+import { runAgain, waitForAiToStop } from './aiRun'
 import { cleanIdea } from './ideas'
 import { takeLookPictures } from './lookPictures'
 
@@ -17,43 +17,6 @@ const REVIEW_TIME_LIMIT_MS = 8 * 60 * 1000
 // The v2 brief: a round may rebuild a whole scene, so it gets longer
 const ROUND_TIME_LIMIT_MS = 15 * 60 * 1000
 const MAX_ROUNDS = 3
-
-// Runs the AI again with a review prompt (ai/review.ts). It looks at the pictures in review/, edits
-// the scene and writes done.json again. Resolves with that file only when it says ok: true.
-// Undefined when it stops without one, says ok: false, or takes too long.
-async function runReview(job: RunningJob): Promise<DoneFile | undefined> {
-  const { helper } = job
-  const exe = await helper.find()
-  // Cancelled while Wrenn was getting ready: never start an AI that nobody will stop
-  if (!exe || job.abort.signal.aborted) return undefined
-
-  // Nobody shows its steps: the screen already says "Checking how it looks"
-  const run = helper.start(exe, { dir: job.dir, model: job.model, review: true, showreel: job.showreel, onActivity: () => undefined })
-  job.ai = run
-  let exitedAt: number | undefined
-  void run.ended.then(() => {
-    exitedAt = Date.now()
-    if (job.ai === run) job.ai = undefined
-  })
-
-  const startedAt = Date.now()
-  for (;;) {
-    await sleep(POLL_MS)
-    if (job.abort.signal.aborted) return undefined
-    const done = await readDone(job)
-    if (done) {
-      await waitForAiToStop(job)
-      return done.ok === true ? done : undefined
-    }
-    // Stopped without done.json (a moment's grace, like the first run)
-    if (exitedAt !== undefined && Date.now() - exitedAt > POLL_MS + 500) return undefined
-    if (Date.now() - startedAt > (job.showreel ? ROUND_TIME_LIMIT_MS : REVIEW_TIME_LIMIT_MS)) {
-      console.error(`The look check took too long for job ${job.id}, using the version from before it`)
-      stopAi(job)
-      return undefined
-    }
-  }
-}
 
 // Puts back the scene from before the look check
 export async function restoreFirstVersion(job: RunningJob): Promise<void> {
@@ -86,7 +49,7 @@ export async function checkTheLook(job: RunningJob): Promise<void> {
     })
     // The AI writes done.json again when it's finished
     await rm(join(job.dir, 'done.json'), { force: true })
-    if (await runReview(job)) return
+    if (await runAgain(job, undefined, REVIEW_TIME_LIMIT_MS)) return
     if (job.abort.signal.aborted) return
     console.warn(`The look check didn't finish for job ${job.id}, rendering the first version`)
   } catch (error) {
@@ -110,7 +73,7 @@ async function lookingRounds(job: RunningJob): Promise<void> {
       if (opens) await keepVersion(job)
       // The AI writes done.json again when it's finished
       await rm(join(job.dir, 'done.json'), { force: true })
-      const done = await runReview(job)
+      const done = await runAgain(job, SHOWREEL_REVIEW_PROMPT, ROUND_TIME_LIMIT_MS)
       if (job.abort.signal.aborted) return
       if (!done) {
         console.warn(`Looking round ${round} didn't finish for job ${job.id}, using the last good version`)

@@ -15,3 +15,7 @@ export function jobEndMessage(ok: boolean, brandName: string): { title: string; 
     ? { title: 'Your video is ready', body: `Your ${brandName} video is saved in Videos\\Wrenn.` }
     : { title: "Your video didn't finish", body: 'Open Wrenn to see what happened and try again.' }
 }
+
+export function ideasMessage(brandName: string): { title: string; body: string } {
+  return { title: 'Pick your favorite', body: `3 ideas for your ${brandName} video are ready.` }
+}

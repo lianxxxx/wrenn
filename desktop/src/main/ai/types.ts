@@ -49,8 +49,8 @@ export type AiRunOptions = {
   model: string
   // true: the look check run (review.ts), false: the first run that makes the video
   review: boolean
-  // The look rounds of the v2 brief (review/LOOK.md says what to do). Only with review: true.
-  showreel?: boolean
+  // Only with review: true, for Claude Code and Codex: another line than the usual look check's (review.ts)
+  prompt?: string
   // What the AI is doing right now, in plain words, for the progress screen
   onActivity: (text: string) => void
 }

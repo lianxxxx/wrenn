@@ -31,6 +31,7 @@ import { EditUpload } from './screens/EditUpload'
 import { Editor } from './screens/Editor'
 import { Generating } from './screens/Generating'
 import { Home } from './screens/Home'
+import { PickIdea } from './screens/PickIdea'
 import { Settings } from './screens/Settings'
 import { Setup } from './screens/Setup'
 import { TemplateOptions } from './screens/TemplateOptions'
@@ -83,7 +84,7 @@ function App() {
   const { settings, setSettings, saveSettings } = useSettings((loaded) => setScreen(loaded.setupDone ? 'home' : 'setup'))
   const { videos, refreshVideos } = useVideos(screen === 'home' || screen === 'videos')
   const { customTemplates, setCustomTemplates, customForm, setCustomForm } = useCustomTemplates()
-  const { jobEvent, starting, startingRef, startError, setStartError, autoGrabbing, startTemplateJob, leaveJob, cancelJob } = useTemplateJob({
+  const { jobEvent, starting, startingRef, startError, setStartError, autoGrabbing, startTemplateJob, leaveJob, cancelJob, pickIdea } = useTemplateJob({
     templateDraft,
     setTemplateDraft,
     latest,
@@ -157,6 +158,9 @@ function App() {
     setScreen('home')
   }
 
+  // "Three ideas first": waiting for the ideas, or picking one
+  const ideasStage = jobEvent?.stage === 'making-ideas' || jobEvent?.stage === 'pick-idea' ? jobEvent.stage : ''
+
   // Move keyboard focus to the new screen, so keyboard and screen reader users know it changed
   const mainRef = useRef<HTMLElement>(null)
   // Each new screen also starts at the top, with the logo in view. preventScroll stops
@@ -164,7 +168,7 @@ function App() {
   useEffect(() => {
     window.scrollTo(0, 0)
     mainRef.current?.focus({ preventScroll: true })
-  }, [screen])
+  }, [screen, ideasStage])
 
   // Tiny blank moment while the settings file loads
   if (!settings) return <div className="min-h-screen" aria-busy="true" />
@@ -347,7 +351,11 @@ function App() {
             />
           )}
   
-          {screen === 'generating' && jobEvent && (
+          {screen === 'generating' && jobEvent && ideasStage && (
+            <PickIdea key={jobEvent.stage} event={jobEvent} onChoose={pickIdea} onCancel={cancelJob} />
+          )}
+
+          {screen === 'generating' && jobEvent && !ideasStage && (
             <Generating
               event={jobEvent}
               onCancel={cancelJob}
@@ -388,6 +396,8 @@ function App() {
               model={settings.model}
               onChangeAi={(ai) => saveSettings({ ai })}
               onChangeModel={(model) => saveSettings({ model })}
+              ideasFirst={settings.ideasFirst}
+              onChangeIdeasFirst={(ideasFirst) => saveSettings({ ideasFirst })}
               lookCheck={settings.lookCheck}
               onChangeLookCheck={(lookCheck) => saveSettings({ lookCheck })}
               watermark={settings.watermark}

@@ -15,3 +15,7 @@ export const REVIEW_PROMPT =
 // review/LOOK.md (jobs/lookCheck.ts writes it), so this line stays short.
 export const SHOWREEL_REVIEW_PROMPT =
   'Read CLAUDE.md first, all of it: it is the brief for the video in scene/. Then read review/LOOK.md and do what it says.'
+
+// "Three ideas first": the same, with what to do in IDEAS.md (jobs/ideasText.ts)
+export const IDEAS_PROMPT =
+  'Read CLAUDE.md first, all of it: it is the brief for a video. Then read IDEAS.md and do only what it says.'
