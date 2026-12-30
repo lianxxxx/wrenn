@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Button } from '../components/Button'
 import { CancelButton } from '../components/CancelButton'
 import { ScreenTitle } from '../components/ScreenTitle'
@@ -21,6 +21,9 @@ export function PickIdea({ event, onChoose, onCancel }: Props) {
     onChoose(choice)
   }
   const { ideas } = event
+  // Filled in after the screen is there, so screen readers say it
+  const [said, setSaid] = useState('')
+  useEffect(() => setSaid(ideas ? '3 ideas are ready. Pick one.' : ''), [ideas])
 
   if (!ideas) {
     return (
@@ -42,8 +45,12 @@ export function PickIdea({ event, onChoose, onCancel }: Props) {
 
   return (
     <div className="mx-auto w-full max-w-[1080px]">
+      <p className="sr-only" role="status">
+        {said}
+      </p>
       <ScreenTitle title="Pick your favorite" sub="Each one is a frame from a different video. Wrenn makes the one you pick." />
-      <ul className="grid grid-cols-3 gap-lg">
+      {/* Each card is as wide as its picture, and the pictures leave room for the buttons below */}
+      <ul className="grid grid-cols-[repeat(3,minmax(0,max-content))] justify-center gap-lg">
         {ideas.map(({ name, idea, picture }, i) => (
           <li key={i}>
             <button
@@ -53,8 +60,8 @@ export function PickIdea({ event, onChoose, onCancel }: Props) {
               disabled={chosen}
               className="flex h-full w-full cursor-pointer flex-col overflow-hidden rounded-lg border-2 border-line bg-card text-left transition-colors duration-150 hover:border-navy focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-teal disabled:cursor-default"
             >
-              <img src={picture} alt="" className="w-full border-b-2 border-line" />
-              <span className="flex flex-col gap-xs p-md">
+              <img src={picture} alt="" className="max-h-[max(300px,46vh)] max-w-full border-b-2 border-line" />
+              <span className="flex w-0 min-w-full flex-col gap-xs p-md">
                 <span className="font-display text-xl leading-tight text-navy">{name}</span>
                 <span className="text-[0.9375rem] font-medium text-navy-body">{idea}</span>
               </span>

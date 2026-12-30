@@ -20,17 +20,24 @@ import { cleanIdeas, ideaPage, ideasText } from './ideasText'
 const IDEAS_TIME_LIMIT_MS = 15 * 60 * 1000
 
 export async function chooseIdea(job: RunningJob): Promise<void> {
+  // "Skip" stops the AI and the pictures, but not the job
+  const skip = new AbortController()
+  // The window closed or its page crashed, so nobody can answer: make the video anyway, like before
+  const gone = new AbortController()
+  const leave = (): void => gone.abort()
+  job.sender.once('destroyed', leave)
+  job.sender.once('render-process-gone', leave)
   try {
-    let ideas = await makeIdeas(job, [])
+    let ideas = await makeIdeas(job, [], skip)
     for (;;) {
-      if (!ideas || job.abort.signal.aborted) return
-      const choice = await askTheUser(job, ideas)
+      if (!ideas || skip.signal.aborted || job.abort.signal.aborted) return
+      const choice = await askTheUser(job, ideas, gone.signal)
       if (choice === 'skip' || job.abort.signal.aborted) return
       if (choice === 'new' && !job.askedForNewIdeas) {
         job.askedForNewIdeas = true
         // The second try didn't work out: the first 3 are still there to pick from
         const first = ideas
-        ideas = (await makeIdeas(job, first).catch(() => undefined)) ?? first
+        ideas = (await makeIdeas(job, first, skip).catch(() => undefined)) ?? first
         continue
       }
       // "Pick for me": the AI puts its strongest idea first
@@ -41,15 +48,17 @@ export async function chooseIdea(job: RunningJob): Promise<void> {
     if (!job.abort.signal.aborted) console.warn(`The ideas didn't work out for job ${job.id}, making the video without them:`, error)
   } finally {
     job.ideaChoice = undefined
+    if (!job.sender.isDestroyed()) {
+      job.sender.off('destroyed', leave)
+      job.sender.off('render-process-gone', leave)
+    }
     for (const file of ['done.json', 'ideas.json', 'IDEAS.md']) await rm(join(job.dir, file), { force: true }).catch(() => undefined)
   }
 }
 
 // Undefined when the user skipped, or the AI didn't get there
-async function makeIdeas(job: RunningJob, seen: VideoIdea[]): Promise<VideoIdea[] | undefined> {
+async function makeIdeas(job: RunningJob, seen: VideoIdea[], skip: AbortController): Promise<VideoIdea[] | undefined> {
   const { width, height } = SIZE_PX[job.size]
-  // "Skip" stops the AI and the pictures, but not the job
-  const skip = new AbortController()
   const signal = AbortSignal.any([job.abort.signal, skip.signal])
   job.ideaChoice = (choice) => {
     if (choice === 'skip') skip.abort()
@@ -58,6 +67,8 @@ async function makeIdeas(job: RunningJob, seen: VideoIdea[]): Promise<VideoIdea[
   // The new ones get their own folders, so the first 3 stay whole
   const first = seen.length + 1
   for (let n = first; n < first + 3; n++) {
+    // Always a fresh folder: the AI could have put a link there that leads somewhere else
+    await rm(join(job.dir, `idea-${n}`), { recursive: true, force: true })
     await mkdir(join(job.dir, `idea-${n}`), { recursive: true })
     await writeFile(join(job.dir, `idea-${n}`, 'index.html'), ideaPage(width, height), 'utf8')
   }
@@ -70,21 +81,23 @@ async function makeIdeas(job: RunningJob, seen: VideoIdea[]): Promise<VideoIdea[
   if (!ideas) throw new Error('ideas.json does not have 3 ideas')
   return Promise.all(
     ideas.map(async (idea, i) => {
-      const [file] = await renderStills({ sceneDir: join(job.dir, `idea-${first + i}`), times: [0], outDir: join(job.dir, `idea-${first + i}`, 'frame'), signal })
-      const picture = nativeImage.createFromPath(file).resize(width > height ? { width: 960 } : { width: 540 })
+      const frame = join(job.dir, `idea-${first + i}`, 'frame')
+      await rm(frame, { recursive: true, force: true })
+      const [file] = await renderStills({ sceneDir: join(job.dir, `idea-${first + i}`), times: [0], outDir: frame, signal })
+      const picture = nativeImage.createFromPath(file).resize({ width: width / 2, height: height / 2 })
       return { ...idea, folder: `idea-${first + i}`, picture: `data:image/jpeg;base64,${picture.toJPEG(85).toString('base64')}` }
     })
   )
 }
 
-function askTheUser(job: RunningJob, ideas: VideoIdea[]): Promise<IdeaChoice> {
+function askTheUser(job: RunningJob, ideas: VideoIdea[], gone: AbortSignal): Promise<IdeaChoice> {
+  if (gone.aborted) return Promise.resolve('any')
   // They may take hours to answer: let the computer sleep meanwhile
   powerSaveBlocker.stop(job.awake)
   return new Promise<IdeaChoice>((resolve) => {
     job.ideaChoice = resolve
     job.abort.signal.addEventListener('abort', () => resolve('skip'), { once: true })
-    // The window is gone, so nobody can answer: make the video anyway, like before
-    job.sender.once('destroyed', () => resolve('any'))
+    gone.addEventListener('abort', () => resolve('any'), { once: true })
     send(job, { stage: 'pick-idea', ideas, canAskAgain: !job.askedForNewIdeas })
     notifyIdeasReady(job.sender, job.brandName)
   }).finally(() => {

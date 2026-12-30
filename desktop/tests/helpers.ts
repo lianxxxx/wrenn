@@ -14,7 +14,7 @@ export const RENDER_CLI = join(DESKTOP, 'out', 'main', 'render-cli.js')
 export const FFMPEG = join(DESKTOP, 'node_modules', 'ffmpeg-static', process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg')
 
 // What the working fake does when it looks at its own video (see workingClaudeScript)
-export type ReviewKind = 'review-ok' | 'review-fails' | 'review-again' | 'review-breaks' | 'no-opus' | 'ideas-fail' | 'ideas-wait'
+export type ReviewKind = 'review-ok' | 'review-fails' | 'review-again' | 'review-breaks' | 'no-opus' | 'ideas-fail' | 'ideas-wait' | 'ideas-wait-again'
 
 export type TestDirs = {
   // Parent temp folder, deleted after the test
@@ -167,7 +167,8 @@ const timer = setInterval(() => {
 //   'review-breaks' breaks the scene (an error in the page) and still says it's done,
 //   'review-fails' breaks the scene (deletes index.html) and stops without done.json.
 // Three ideas first (its prompt names IDEAS.md): fills the 3 pages with a color each and writes
-//   ideas.json. 'ideas-fail' stops without them, 'ideas-wait' keeps going until it's stopped.
+//   ideas.json. 'ideas-fail' stops without them, 'ideas-wait' keeps going until it's stopped
+//   ('ideas-wait-again' only the second time).
 // 'no-opus': says the plan doesn't have Opus, the way Claude Code does, and works with any other model.
 // It never waits, so there is nothing to stop.
 function workingClaudeScript(review: ReviewKind): string {
@@ -184,6 +185,7 @@ if (process.argv.join(' ').includes('IDEAS.md')) {
   fs.appendFileSync(path.join(__dirname, 'calls.txt'), 'ideas\\n')
   if (${JSON.stringify(review)} === 'ideas-fail') process.exit(1)
   if (${JSON.stringify(review)} === 'ideas-wait') { setTimeout(() => process.exit(1), 60000); return }
+  if (${JSON.stringify(review)} === 'ideas-wait-again' && fs.existsSync('idea-4')) { setTimeout(() => process.exit(1), 60000); return }
   const pages = [...new Set(fs.readFileSync('IDEAS.md', 'utf8').match(/idea-\\d+/g))].slice(0, 3)
   for (const page of pages) fs.appendFileSync(path.join(page, 'index.html'), '<style>#stage { background: hsl(' + Number(page.slice(5)) * 55 + ' 80% 50%) }</style>')
   const ideas = pages.map((page) => ({ name: 'Idea ' + page.slice(5), idea: 'What happens in ' + page.slice(5) }))

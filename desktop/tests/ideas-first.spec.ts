@@ -20,7 +20,7 @@ test.afterEach(async () => {
 // Fills in the upload step and clicks "Make my video"
 async function make(fake: ReviewKind): Promise<Page> {
   dirs = makeTempDirs()
-  seedSettings(dirs, { setupDone: true, lookCheck: false, ideasFirst: true })
+  seedSettings(dirs, { setupDone: true, ai: 'claude', model: 'opus', lookCheck: false, ideasFirst: true })
   const launched = await launchApp(dirs, { workingClaude: fake })
   app = launched.app
   const { page } = launched
@@ -98,6 +98,35 @@ test('skipping while the ideas are being made stops that AI and makes the video'
   await done(page)
   expect(fakeClaudeCalls(dirs!)).toEqual(['ideas', 'make'])
   expect(readFileSync(join(jobDir(), 'CLAUDE.md'), 'utf8')).not.toContain('## The idea is picked')
+})
+
+test('skipping the 3 new ones makes the video too, and does not ask again', async () => {
+  test.setTimeout(150_000)
+  const page = await make('ideas-wait-again')
+  await picks(page, 1)
+  await choose(page, 'new')
+  await expect.poll(() => fakeClaudeCalls(dirs!), { timeout: 30_000 }).toEqual(['ideas', 'ideas'])
+  await choose(page, 'skip')
+  await done(page)
+  await picks(page, 1)
+  expect(fakeClaudeCalls(dirs!)).toEqual(['ideas', 'ideas', 'make'])
+})
+
+test('the page crashes while Wrenn waits for an answer: the video is still made', async () => {
+  test.setTimeout(150_000)
+  const page = await make('review-ok')
+  await picks(page, 1)
+  await app!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.forcefullyCrashRenderer())
+  await expect.poll(() => readdirSync(dirs!.output).filter((f) => f.endsWith('.mp4')).length, { timeout: 90_000 }).toBe(1)
+})
+
+test("a plan without Opus still gets its 3 ideas, with Sonnet", async () => {
+  test.setTimeout(150_000)
+  const page = await make('no-opus')
+  await picks(page, 1)
+  await choose(page, 0)
+  await done(page)
+  expect(fakeClaudeCalls(dirs!)).toEqual(['no opus', 'ideas', 'make'])
 })
 
 test('ideas that go wrong never cost the user their video', async () => {

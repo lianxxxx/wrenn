@@ -158,6 +158,9 @@ function App() {
     setScreen('home')
   }
 
+  // "Three ideas first": waiting for the ideas, or picking one
+  const ideasStage = jobEvent?.stage === 'making-ideas' || jobEvent?.stage === 'pick-idea' ? jobEvent.stage : ''
+
   // Move keyboard focus to the new screen, so keyboard and screen reader users know it changed
   const mainRef = useRef<HTMLElement>(null)
   // Each new screen also starts at the top, with the logo in view. preventScroll stops
@@ -165,7 +168,7 @@ function App() {
   useEffect(() => {
     window.scrollTo(0, 0)
     mainRef.current?.focus({ preventScroll: true })
-  }, [screen])
+  }, [screen, ideasStage])
 
   // Tiny blank moment while the settings file loads
   if (!settings) return <div className="min-h-screen" aria-busy="true" />
@@ -173,8 +176,6 @@ function App() {
   // No sidebar during setup or while a video is being made, so nobody can wander off
   // mid-video. Those screens get a plain logo bar instead.
   const busy = screen === 'setup' || screen === 'generating' || screen === 'edit-generating'
-  // "Three ideas first": waiting for the ideas, or picking one
-  const asksIdea = jobEvent?.stage === 'making-ideas' || jobEvent?.stage === 'pick-idea'
   const centered = busy || screen === 'done'
   const outputFolder = videos[0] ? folderOf(videos[0].filePath) : DEFAULT_FOLDER
 
@@ -350,11 +351,11 @@ function App() {
             />
           )}
   
-          {screen === 'generating' && jobEvent && asksIdea && (
+          {screen === 'generating' && jobEvent && ideasStage && (
             <PickIdea key={jobEvent.stage} event={jobEvent} onChoose={pickIdea} onCancel={cancelJob} />
           )}
 
-          {screen === 'generating' && jobEvent && !asksIdea && (
+          {screen === 'generating' && jobEvent && !ideasStage && (
             <Generating
               event={jobEvent}
               onCancel={cancelJob}

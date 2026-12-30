@@ -34,7 +34,7 @@ Work happens in the worktree `Projects/wrenn-v2`, branch `dev`, one branch per s
 
 ## Full videos made (limit 20)
 
-7 (6 finished, 1 cut off halfway when the laptop slept)
+8 (7 finished, 1 cut off halfway when the laptop slept)
 
 ## Found on the way
 
