@@ -31,6 +31,7 @@ import { EditUpload } from './screens/EditUpload'
 import { Editor } from './screens/Editor'
 import { Generating } from './screens/Generating'
 import { Home } from './screens/Home'
+import { PickIdea } from './screens/PickIdea'
 import { Settings } from './screens/Settings'
 import { Setup } from './screens/Setup'
 import { TemplateOptions } from './screens/TemplateOptions'
@@ -83,7 +84,7 @@ function App() {
   const { settings, setSettings, saveSettings } = useSettings((loaded) => setScreen(loaded.setupDone ? 'home' : 'setup'))
   const { videos, refreshVideos } = useVideos(screen === 'home' || screen === 'videos')
   const { customTemplates, setCustomTemplates, customForm, setCustomForm } = useCustomTemplates()
-  const { jobEvent, starting, startingRef, startError, setStartError, autoGrabbing, startTemplateJob, leaveJob, cancelJob } = useTemplateJob({
+  const { jobEvent, starting, startingRef, startError, setStartError, autoGrabbing, startTemplateJob, leaveJob, cancelJob, pickIdea } = useTemplateJob({
     templateDraft,
     setTemplateDraft,
     latest,
@@ -172,6 +173,8 @@ function App() {
   // No sidebar during setup or while a video is being made, so nobody can wander off
   // mid-video. Those screens get a plain logo bar instead.
   const busy = screen === 'setup' || screen === 'generating' || screen === 'edit-generating'
+  // "Three ideas first": waiting for the ideas, or picking one
+  const asksIdea = jobEvent?.stage === 'making-ideas' || jobEvent?.stage === 'pick-idea'
   const centered = busy || screen === 'done'
   const outputFolder = videos[0] ? folderOf(videos[0].filePath) : DEFAULT_FOLDER
 
@@ -347,7 +350,11 @@ function App() {
             />
           )}
   
-          {screen === 'generating' && jobEvent && (
+          {screen === 'generating' && jobEvent && asksIdea && (
+            <PickIdea key={jobEvent.stage} event={jobEvent} onChoose={pickIdea} onCancel={cancelJob} />
+          )}
+
+          {screen === 'generating' && jobEvent && !asksIdea && (
             <Generating
               event={jobEvent}
               onCancel={cancelJob}
@@ -388,6 +395,8 @@ function App() {
               model={settings.model}
               onChangeAi={(ai) => saveSettings({ ai })}
               onChangeModel={(model) => saveSettings({ model })}
+              ideasFirst={settings.ideasFirst}
+              onChangeIdeasFirst={(ideasFirst) => saveSettings({ ideasFirst })}
               lookCheck={settings.lookCheck}
               onChangeLookCheck={(lookCheck) => saveSettings({ lookCheck })}
               watermark={settings.watermark}

@@ -7,6 +7,7 @@ import {
   draftMusic,
   draftTalk,
   draftVoice,
+  type IdeaChoice,
   type JobEvent,
   type JobRequest,
   type TemplateDraft
@@ -134,6 +135,11 @@ export function useTemplateJob({ templateDraft, setTemplateDraft, latest, lookCh
     setScreen('template-upload')
   }
 
+  function pickIdea(choice: IdeaChoice) {
+    const id = jobIdRef.current
+    if (id) window.api.pickIdea(id, choice).catch(() => {})
+  }
+
   function cancelJob() {
     const id = jobIdRef.current
     if (id) window.api.cancelJob(id).catch(() => {})
@@ -141,5 +147,5 @@ export function useTemplateJob({ templateDraft, setTemplateDraft, latest, lookCh
     setStopped(true)
   }
 
-  return { jobEvent, starting, startingRef, startError, setStartError, autoGrabbing, startTemplateJob, leaveJob, cancelJob }
+  return { jobEvent, starting, startingRef, startError, setStartError, autoGrabbing, startTemplateJob, leaveJob, cancelJob, pickIdea }
 }

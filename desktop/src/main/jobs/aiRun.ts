@@ -8,6 +8,7 @@ import { join } from 'path'
 import { parseAiJson } from '../aiJson'
 import { findClaude } from '../ai/claude'
 import { CLAUDE_FALLBACK_MODEL } from '../../shared/models'
+import type { AiRunEnd } from '../ai/types'
 import { isMac, isWindows, openInMacTerminal, shellQuote } from '../ai/shell'
 import { sleep } from '../sleep'
 
@@ -90,9 +91,7 @@ export async function runAi(job: RunningJob): Promise<void> {
     // Only if it's still this run: the look check may have started a second one by now
     if (job.ai === run) job.ai = undefined
     // The plan doesn't have Opus: make this video with Sonnet instead, and say so at the end
-    if (end.modelMissing && helper.id === 'claude' && job.model !== CLAUDE_FALLBACK_MODEL && jobs.has(job.id) && !job.busy) {
-      job.model = CLAUDE_FALLBACK_MODEL
-      job.modelNote = "Your Claude plan doesn't have Opus, so Wrenn used Sonnet."
+    if (jobs.has(job.id) && !job.busy && useOtherModel(job, end)) {
       void runAi(job).catch((error) => {
         if (!jobs.has(job.id)) return
         send(job, { stage: 'failed', message: error instanceof Error ? error.message : helper.stoppedMessage })
@@ -108,6 +107,55 @@ export async function runAi(job: RunningJob): Promise<void> {
       finish(job)
     }, POLL_MS + 500)
   })
+}
+
+// The plan doesn't have the picked model: Sonnet from now on. False when that isn't what happened.
+function useOtherModel(job: RunningJob, end: AiRunEnd): boolean {
+  if (!end.modelMissing || job.helper.id !== 'claude' || job.model === CLAUDE_FALLBACK_MODEL) return false
+  job.model = CLAUDE_FALLBACK_MODEL
+  job.modelNote = "Your Claude plan doesn't have Opus, so Wrenn used Sonnet."
+  return true
+}
+
+// Runs the AI once more in the job folder, with another line (ai/review.ts): the look check, and
+// "Three ideas first". Resolves with its new done.json, only when that says ok: true. Undefined
+// when it stops without one, says ok: false, takes too long, or signal stops it.
+export async function runAgain(job: RunningJob, prompt: string | undefined, limitMs: number, signal = job.abort.signal): Promise<DoneFile | undefined> {
+  const { helper } = job
+  const exe = await helper.find()
+  // Cancelled while Wrenn was getting ready: never start an AI that nobody will stop
+  if (!exe || signal.aborted) return undefined
+
+  // Nobody shows its steps: the screen already says what is going on
+  const run = helper.start(exe, { dir: job.dir, model: job.model, review: true, prompt, onActivity: () => undefined })
+  job.ai = run
+  let ended: { at: number; end: AiRunEnd } | undefined
+  void run.ended.then((end) => {
+    ended = { at: Date.now(), end }
+    if (job.ai === run) job.ai = undefined
+  })
+
+  const startedAt = Date.now()
+  for (;;) {
+    await sleep(POLL_MS)
+    if (signal.aborted) {
+      stopAi(job)
+      return undefined
+    }
+    const done = await readDone(job)
+    if (done) {
+      await waitForAiToStop(job)
+      return done.ok === true ? done : undefined
+    }
+    if (ended && useOtherModel(job, ended.end)) return runAgain(job, prompt, limitMs, signal)
+    // Stopped without done.json (a moment's grace, like the first run)
+    if (ended && Date.now() - ended.at > POLL_MS + 500) return undefined
+    if (Date.now() - startedAt > limitMs) {
+      console.error(`The AI took too long for job ${job.id}, going on without this run`)
+      stopAi(job)
+      return undefined
+    }
+  }
 }
 
 // Stops the background AI (see AiRun in ai/types.ts)

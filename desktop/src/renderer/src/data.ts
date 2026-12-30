@@ -7,7 +7,7 @@ import { textClipFrom, type AudioClip, type TextClip, type Timeline } from '../.
 import { rulesFor } from '../../shared/templates'
 import { AI_VOICES, DEFAULT_AI_VOICE, type AiVoiceId } from '../../shared/voices'
 
-export type { CustomTemplate, EditEvent, EditLook, EditProbe, EditRequest, EditSounds, GrabbedFile, JobEvent, JobRequest, MusicChoice, NewCustomTemplate, PickedProject, ReleaseInfo, Settings, VoiceChoice, SiteBrand, SiteGrab, SizeId, VideoInfo } from '../../preload'
+export type { CustomTemplate, EditEvent, EditLook, EditProbe, EditRequest, EditSounds, GrabbedFile, IdeaChoice, JobEvent, JobRequest, MusicChoice, NewCustomTemplate, PickedProject, ReleaseInfo, Settings, VoiceChoice, SiteBrand, SiteGrab, SizeId, VideoInfo } from '../../preload'
 
 export type Size = {
   id: SizeId

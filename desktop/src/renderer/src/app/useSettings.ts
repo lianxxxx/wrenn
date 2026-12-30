@@ -18,6 +18,7 @@ export function useSettings(onLoaded: (settings: Settings) => void) {
           ai: 'claude',
           model: 'opus',
           lookCheck: true,
+          ideasFirst: true,
           watermark: true,
           freeProvider: 'openrouter',
           openrouterKey: '',

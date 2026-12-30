@@ -3,7 +3,6 @@
 
 import { spawn } from 'child_process'
 
-import { SHOWREEL_REVIEW_PROMPT } from './review'
 import { stopTree } from './shell'
 import type { AiRun, AiRunEnd, AiRunOptions, CommandHelper } from './types'
 
@@ -12,7 +11,7 @@ import type { AiRun, AiRunEnd, AiRunOptions, CommandHelper } from './types'
 // model list (no user input), so the shell line is safe.
 // The AI prints JSON lines, which we only use to show what it's doing (helper.activity).
 export function startCommand(helper: CommandHelper, exe: string, options: AiRunOptions): AiRun {
-  const line = options.review ? helper.reviewCommand(exe, options.model, options.showreel ? SHOWREEL_REVIEW_PROMPT : undefined) : helper.runCommand(exe, options.model)
+  const line = options.review ? helper.reviewCommand(exe, options.model, options.prompt) : helper.runCommand(exe, options.model)
   const child = spawn(line, { cwd: options.dir, shell: true, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
 
   let buffer = ''

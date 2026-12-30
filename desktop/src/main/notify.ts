@@ -7,20 +7,29 @@
 import { BrowserWindow, Notification, type WebContents } from 'electron'
 import { join } from 'path'
 
-import { jobEndMessage, shouldNotify } from './notifyRules'
+import { ideasMessage, jobEndMessage, shouldNotify } from './notifyRules'
 
 // Keep each notification until it's clicked or closed. Without this, JavaScript may
 // throw it away early and the click would do nothing.
 const showing = new Set<Notification>()
 
 export function notifyJobEnd(sender: WebContents, ok: boolean, brandName: string): void {
+  notify(sender, jobEndMessage(ok, brandName))
+}
+
+// Three ideas first: nothing happens until the user picks one
+export function notifyIdeasReady(sender: WebContents, brandName: string): void {
+  notify(sender, ideasMessage(brandName))
+}
+
+function notify(sender: WebContents, message: { title: string; body: string }): void {
   if (!Notification.isSupported() || sender.isDestroyed()) return
   const window = BrowserWindow.fromWebContents(sender)
   // The user is looking at Wrenn already: the screen tells them (see notifyRules.ts)
   if (!window || !shouldNotify({ focused: window.isFocused(), minimized: window.isMinimized() })) return
 
   const notification = new Notification({
-    ...jobEndMessage(ok, brandName),
+    ...message,
     icon: join(__dirname, '../../resources/icon.png')
   })
 

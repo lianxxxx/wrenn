@@ -53,6 +53,8 @@ export type Settings = {
   // Look check: before rendering, the AI looks at stills of its video and fixes what looks bad.
   // On by default. Off is faster and uses less of the user's plan.
   lookCheck: boolean
+  // Claude and ChatGPT only: 3 ideas to pick from before the video is made
+  ideasFirst: boolean
   // The Wrenn logo on the last second of each video. On by default, the user can turn it off.
   watermark: boolean
 }
@@ -176,6 +178,8 @@ export type JobRequest = {
 
 // Sent by the main process while a video is being made
 //   waiting-for-claude -> the job folder is ready, Claude Code works in the background, waiting for done.json
+//   making-ideas       -> "Three ideas first" (main/jobs/ideasFirst.ts): the AI makes 3 ideas with one frame each
+//   pick-idea          -> the ideas are ready (ideas), waiting for pickIdea
 //   checking-look      -> look check (Settings): Wrenn takes stills and the AI fixes what looks bad
 //   rendering          -> turning the scene into an MP4 (frame / total)
 //   preparing-files    -> only with a recording that needs converting (iPhone), before the AI:
@@ -188,11 +192,18 @@ export type JobRequest = {
 //   done               -> finished, video is set
 //   failed             -> something broke, message says what (plain words)
 //   cancelled          -> the user pressed Cancel
+// One of the 3 ideas. picture: its frame as a data URL. folder: its page in the job folder.
+export type VideoIdea = { name: string; idea: string; picture: string; folder: string }
+// The number of an idea, "Pick for me", "Show 3 new ones" (once), or no ideas at all
+export type IdeaChoice = 0 | 1 | 2 | 'any' | 'new' | 'skip'
+
 export type JobEvent = {
   jobId: string
   stage:
     | 'preparing-files'
     | 'listening'
+    | 'making-ideas'
+    | 'pick-idea'
     | 'waiting-for-claude'
     | 'checking-look'
     | 'rendering'
@@ -210,6 +221,9 @@ export type JobEvent = {
   // and about how many seconds are left (a guess from past videos, see main/eta.ts)
   progress?: number
   secondsLeft?: number
+  // Only with pick-idea: the ideas, and whether "Show 3 new ones" is still there
+  ideas?: VideoIdea[]
+  canAskAgain?: boolean
   // True when this job has the look check (the screen then shows its step)
   lookCheck?: boolean
   // True when this job has the AI voice (the screen then shows "Recording the voice")
@@ -352,6 +366,7 @@ const api = {
   // Opens Claude Code in the job folder again (if the user closed the window)
   openClaudeInJob: (jobId: string): Promise<void> => ipcRenderer.invoke('open-claude-in-job', jobId),
   cancelJob: (jobId: string): Promise<void> => ipcRenderer.invoke('cancel-job', jobId),
+  pickIdea: (jobId: string, choice: IdeaChoice): Promise<void> => ipcRenderer.invoke('pick-idea', jobId, choice),
   // Listen for progress. Returns a function that stops listening.
   onJobEvent: (callback: (event: JobEvent) => void): (() => void) => {
     const listener = (_: unknown, event: JobEvent): void => callback(event)

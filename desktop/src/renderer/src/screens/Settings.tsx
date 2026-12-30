@@ -15,6 +15,8 @@ type Props = {
   onChangeAi: (ai: AiId) => Promise<void>
   onChangeModel: (model: string) => Promise<void>
   // Look check: the AI looks at stills of its video and fixes what looks bad. Saves right away.
+  ideasFirst: boolean
+  onChangeIdeasFirst: (ideasFirst: boolean) => Promise<void>
   lookCheck: boolean
   onChangeLookCheck: (lookCheck: boolean) => Promise<void>
   watermark: boolean
@@ -37,6 +39,8 @@ export function Settings({
   model,
   onChangeAi,
   onChangeModel,
+  ideasFirst,
+  onChangeIdeasFirst,
   lookCheck,
   onChangeLookCheck,
   watermark,
@@ -71,6 +75,8 @@ export function Settings({
         )}
 
         <VideoSwitches
+          ideasFirst={ideasFirst}
+          onChangeIdeasFirst={onChangeIdeasFirst}
           lookCheck={lookCheck}
           onChangeLookCheck={onChangeLookCheck}
           watermark={watermark}

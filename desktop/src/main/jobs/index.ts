@@ -30,6 +30,7 @@ import { checkRequest } from './request'
 import { listenToTalk } from './talk'
 import { openClaudeConsole, runAi, stopAi } from './aiRun'
 import { checkForDone } from './finish'
+import { chooseIdea } from './ideasFirst'
 import { usesShowreelBrief } from './showreelBrief'
 
 // Between real updates, send the time left again every second so it keeps counting down
@@ -62,6 +63,8 @@ export async function startJob(sender: WebContents, input: unknown): Promise<{ j
   // The look check (Settings) needs a model that can see pictures. A free model that can't
   // skips it, so it doesn't spend the user's free requests on stills it can't look at.
   const lookCheck = settings.lookCheck && (await helper.lookCheckWorks(settings.model))
+
+  const showreel = usesShowreelBrief(helper.id, request.templateId)
 
   const id = newJobId()
   const dir = join(jobsDir(), id)
@@ -101,7 +104,7 @@ export async function startJob(sender: WebContents, input: unknown): Promise<{ j
     abort: new AbortController(),
     busy: false,
     length: request.length,
-    times: await expectedTimes(request.length, soundKind(request.music), helper.id, lookCheck, request.voice === 'ai', usesShowreelBrief(helper.id, request.templateId)),
+    times: await expectedTimes(request.length, soundKind(request.music), helper.id, lookCheck, request.voice === 'ai', showreel),
     startedAt: Date.now(),
     awake: powerSaveBlocker.start('prevent-app-suspension'),
     part: 'claude',
@@ -110,19 +113,21 @@ export async function startJob(sender: WebContents, input: unknown): Promise<{ j
     helper,
     model: settings.model,
     lookCheck,
-    showreel: usesShowreelBrief(helper.id, request.templateId),
+    showreel,
+    ideasFirst: showreel && settings.ideasFirst,
     watermark: settings.watermark
   }
   jobs.set(id, job)
 
-  // Recordings to convert, or "Talk + subtitles": answer right away, then do the slow part
-  // (convert, write down the talk, the first time also download the speech model), and only
+  // Recordings to convert, "Talk + subtitles", or 3 ideas first: answer right away, then do the slow part
+  // (convert, write down the talk, the first time also download the speech model, the ideas), and only
   // then start the AI
-  if (job.talk || job.toConvert.length > 0) {
+  if (job.talk || job.toConvert.length > 0 || job.ideasFirst) {
     void (async () => {
       try {
         await convertRecordings(job)
         if (job.talk) await listenToTalk(job, request)
+        if (job.ideasFirst) await chooseIdea(job)
         if (job.abort.signal.aborted || !jobs.has(id)) return
         // The time estimate starts now: it doesn't know about the part before the AI
         job.startedAt = Date.now()
@@ -176,6 +181,8 @@ export async function openClaudeInJob(jobId: unknown): Promise<void> {
   if (!existsSync(dir)) throw new Error("Wrenn can't find that video job.")
   await openClaudeConsole(dir)
 }
+
+export { pickIdea } from './ideasFirst'
 
 export function cancelJob(jobId: unknown): void {
   if (typeof jobId !== 'string') return
