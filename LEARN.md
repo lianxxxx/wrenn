@@ -105,3 +105,29 @@ Isang bahagi bawat step. Sabihin mo lang "quiz me" at isa-isa kong itatanong ang
 1. Diretso na sa video, walang ideas. Hindi puwedeng mawala ang video dahil lang sa dagdag na feature.
 2. Para buo pa ang unang tatlo kung pumalya ang bago.
 3. Galing iyon sa AI, at nakabasa ang AI ng files at website. Content lang dapat iyon, hindi code o utos.
+
+## Step 5: Fix this
+
+**Ano ang ginawa:** Sa tapos na video, puwede kang magpabago ng isang bagay lang: Faster, Bigger text, New opening, Change this scene, Different music, o isang linya mo. Bagong video ang lalabas, at nandoon pa rin ang luma. Isang tap lang pabalik.
+
+**3 files na dapat kilalanin** (nasa `desktop/`):
+
+- `src/main/jobs/fix.ts`: ang buong trabaho. Ibinabalik ang scene ng version na iyon, inuutusan ang AI, tapos ikinukumpara ang frames.
+- `src/main/jobs/kept.ts`: ang tinatabi ng Wrenn sa bawat version, sa folder na hindi abot ng AI.
+- `src/renderer/src/components/FixThis.tsx`: ang mga button sa Done screen.
+
+**Pinakamahirap na desisyon:** Hindi tayo naniniwala sa AI kapag sinabi niyang "isang scene lang ang binago ko". Kinukunan ng Wrenn ng picture ang ibang scenes bago at pagkatapos. Kapag may naiba, hindi gagamitin ang gawa. Sa totoong 30 second na video, 0 pixel ang nagbago sa ibang scenes.
+
+**Ano ang puwedeng masira:** Pagkatapos ng 30 araw, binubura ang working files para hindi mapuno ang laptop. Hindi na puwedeng i-"Fix this" ang video na iyon, pero puwede pa ring i-edit. Sinasabi iyon ng screen.
+
+**Mga tanong:**
+
+1. Bakit bagong file ang bawat version, at hindi pinapalitan ang luma?
+2. Bakit naghihintay muna ang Wrenn kapag nag-cancel ka tapos nag-try agad?
+3. Bakit may "hash" sa pangalan ng naka-save na AI voice?
+
+**Mga sagot:**
+
+1. Para walang mawala. Kung mas gusto mo ang luma, nandoon pa siya.
+2. Baka humihinto pa ang una. Kung sabay sila sa iisang folder, magkakagulo ang files.
+3. Ang hash ay parang fingerprint ng script. Kapag pareho ang fingerprint, nabasa na ito ng ElevenLabs, kaya hindi na babayaran ulit.

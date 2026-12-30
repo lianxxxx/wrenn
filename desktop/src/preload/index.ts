@@ -5,6 +5,7 @@ import type { SubtitleSettings } from '../shared/subtitles'
 import type { Timeline } from '../shared/timeline'
 import type { AiVoiceId } from '../shared/voices'
 import type { PostCaption } from '../shared/caption'
+import type { FixInfo, FixRequest } from '../shared/fixes'
 import type { ReleaseInfo } from '../shared/release'
 export type { ReleaseInfo } from '../shared/release'
 
@@ -89,6 +90,8 @@ export type VideoInfo = {
   title?: string
   // The text to post with it (caption, hashtags, first comment), when the AI wrote one
   caption?: PostCaption
+  // Which video this is a version of ("Fix this" makes new versions). Older videos don't have it.
+  job?: { id: string; version: number }
 }
 
 // A "My own prompt" template the user saved (in custom-templates.json on this computer)
@@ -221,6 +224,8 @@ export type JobEvent = {
   // and about how many seconds are left (a guess from past videos, see main/eta.ts)
   progress?: number
   secondsLeft?: number
+  // True when it changes a finished video ("Fix this")
+  fixing?: boolean
   // Only with pick-idea: the ideas, and whether "Show 3 new ones" is still there
   ideas?: VideoIdea[]
   canAskAgain?: boolean
@@ -366,6 +371,9 @@ const api = {
   // Opens Claude Code in the job folder again (if the user closed the window)
   openClaudeInJob: (jobId: string): Promise<void> => ipcRenderer.invoke('open-claude-in-job', jobId),
   cancelJob: (jobId: string): Promise<void> => ipcRenderer.invoke('cancel-job', jobId),
+  // "Fix this" on a finished video. Progress comes back as job events.
+  fixInfo: (video: string): Promise<FixInfo> => ipcRenderer.invoke('fix-info', video),
+  startFix: (fix: FixRequest): Promise<{ jobId: string }> => ipcRenderer.invoke('start-fix', fix),
   pickIdea: (jobId: string, choice: IdeaChoice): Promise<void> => ipcRenderer.invoke('pick-idea', jobId, choice),
   // Listen for progress. Returns a function that stops listening.
   onJobEvent: (callback: (event: JobEvent) => void): (() => void) => {

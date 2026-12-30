@@ -35,4 +35,4 @@ Only touch files in `scene/`, plus these two:
 
 ## Last of all: done.json
 
-`{"ok":true,"idea":"your big idea and look in one line"}`, or `{"ok":false,"reason":"short and plain"}`.
+`{"ok":true,"idea":"your big idea and look in one line","scenes":[0,3.5]}` (the second each scene starts), or `{"ok":false,"reason":"short and plain"}`.

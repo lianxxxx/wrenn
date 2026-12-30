@@ -32,9 +32,9 @@ export function Generating({ event, onCancel, onTryAgain }: Props) {
         <p className="mt-sm text-[1.1875rem] leading-[1.55] text-navy-body">
           {event.message || 'Something went wrong while making your video.'}
         </p>
-        <p className="mt-sm text-base text-navy-body">Your answers and files are still there.</p>
+        {!event.fixing && <p className="mt-sm text-base text-navy-body">Your answers and files are still there.</p>}
         <div className="mt-xl">
-          <Button onClick={onTryAgain}>Try again</Button>
+          <Button onClick={onTryAgain}>{event.fixing ? 'Back to your video' : 'Try again'}</Button>
         </div>
       </div>
     )
@@ -70,7 +70,9 @@ function Progress({ event, onCancel }: { event: JobEvent; onCancel: () => void }
       : subtitling
         ? 'Adding the subtitles'
         : building
-          ? 'Building your scenes'
+          ? event.fixing
+            ? 'Making your change'
+            : 'Building your scenes'
           : checking
             ? 'Checking how it looks'
             : rendering
@@ -82,7 +84,7 @@ function Progress({ event, onCancel }: { event: JobEvent; onCancel: () => void }
   return (
     <div className="mx-auto w-full max-w-[640px]">
       <div className="text-center">
-        <h1 className="font-display text-[3rem] leading-[1.05] text-navy">Making your video</h1>
+        <h1 className="font-display text-[3rem] leading-[1.05] text-navy">{event.fixing ? 'Changing your video' : 'Making your video'}</h1>
         <p className="mt-sm text-[1.1875rem] leading-[1.55] text-navy-body">
           You can leave Wrenn open and do something else. We'll let you know when it's ready.
         </p>
@@ -133,7 +135,7 @@ function Progress({ event, onCancel }: { event: JobEvent; onCancel: () => void }
         <Step
           active={building}
           done={!building && !listening && !preparing}
-          title="Building your scenes"
+          title={event.fixing ? 'Making your change' : 'Building your scenes'}
           text={building ? `${event.message || 'Getting started'}...` : listening || preparing ? 'Up next' : 'Done'}
         />
         {event.lookCheck && (

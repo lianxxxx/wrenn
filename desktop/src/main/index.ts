@@ -7,7 +7,7 @@ import { checkKey as checkFreeKey, freeModels, requestsLeft } from './ai/free'
 import { isAiId, isFreeProvider } from '../shared/models'
 import { reloadAfterCrash, watchForErrors } from './crashes'
 import { deleteCustomTemplate, listCustomTemplates, saveCustomTemplate } from './customTemplates'
-import { anyJobRunning, cancelJob, pickIdea, cleanOldJobs, openClaudeInJob, startJob, stopAllJobs } from './jobs'
+import { anyJobRunning, cancelJob, fixInfo, pickIdea, cleanOldJobs, openClaudeInJob, startFix, startJob, stopAllJobs } from './jobs'
 import { devServer, handle, PAGE_FILE } from './ipc'
 import { clearEditDraft, editDraftSaved, loadEditDraft, saveEditDraft } from './editDraft'
 import { launchPackFolder, outputDir, listVideos, videoPathFor } from './library'
@@ -150,6 +150,8 @@ handle('pick-project', (event) => {
 handle('start-job', (event, request: unknown) => startJob(event.sender, request))
 handle('open-claude-in-job', (_event, jobId: unknown) => openClaudeInJob(jobId))
 handle('cancel-job', (_event, jobId: unknown) => cancelJob(jobId))
+handle('fix-info', (_event, video: unknown) => fixInfo(video))
+handle('start-fix', (event, fix: unknown) => startFix(event.sender, fix))
 handle('pick-idea', (_event, jobId: unknown, choice: unknown) => pickIdea(jobId, choice))
 
 // "Edit my video" (see edit/). The video path comes from the page, so edit/run.ts checks it.

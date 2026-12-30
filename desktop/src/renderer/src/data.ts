@@ -502,7 +502,8 @@ export function folderOf(filePath: string): string {
 // The file name stays in "Saved to".
 export function videoTitle(video: VideoInfo): string {
   const day = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' }).format(new Date(video.createdAt))
-  return `${video.title || 'Video'}, ${day}`
+  const version = video.job && video.job.version > 1 ? ` (version ${video.job.version})` : ''
+  return `${video.title || 'Video'}${version}, ${day}`
 }
 
 // Electron wraps errors from the main process like "Error invoking remote method 'start-job': Error: ...".
