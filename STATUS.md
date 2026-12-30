@@ -35,7 +35,9 @@ Work happens in the worktree `Projects/wrenn-v2`, branch `dev`, one branch per s
   2. Full suite again: before those fixes, part 2 of 2 passed (231 passed, 5 skipped). Part 1 was not finished.
   3. Look at Home again (the sample cards should line up), `/ponytail-review`, Step 7 part of `LEARN.md`.
   4. Merge into `dev`, push.
-  5. Step 8: `node wrenn-v2-proof/tools/measure.mjs before 10` with nothing else running.
+  5. Lian (2026-12-30): the editing is very good, but the small sound effects (the "tot" kind: pop, click) don't sound good.
+     Find better CC0 ones or use fewer and quieter ones, then make new samples for her to hear.
+  6. Step 8: `node wrenn-v2-proof/tools/measure.mjs before 10` with nothing else running.
 
 ## Blocked
 
