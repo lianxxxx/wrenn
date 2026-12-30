@@ -69,6 +69,12 @@ test('another song under a finished video keeps its beats, its big hit and its l
   for (let t = 0; t < 15; t += map.beat) expect(offBeat(112, 0.2, inSong(map, t)), `${t} s`).toBeLessThan(0.04)
   // Too far apart to sound right
   expect(songMap(shaped(90), RATE, 15, { ...old, beat: 60 / 128 })).toBeUndefined()
+
+  // A song at half the speed: it can start between two of its own beats, and the times still fit
+  for (const beats of [16, 17]) {
+    const half = songMap(shaped(80, 0.2), RATE, 15, { beat: 60 / 160, bigHit: beats * (60 / 160), lastNote: 13.5 })!
+    expect(half.hits.some((hit) => Math.abs(hit - half.bigHit) < 0.02), `hits with the big one on beat ${beats}`).toBe(true)
+  }
 })
 
 test('a flat song still gets a map, silence and short songs do not', () => {

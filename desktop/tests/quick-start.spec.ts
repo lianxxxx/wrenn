@@ -95,13 +95,73 @@ test('a link, by keyboard: the video starts without waiting for a second click',
   expect(brief()).toMatchObject({ vibe: 'bold', size: 'reels', length: '30' })
 })
 
-test('a site that does not open says so, and files still work', async () => {
+test('its guesses never change what was picked in Templates', async () => {
+  const page = await open({ hideClaude: true })
+  await page.getByRole('button', { name: /Make from a template/ }).click()
+  await page.getByRole('button', { name: /^Showreel/ }).click()
+  await page.getByText('Calm', { exact: true }).click()
+  const nav = page.getByRole('navigation', { name: 'Main' })
+  await nav.getByRole('button', { name: 'Home' }).click()
+  await page.getByRole('button', { name: /Make it for me/ }).click()
+  await page.locator('input[type="file"]').setInputFiles(picture('screen.png'))
+  await expect(pick(page)).toContainText('Feature walkthrough')
+  await nav.getByRole('button', { name: 'Templates' }).click()
+  await page.getByRole('button', { name: /^Showreel/ }).click()
+  await expect(page.getByRole('radio', { name: /Calm/ })).toBeChecked()
+})
+
+test('leaving and coming back keeps the look, and another link drops the old site', async () => {
+  const page = await open({ hideClaude: true })
+  // The site look answers when the test says so
+  const shot = picture('trackr-desktop-1.png')
+  await app!.evaluate(({ ipcMain }, path) => {
+    ipcMain.removeHandler('grab-site')
+    ipcMain.handle('grab-site', (_e, url: string) => {
+      if (url.includes('broken')) throw new Error("Wrenn couldn't open that page.")
+      return new Promise((resolve) => {
+        ;(globalThis as Record<string, unknown>).answer = () => resolve({ url, photos: [{ path, name: 'trackr-desktop-1.png', type: 'image/png', data: new Uint8Array() }], fonts: [], colors: ['#0b1020'], fontFamilies: [] })
+      })
+    })
+  }, shot)
+  const start = page.getByRole('button', { name: /Make it for me/ })
+  await start.click()
+  const link = page.getByLabel('Your website')
+  await link.fill('trakcr.app')
+  await link.press('Enter')
+  await expect(page.getByLabel('Brand name')).toHaveValue('Trakcr')
+  await page.getByRole('button', { name: 'Back' }).click()
+  await start.click()
+  await expect(page.getByText('Looking at your site.', { exact: false })).toBeVisible()
+  await app!.evaluate(() => ((globalThis as Record<string, unknown>).answer as () => void)())
+  await expect(page.getByText('trackr-desktop-1.png')).toBeVisible()
+  await expect(pick(page)).toContainText('Bold')
+
+  // They fix the link: the old pictures and colors go, and the guessed name follows
+  await link.fill('broken.app')
+  await expect(page.getByText('trackr-desktop-1.png')).toBeHidden()
+  await link.press('Enter')
+  await expect(page.getByRole('alert')).toContainText("couldn't open that page")
+  await expect(page.getByLabel('Brand name')).toHaveValue('Broken')
+  await expect(pick(page)).toContainText('Playful')
+  // Only a link that won't open: no video, and the button keeps the keyboard
+  const make = page.getByRole('button', { name: 'Make my video' })
+  await make.focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('alert')).toBeVisible()
+  await expect(make).toBeFocused()
+  await expect(make).toBeEnabled()
+})
+
+test('a site that does not open is no reason to stop when there are files', async () => {
   const page = await open({ fakeClaude: true })
   await page.getByRole('button', { name: /Make it for me/ }).click()
   await page.getByLabel('Your website').fill('http://127.0.0.1:9/')
   await page.getByLabel('Your website').press('Enter')
   await expect(page.getByRole('alert')).toBeVisible({ timeout: 60_000 })
-  await expect(page.getByRole('heading', { name: 'Show Wrenn what you have' })).toBeVisible()
+  await page.locator('input[type="file"]').setInputFiles(picture('screen.png'))
+  await page.getByLabel('Brand name').fill('Trackr')
+  await page.getByRole('button', { name: 'Make my video' }).click()
+  await expect(page.getByRole('heading', { name: 'Making your video' })).toBeVisible({ timeout: 60_000 })
 })
 
 test('real frames show up while the video is made', async () => {

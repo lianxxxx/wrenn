@@ -3,6 +3,7 @@
 // written scene often doesn't open: then there's just no picture. Nothing here can stop a job.
 
 import type { NativeImage } from 'electron'
+import { statSync } from 'fs'
 import { stat } from 'fs/promises'
 import { join } from 'path'
 
@@ -25,7 +26,8 @@ export function sendPicture(job: RunningJob, picture: NativeImage, seconds: numb
 /** Takes a picture now and then for as long as the AI is working */
 export function watchTheScene(job: RunningJob): void {
   const page = join(job.dir, 'scene', 'index.html')
-  let seen = 0
+  // Wrenn's own starting page is not worth a picture
+  let seen = statSync(page, { throwIfNoEntry: false })?.mtimeMs ?? 0
   let taken = 0
   let looking = false
   const timer = setInterval(async () => {
@@ -35,8 +37,6 @@ export function watchTheScene(job: RunningJob): void {
     looking = true
     try {
       const { mtimeMs } = await stat(page)
-      // Unchanged since the start (Wrenn's own empty page) or since the last picture
-      if (seen === 0) seen = mtimeMs
       if (mtimeMs === seen || Date.now() - mtimeMs < QUIET_MS) return
       const seconds = MOMENTS[taken % MOMENTS.length] * job.duration
       const picture = await peekScene(join(job.dir, 'scene'), seconds, job.abort.signal)

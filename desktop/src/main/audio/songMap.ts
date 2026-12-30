@@ -87,7 +87,8 @@ export function songMap(samples: Float32Array, rate: number, duration: number, k
 
   const start = Math.max(0, offset + best.k * period - best.hit * tempo)
   const first = Math.round((start - offset) / period)
-  const inVideo = (k: number): number => round((k - first) * step)
+  // From the real start, not from the first beat: a song at half the video's speed can start between two of its beats
+  const inVideo = (k: number): number => round((offset + k * period - start) / tempo)
   const end = keep ? keep.lastNote : lastNote(duration, best.hit, step)
   const last = Math.floor(duration / step) + first
 

@@ -36,10 +36,10 @@ export function suggest({ photos, recordings, hasLogo, hasSource, wide, colors }
   }
 }
 
-/** The wanted length if the template offers it, else its first one */
+/** The longest one the template offers that isn't longer than wanted, else its shortest */
 export function fitLength(templateId: string, wanted: TemplateLength): TemplateLength {
   const offered = rulesFor(templateId).lengths
-  return offered.includes(wanted) ? wanted : offered[0]
+  return offered.filter((length) => Number(length) <= Number(wanted)).at(-1) ?? offered[0]
 }
 
 function vibeFor(colors: string[]): Suggestion['vibe'] {
@@ -77,4 +77,16 @@ export function nameFromFolder(name: string): string {
     .map((word) => word[0].toUpperCase() + word.slice(1))
     .join(' ')
     .slice(0, 40)
+}
+
+// "logo.png", "my-logo-dark.png", "AcmeLogo2.svg", "logotype.png". Not "logout.png" or "blogoverview.png".
+const LOGO_NAME = /[Ll](?:ogo|OGO)(?:s|type|mark)?(?![a-z])/
+
+/** One box for everything: a video is a recording, and the newest file that looks like a logo is the logo */
+export function sortFiles<F extends { name: string }>(files: F[], before: F[], logo: F | undefined): { photos: F[]; recordings: F[]; logo: F[] } {
+  const recordings = files.filter((file) => /\.(mp4|mov|webm)$/i.test(file.name))
+  const pictures = files.filter((file) => !recordings.includes(file))
+  const added = pictures.filter((file) => !before.includes(file) && (LOGO_NAME.test(file.name) || /\.svg$/i.test(file.name))).at(-1)
+  const picked = added ?? (logo && pictures.includes(logo) ? logo : undefined)
+  return { recordings, logo: picked ? [picked] : [], photos: pictures.filter((file) => file !== picked) }
 }

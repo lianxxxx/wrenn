@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import { fitLength, nameFromFolder, nameFromLink, suggest } from '../../../shared/suggest'
+import { useEffect, useState } from 'react'
+import { fitLength, nameFromFolder, nameFromLink, sortFiles, suggest } from '../../../shared/suggest'
 import { MAX_JOB_FILES, MAX_SHORT_TEXT, MAX_SITE_URL } from '../../../shared/limits'
 import { rulesFor } from '../../../shared/templates'
 import { Button } from '../components/Button'
@@ -11,13 +11,14 @@ import { ScreenTitle } from '../components/ScreenTitle'
 import { SizePicker } from '../components/SizePicker'
 import { Spinner } from '../components/Spinner'
 import { TextField } from '../components/TextField'
-import { cleanError, countDraftFiles, getSize, isGrabbed, lengths, looksLikeSite, templates, vibes, type SiteGrab, type TemplateDraft } from '../data'
+import type { useSiteLook } from '../app/useSiteLook'
+import { countDraftFiles, getSize, isGrabbed, lengths, looksLikeSite, templates, vibes, withoutGrab, type TemplateDraft } from '../data'
 
 type Props = {
   draft: TemplateDraft
   aiName: string
-  onChange: (changes: Partial<TemplateDraft>) => void
-  onSiteGrabbed: (grab: SiteGrab) => void
+  onChange: (change: (draft: TemplateDraft) => TemplateDraft) => void
+  siteLook: ReturnType<typeof useSiteLook>
   onBack: () => void
   // The full steps, with the same answers
   onMoreOptions: () => void
@@ -32,17 +33,16 @@ const quickTemplates = templates.filter((t) => t.available && ['screens', 'logo'
 
 // "Make it for me": a link, a project folder or some files, and Wrenn picks the rest.
 // Its pick is one line that opens, so everything can be changed.
-export function QuickStart({ draft, aiName, onChange, onSiteGrabbed, onBack, onMoreOptions, onGenerate, starting, error, stopped = false }: Props) {
-  const [looking, setLooking] = useState(false)
-  const [linkError, setLinkError] = useState('')
-  // The link Wrenn looked at last, so leaving the box twice doesn't look twice
-  const lookedAt = useRef(draft.site?.url ? draft.siteUrl.trim() : '')
-  // "Make my video" was clicked while Wrenn still looks at the site: start right after
+export function QuickStart({ draft, aiName, onChange, siteLook, onBack, onMoreOptions, onGenerate, starting, error, stopped = false }: Props) {
+  const { looking, error: linkError } = siteLook
+  // "Make my video" was clicked before Wrenn finished looking at the site: start right after
   const [goAfter, setGoAfter] = useState(false)
   const wide = useWide(draft.photos)
 
   const { needs } = rulesFor(draft.templateId)
-  const hasLink = looksLikeSite(draft.siteUrl)
+  const link = draft.siteUrl.trim()
+  const hasLink = looksLikeSite(link)
+  const looked = hasLink && draft.lookedAt === link
   const screens = draft.photos.length + draft.recordings.length
   const hasSource = hasLink || draft.project !== undefined
   const hasAnything = hasSource || screens > 0 || draft.logo.length > 0
@@ -60,48 +60,43 @@ export function QuickStart({ draft, aiName, onChange, onSiteGrabbed, onBack, onM
     wide,
     colors: draft.site?.colors ?? []
   })
-  const mine = draft.ownPicks
-  const templateId = mine.includes('templateId') ? draft.templateId : pick.templateId
-  const size = mine.includes('size') ? draft.size : pick.size
-  const length = fitLength(templateId, mine.includes('length') ? draft.length : pick.length)
-  const vibe = mine.includes('vibe') ? draft.vibe : pick.vibe
+  const { own } = draft
+  const templateId = own.templateId ?? pick.templateId
+  const size = own.size ?? pick.size
+  const length = fitLength(templateId, own.length ?? pick.length)
+  const vibe = own.vibe ?? pick.vibe
   // The draft has the newest pick
   const settled = !hasAnything || (draft.templateId === templateId && draft.size === size && draft.length === length && draft.vibe === vibe)
   useEffect(() => {
-    if (!settled) onChange({ templateId, size, length, vibe })
+    if (!settled) onChange((d) => ({ ...d, templateId, size, length, vibe }))
     // onChange is new on every render
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settled, templateId, size, length, vibe])
 
-  const change = (changes: Partial<Pick<TemplateDraft, 'templateId' | 'size' | 'length' | 'vibe'>>): void =>
-    onChange({ ...changes, ownPicks: [...new Set([...mine, ...(Object.keys(changes) as TemplateDraft['ownPicks'])])] })
+  const change = (changes: TemplateDraft['own']): void => onChange((d) => ({ ...d, ...changes, own: { ...d.own, ...changes } }))
 
-  // A name for them, until they type their own
-  const suggestName = (found: string): Partial<TemplateDraft> => (name === '' && found ? { brandName: found } : {})
+  // A name for them, unless they typed their own
+  const suggestName = (d: TemplateDraft, found: string): string => d.own.brandName ?? (found || d.brandName)
 
-  async function look(): Promise<void> {
-    const link = draft.siteUrl.trim()
-    if (looking || !hasLink || link === lookedAt.current) return
-    lookedAt.current = link
-    setLooking(true)
-    setLinkError('')
-    onChange(suggestName(nameFromLink(link)))
-    try {
-      onSiteGrabbed(await window.api.grabSite(link))
-    } catch (e) {
-      lookedAt.current = ''
-      setGoAfter(false)
-      setLinkError(cleanError(e))
-    } finally {
-      setLooking(false)
-    }
+  function look(): void {
+    if (looking || !hasLink || looked) return
+    onChange((d) => ({ ...d, brandName: suggestName(d, nameFromLink(link)) }))
+    void siteLook.look(link)
+  }
+
+  function go(): void {
+    if (goAfter) return
+    // Only a link: the video needs the pictures from it. With files or a folder, a site that won't open is no reason to stop.
+    if (needs === 'screens' && hasLink && !looked && !looking && screens === 0 && !draft.project) look()
+    else if (!looking) return onGenerate()
+    setGoAfter(true)
   }
 
   useEffect(() => {
     // The colors of the site can change the pick: start with the new one
     if (!goAfter || looking || !settled) return
     setGoAfter(false)
-    if (ready) onGenerate()
+    if (ready && (!linkError || screens > 0 || draft.project)) onGenerate()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [goAfter, looking, settled])
 
@@ -134,10 +129,15 @@ export function QuickStart({ draft, aiName, onChange, onSiteGrabbed, onBack, onM
             value={draft.siteUrl}
             readOnly={looking}
             aria-busy={looking}
-            onChange={(e) => onChange({ siteUrl: e.target.value })}
-            onBlur={() => void look()}
+            onChange={(e) => {
+              const siteUrl = e.target.value
+              siteLook.clearError()
+              // Another link: the pictures, logo and colors of the old one go
+              onChange((d) => ({ ...(d.lookedAt === siteUrl.trim() ? d : withoutGrab(d)), siteUrl }))
+            }}
+            onBlur={look}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') void look()
+              if (e.key === 'Enter') look()
             }}
             warning={draft.siteUrl.trim() !== '' && !hasLink && !looking ? 'A link looks like yoursite.com.' : undefined}
           />
@@ -148,8 +148,8 @@ export function QuickStart({ draft, aiName, onChange, onSiteGrabbed, onBack, onM
                 Looking at your site. This takes about 20 seconds.
               </p>
             )}
-            {!looking && draft.site && (
-              <p className="mt-sm text-[0.9375rem] text-navy-body">Got your screenshots and colors.</p>
+            {!looking && looked && (
+              <p className="mt-sm text-[0.9375rem] text-navy-body">Got what it needs from your site.</p>
             )}
           </div>
           {linkError && (
@@ -162,8 +162,8 @@ export function QuickStart({ draft, aiName, onChange, onSiteGrabbed, onBack, onM
         <ProjectFolder
           aiName={aiName}
           project={draft.project}
-          onPick={(project) => onChange({ project, ...suggestName(nameFromFolder(project.name)) })}
-          onClear={() => onChange({ project: undefined })}
+          onPick={(project) => onChange((d) => ({ ...d, project, brandName: suggestName(d, nameFromFolder(project.name)) }))}
+          onClear={() => onChange((d) => ({ ...d, project: undefined }))}
         />
 
         <FileDrop
@@ -172,7 +172,7 @@ export function QuickStart({ draft, aiName, onChange, onSiteGrabbed, onBack, onM
           accept="image/*,video/*"
           multiple
           files={[...draft.photos, ...draft.recordings, ...draft.logo]}
-          onFiles={(files) => onChange(sortFiles(files))}
+          onFiles={(files) => onChange((d) => ({ ...d, ...sortFiles(files, [...d.photos, ...d.recordings, ...d.logo], d.logo[0]) }))}
         />
 
         <TextField
@@ -180,7 +180,11 @@ export function QuickStart({ draft, aiName, onChange, onSiteGrabbed, onBack, onM
           placeholder="e.g. Wrenn"
           maxLength={MAX_SHORT_TEXT}
           value={draft.brandName}
-          onChange={(e) => onChange({ brandName: e.target.value })}
+          onChange={(e) => {
+            const brandName = e.target.value
+            // An empty box is open for a suggestion again
+            onChange((d) => ({ ...d, brandName, own: { ...d.own, brandName: brandName.trim() ? brandName : undefined } }))
+          }}
         />
 
         {hasAnything && (
@@ -238,21 +242,13 @@ export function QuickStart({ draft, aiName, onChange, onSiteGrabbed, onBack, onM
         <p aria-live="polite" className="text-[0.9375rem] text-navy-body">
           {missing}
         </p>
-        <Button onClick={() => (looking ? setGoAfter(true) : onGenerate())} disabled={!ready || starting || goAfter}>
+        {/* aria-disabled while it waits, so the keyboard focus stays here */}
+        <Button onClick={go} disabled={!ready || starting} aria-disabled={goAfter || undefined} className="aria-disabled:cursor-not-allowed aria-disabled:opacity-40">
           {goAfter ? 'Looking at your site...' : starting ? 'Starting...' : 'Make my video'}
         </Button>
       </div>
     </div>
   )
-}
-
-// One box for everything: a video is a recording, a picture with "logo" in its name is the logo
-function sortFiles(files: File[]): Pick<TemplateDraft, 'photos' | 'recordings' | 'logo'> {
-  const recordings = files.filter((file) => /\.(mp4|mov|webm)$/i.test(file.name))
-  const pictures = files.filter((file) => !recordings.includes(file))
-  // Only one logo fits. The newest wins, the rest stay pictures.
-  const logo = pictures.filter((file) => /logo/i.test(file.name) || (/\.svg$/i.test(file.name) && !isGrabbed(file))).slice(-1)
-  return { recordings, logo, photos: pictures.filter((file) => !logo.includes(file)) }
 }
 
 // Are most of the user's own pictures wider than tall? (Not the ones from their site: those are both.)

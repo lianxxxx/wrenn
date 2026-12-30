@@ -12,7 +12,7 @@ export function SampleCards({ onPick }: { onPick: (templateId: string) => void }
       <h2 id="samples-title" className="text-center font-display text-[2.25rem] leading-[1.1] text-navy">
         Or start from a style
       </h2>
-      <div className="mt-lg grid grid-cols-3 gap-lg">
+      <div className="mt-lg grid grid-cols-3 items-start gap-lg">
         {shown.map((t) => (
           <SampleCard key={t.id} name={t.name} description={t.description} src={sampleFor(t.id)!} onPick={() => onPick(t.id)} />
         ))}
@@ -48,7 +48,7 @@ function SampleCard({ name, description, src, onPick }: { name: string; descript
         preload="metadata"
         aria-hidden
         tabIndex={-1}
-        className="aspect-[9/16] w-full rounded-lg border-2 border-line object-cover transition-colors duration-150 group-hover:border-navy group-focus-visible:border-navy"
+        className="aspect-[9/16] w-full rounded-lg border-2 border-line bg-card object-cover transition-colors duration-150 group-hover:border-navy group-focus-visible:border-navy"
       />
       <span className="mt-sm block font-display text-2xl leading-tight text-navy">{name}</span>
       <span className="mt-xs block text-base text-navy-body">{description}</span>

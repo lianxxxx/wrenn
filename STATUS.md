@@ -20,11 +20,14 @@ Work happens in the worktree `Projects/wrenn-v2`, branch `dev`, one branch per s
 - Step 4: three ideas first. A real run gave 3 clearly different ideas in 3.5 minutes, then a 30 second video: `wrenn-v2-proof/step4`.
 - Step 5: Fix this. The real Claude changed one scene of that video in 10 minutes. Not one pixel changed in the other scenes
   (52 moments compared): `wrenn-v2-proof/step5`.
+- Step 6: music that has a shape. A real video (g-track, 30 seconds) followed its song: all 12 scenes start on a beat, a short
+  quiet comes before the big hit at 18.4 seconds, and the logo lands on the last notes: `wrenn-v2-proof/step6/gtrack-follows-song.mp4`.
+  5 new CC0 songs. Left out: Ninjeh (can't prove the uploader is the artist) and two songs with no clear beat.
 - Found while testing: film grain made a 15 second video 97 MB. There is a limit now (29 MB for the same video).
 
 ## Now
 
-- Step 6: music that has a shape (branch `feat/v2-music`).
+- Step 7: the app feels alive (branch `feat/v2-alive`).
 
 ## Blocked
 
@@ -32,12 +35,13 @@ Work happens in the worktree `Projects/wrenn-v2`, branch `dev`, one branch per s
 
 ## Needs Lian
 
+- Listen to 3 music samples in `wrenn-v2-proof/step6`: `1-bold.mp3`, `2-clean.mp3`, `3-playful.mp3`. The big hit is at about 18 seconds.
 - The free AI was only tested with a fake service (there is no key here). One real free video would be a good check.
 - The main folder has files that are not saved in git (`.claude/seo.json`, `docs/seo/`). Left alone.
 
 ## Full videos made (limit 20)
 
-8 (7 finished, 1 cut off halfway when the laptop slept). Plus 1 changed scene, which is not a full video.
+9 (8 finished, 1 cut off halfway when the laptop slept). Plus 1 changed scene, which is not a full video.
 
 ## Found on the way
 

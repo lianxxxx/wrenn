@@ -179,8 +179,10 @@ export type TemplateDraft = {
   talkFile: File[]
   subtitles: SubtitleSettings
   motion: boolean
-  // "Make it for me": what the user changed in Wrenn's pick, so a new guess leaves it alone
-  ownPicks: ('templateId' | 'size' | 'length' | 'vibe')[]
+  // "Make it for me": what the user chose or typed themselves. A new guess never touches these.
+  own: Partial<Pick<TemplateDraft, 'templateId' | 'size' | 'length' | 'vibe' | 'brandName'>>
+  // "Make it for me": the link Wrenn already looked at
+  lookedAt?: string
 }
 
 export const emptyTemplateDraft: TemplateDraft = {
@@ -207,7 +209,7 @@ export const emptyTemplateDraft: TemplateDraft = {
   talkFile: [],
   subtitles: { ...DEFAULT_SUBTITLES, on: true },
   motion: false,
-  ownPicks: []
+  own: {}
 }
 
 // The talk for startJob ("Talk + subtitles" only)
@@ -416,6 +418,12 @@ export function applyGrab(draft: TemplateDraft, grab: SiteGrab): TemplateDraft {
     fonts,
     site: found ? { url: grab.url, colors: grab.colors, fonts: grab.fontFamilies } : undefined
   }
+}
+
+// The link changed: what came from the old site goes
+export function withoutGrab(draft: TemplateDraft): TemplateDraft {
+  const own = (files: File[]) => files.filter((f) => !isGrabbed(f))
+  return { ...draft, photos: own(draft.photos), logo: own(draft.logo), fonts: own(draft.fonts), site: undefined, lookedAt: undefined }
 }
 
 // Puts the video "Record a demo" made into the recordings. A new demo replaces the last one,

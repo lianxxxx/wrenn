@@ -3,6 +3,7 @@ import { navFor, type OpenVideo, type Screen } from './app/screens'
 import { useCustomTemplates } from './app/useCustomTemplates'
 import { useEditDraft } from './app/useEditDraft'
 import { useEditJob } from './app/useEditJob'
+import { useSiteLook } from './app/useSiteLook'
 import { useSettings } from './app/useSettings'
 import { useTemplateJob } from './app/useTemplateJob'
 import { useVideos } from './app/useVideos'
@@ -55,6 +56,9 @@ function App() {
   const [sidebarSmall, toggleSidebar] = useSidebarSmall()
 
   const [templateDraft, setTemplateDraft] = useState<TemplateDraft>(emptyTemplateDraft)
+  // "Make it for me" has its own answers, so its guesses never change what was picked in Templates
+  const [quickDraft, setQuickDraft] = useState<TemplateDraft>(emptyTemplateDraft)
+  const siteLook = useSiteLook(setQuickDraft)
   const [openVideo, setOpenVideo] = useState<OpenVideo | null>(null)
 
   // True right after the user stops a video: the upload screen says "Stopped" once.
@@ -69,8 +73,10 @@ function App() {
 
   // The newest draft and screen, for code that waits a long time (the grab) and must not
   // use an old copy
-  const latest = useRef({ draft: templateDraft, screen, openVideo })
-  latest.current = { draft: templateDraft, screen, openVideo }
+  const onQuickStart = screen === 'quick-start'
+  const jobDraft = onQuickStart ? quickDraft : templateDraft
+  const latest = useRef({ draft: jobDraft, screen, openVideo })
+  latest.current = { draft: jobDraft, screen, openVideo }
 
   const updateTemplate = (changes: Partial<TemplateDraft>) => setTemplateDraft((d) => ({ ...d, ...changes }))
   // "Grab from my site" finished. Uses the newest draft, since the grab takes a while.
@@ -86,8 +92,8 @@ function App() {
   const { videos, refreshVideos } = useVideos(screen === 'home' || screen === 'videos')
   const { customTemplates, setCustomTemplates, customForm, setCustomForm } = useCustomTemplates()
   const { jobEvent, pictures, starting, startingRef, startError, setStartError, autoGrabbing, startTemplateJob, leaveJob, cancelJob, pickIdea, startFix } = useTemplateJob({
-    templateDraft,
-    setTemplateDraft,
+    templateDraft: jobDraft,
+    setTemplateDraft: onQuickStart ? setQuickDraft : setTemplateDraft,
     latest,
     lookCheck: settings?.lookCheck,
     setScreen,
@@ -160,6 +166,8 @@ function App() {
       setEditError('')
     } else {
       setTemplateDraft(emptyTemplateDraft)
+      setQuickDraft(emptyTemplateDraft)
+      siteLook.clearError()
       setStartError('')
     }
     setScreen('home')
@@ -269,14 +277,18 @@ function App() {
   
           {screen === 'quick-start' && (
             <QuickStart
-              draft={templateDraft}
+              draft={quickDraft}
               aiName={aiName}
-              onChange={updateTemplate}
-              onSiteGrabbed={applySiteGrab}
+              onChange={setQuickDraft}
+              siteLook={siteLook}
               onBack={() => {
                 if (!startingRef.current) setScreen('home')
               }}
-              onMoreOptions={() => setScreen('template-options')}
+              onMoreOptions={() => {
+                setTemplateDraft(quickDraft)
+                setStartError('')
+                setScreen('template-options')
+              }}
               onGenerate={startTemplateJob}
               starting={starting}
               error={startError}

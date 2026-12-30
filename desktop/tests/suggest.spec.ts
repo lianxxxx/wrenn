@@ -1,7 +1,7 @@
 // "Make it for me": the rules behind Wrenn's guess (no app needed)
 
 import { expect, test } from '@playwright/test'
-import { fitLength, nameFromFolder, nameFromLink, suggest, type Given } from '../src/shared/suggest'
+import { fitLength, nameFromFolder, nameFromLink, sortFiles, suggest, type Given } from '../src/shared/suggest'
 import { rulesFor } from '../src/shared/templates'
 
 const nothing: Given = { photos: 0, recordings: 0, hasLogo: false, hasSource: false, wide: false, colors: [] }
@@ -26,6 +26,9 @@ test('the guess is always one the template offers', () => {
       }
   expect(fitLength('logo-reveal', '60')).toBe('15')
   expect(fitLength('product-explainer', '60')).toBe('60')
+  // The nearest one, not the first
+  expect(fitLength('showreel', '60')).toBe('30')
+  expect(fitLength('product-explainer', '15')).toBe('30')
 })
 
 test('wide pictures get a wide video, but a link stays tall', () => {
@@ -50,4 +53,20 @@ test('a brand name from a link or a folder', () => {
   expect(nameFromLink('http://127.0.0.1:4000/')).toBe('')
   expect(nameFromLink('not a link')).toBe('')
   expect(nameFromFolder('habit_tracker-v2')).toBe('Habit Tracker V2')
+})
+
+test('files find their place: recordings, one logo, and the rest are pictures', () => {
+  const names = (files: string[], before: string[] = [], logo?: string): string[][] => {
+    const all = [...new Set([...before, ...files])].map((name) => ({ name }))
+    const get = (list: string[]) => list.map((name) => all.find((file) => file.name === name)!)
+    const sorted = sortFiles(get(files), get(before), logo ? get([logo])[0] : undefined)
+    return [sorted.photos, sorted.recordings, sorted.logo].map((list) => list.map((file) => file.name))
+  }
+  expect(names(['a.png', 'demo.MOV', 'my-logo.png'])).toEqual([['a.png'], ['demo.MOV'], ['my-logo.png']])
+  for (const logo of ['logo.png', 'AcmeLogo2.png', 'acmelogo-dark.webp', 'logotype.png', 'LOGO.PNG', 'mark.svg']) expect(names([logo])[2], logo).toEqual([logo])
+  for (const other of ['logout-screen.png', 'blogoverview.png', 'blog.png', 'login.png']) expect(names([other])[0], other).toEqual([other])
+  // The logo they have stays the logo when more files come, until a newer one or until it's removed
+  expect(names(['a.png', 'brandmark.png', 'b.png'], ['a.png', 'brandmark.png'], 'brandmark.png')).toEqual([['a.png', 'b.png'], [], ['brandmark.png']])
+  expect(names(['brandmark.png', 'logo.png'], ['brandmark.png'], 'brandmark.png')).toEqual([['brandmark.png'], [], ['logo.png']])
+  expect(names(['a.png'], ['a.png', 'logo.png'], 'logo.png')).toEqual([['a.png'], [], []])
 })
