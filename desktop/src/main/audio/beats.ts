@@ -141,12 +141,12 @@ export function tempoFor(bpm: number): number | null {
   return best
 }
 
-/** Reads the start of a song as mono samples, for findBeat. Empty when ffmpeg can't read it. */
-export function readSamples(file: string, signal?: AbortSignal): Promise<Float32Array> {
+/** Reads the start of a song as mono samples. Empty when ffmpeg can't read it. */
+export function readSamples(file: string, signal?: AbortSignal, seconds = READ_SECONDS): Promise<Float32Array> {
   // Already cancelled: an abort listener added now would never fire, so don't start ffmpeg
   if (signal?.aborted) return Promise.resolve(new Float32Array(0))
   return new Promise((resolve) => {
-    const args = ['-hide_banner', '-t', String(READ_SECONDS), '-i', file, '-ac', '1', '-ar', String(BEAT_RATE), '-f', 'f32le', 'pipe:1']
+    const args = ['-hide_banner', '-t', String(seconds), '-i', file, '-ac', '1', '-ar', String(BEAT_RATE), '-f', 'f32le', 'pipe:1']
     const ffmpeg = spawn(getFfmpegPath(), args, { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true })
     const chunks: Buffer[] = []
     const onAbort = (): void => {

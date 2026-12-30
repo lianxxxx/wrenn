@@ -3,6 +3,7 @@
 import { powerSaveBlocker, type WebContents } from 'electron'
 
 import type { IdeaChoice, JobEvent, JobRequest, MusicChoice, SizeId } from '../../preload'
+import type { KeepTiming, SongMap } from '../audio/songMap'
 import type { AiHelper, AiRun } from '../ai'
 import { estimate, type EtaStage, type SoundKind, type StageTimes } from '../eta'
 import { notifyJobEnd } from '../notify'
@@ -68,6 +69,9 @@ export type RunningJob = {
   // The exact Wrenn song (file name) to use again, or the one to stay away from
   song?: string
   notSong?: string
+  // The map of the song the scenes follow, or the moments another song has to land on (fix.ts)
+  map?: SongMap
+  keep?: KeepTiming
   // "Three ideas first" (ideasFirst.ts): on for this job, what to do with the user's tap, and
   // whether they already asked for 3 new ones
   ideasFirst: boolean

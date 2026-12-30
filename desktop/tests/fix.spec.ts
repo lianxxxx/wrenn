@@ -4,7 +4,7 @@
 
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { spawnSync } from 'child_process'
-import { existsSync, readdirSync, rmSync } from 'fs'
+import { existsSync, readdirSync, readFileSync, rmSync } from 'fs'
 import { join } from 'path'
 import { checkFix, cleanScenes, fixRange, fixText, outsideTimes } from '../src/main/jobs/fixText'
 import { FFMPEG, fakeClaudeCalls, launchApp, makePicture, makeTempDirs, removeTempDirs, seedSettings, type ReviewKind, type TestDirs } from './helpers'
@@ -74,6 +74,16 @@ test('change one scene, then the music: the other scenes stay the same and every
   const info = (video: Video): Promise<unknown> => page.evaluate((v) => (window as unknown as { api: { fixInfo: (v: string) => Promise<unknown> } }).api.fixInfo(v), video.fileName)
   expect(await info(first)).toEqual({ can: 'all', aiName: 'Claude', scenes: [0, 2, 4] })
 
+  // The AI got the map of the song before it built anything
+  const job = join(dirs!.userData, 'jobs', first.job!.id)
+  const { song } = JSON.parse(readFileSync(join(job, 'brief.json'), 'utf8'))
+  expect(song.bigHit).toBeGreaterThan(5)
+  for (const file of ['CLAUDE.md', 'AGENTS.md']) {
+    const text = readFileSync(join(job, file), 'utf8')
+    expect(text).toContain('`bigHit` is its biggest moment')
+    expect(text).not.toContain('{{')
+  }
+
   const end = await run(page, 'startFix', { video: first.fileName, kind: 'scene', at: 3 })
   expect(end.stage, end.message).toBe('done')
   const second = end.video!
@@ -91,6 +101,12 @@ test('change one scene, then the music: the other scenes stay the same and every
   for (const t of [1, 3, 4.5]) expect(difference(second, music.video!, t), `${t} s`).toBeLessThan(2)
   expect(fakeClaudeCalls(dirs!)).toHaveLength(3)
   expect(mp4s()).toHaveLength(3)
+
+  // The scene change kept the song, and the new song lands on the same moments
+  const { versions } = JSON.parse(readFileSync(join(`${job}-kept`, 'job.json'), 'utf8'))
+  expect(versions[1]).toMatchObject({ song: versions[0].song, map: versions[0].map })
+  expect(versions[2].song).not.toBe(versions[0].song)
+  expect(versions[2].map).toMatchObject({ beat: song.beat, bigHit: song.bigHit, lastNote: song.lastNote })
 
   // From version 1 again: scene 2 is not red there
   const back = await run(page, 'startFix', { video: first.fileName, kind: 'music', vibe: 'none' })

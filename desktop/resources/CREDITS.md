@@ -29,6 +29,20 @@ All songs come from **Free Music Archive** (freemusicarchive.org). Each track pa
 | music/calm/start-to-play-anonymous420.mp3 | Start to play | Anonymous420 | https://freemusicarchive.org/music/Anonymous420/Nostalgia/Anonymous420_-_Nostalgia_-_07_Start_to_play/ |
 | music/calm/city-lights-at-night-ondrosik.mp3 | City lights at night | Ondrosik | https://freemusicarchive.org/music/Ondrosik/burnout/city-lights-at-night/ |
 
+### From the Internet Archive
+
+Each item's page (archive.org) says "Usage: CC0 1.0 Universal", and so does its record. Checked on 2026-12-30.
+
+- Changes we made: cut silence at the start, trimmed to 120 s with a 2 s fade out, one volume change to about -16 LUFS (so the quiet parts and the drops stay as they are), re-encoded to 160 kbps MP3, removed tags and cover art.
+
+| File | Title | Creator | Page (license proof) |
+| - | - | - | - |
+| music/playful/fitness-soft-and-furious.mp3 | Fitness | Soft and Furious | https://archive.org/details/soft-and-furious-late-metamorphosis |
+| music/playful/it-feels-good-loyalty-freak-music.mp3 | It feels good to be alive too | Loyalty Freak Music | https://archive.org/details/ROBOTDANCE |
+| music/clean/melodic-beat-tmcg.mp3 | Melodic Rhythmical Electronic Music Beat | Thomas McGrath (TMCG) | https://archive.org/details/41beatsbyTMCG |
+| music/clean/high-technologic-loyalty-freak-music.mp3 | High Technologic Beat Explosion | Loyalty Freak Music | https://archive.org/details/ROBOTDANCE |
+| music/calm/nitrbit-kravvall.mp3 | Nitrbit | Kravvall | https://archive.org/details/KravvallCoupeDeGrace |
+
 ## Sound effects (`sfx/`)
 
 ### Kenney (www.kenney.nl)

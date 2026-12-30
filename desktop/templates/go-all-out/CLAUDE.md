@@ -25,7 +25,7 @@ You are an incredible motion designer. This video is your showreel for the produ
 
 Read `brief.json`, then the files. Build in `scene/`, from `scene/index.html`. It loads GSAP and shows the contract: `window.WRENN`, `window.seek(t)` which draws second `t` exactly, also when Wrenn jumps backwards, and `window.wrennReady`, a promise for when fonts and pictures are loaded. Put every movement on the one paused timeline, or work it out from `t`. User files load from `../assets/`. You can't see the page yourself: Wrenn takes pictures and gives them back to you.
 
-The music is 120 BPM, a beat every 0.5 seconds: put the cuts and big hits on it. List the sound effects in `scene/sound.json`: `{"hits":[{"t":2,"type":"whoosh"}]}`. Types: `whoosh`, `pop`, `click`, `impact`, `riser` (it ends at `t`). At least 0.2 seconds apart.
+{{music}} List the sound effects in `scene/sound.json`: `{"hits":[{"t":2,"type":"whoosh"}]}`. Types: `whoosh`, `pop`, `click`, `impact`, `riser` (it ends at `t`). At least 0.2 seconds apart.
 
 Only touch files in `scene/`, plus these two:
 

@@ -9,6 +9,7 @@ import { basename, dirname, extname, join } from 'path'
 
 import type { CustomTemplate, JobRequest } from '../../preload'
 import { CAPTION_SECTION } from '../caption'
+import { type PlannedSong, planSong } from '../audio'
 import { prepareVoice } from '../audio/voiceJob'
 import { CUSTOM_BASE } from '../../shared/templates'
 import { SIZE_PX } from '../edit/filters'
@@ -21,7 +22,7 @@ import type { CheckedRequest } from './request'
 import { pickedFiles } from '../pickProject'
 import { copyProject } from '../projectFolder'
 import { readIdeas } from './ideas'
-import { showreelBrief, starterScene, usesShowreelBrief } from './showreelBrief'
+import { GRID_RULES, showreelBrief, SONG_RULES, songForBrief, starterScene, usesShowreelBrief } from './showreelBrief'
 import { VOICE_SUBTITLES, VOICE_SUBTITLES_SECTION } from './talk'
 import { asUserText } from './userText'
 import type { AiId } from '../../shared/models'
@@ -228,7 +229,7 @@ export async function makeJobFolder(
   request: CheckedRequest,
   dir: string,
   ai: AiId
-): Promise<{ ownSongFile?: string; ownVoiceFile?: string; talkFile?: string; toConvert: string[] }> {
+): Promise<{ ownSongFile?: string; ownVoiceFile?: string; talkFile?: string; planned?: PlannedSong; toConvert: string[] }> {
   const showreel = usesShowreelBrief(ai, request.templateId)
   if (showreel) await copyShowreelBrief(request, dir)
   // A "My own prompt" template starts from the base template, so the render rules come with it
@@ -244,6 +245,12 @@ export async function makeJobFolder(
     ownSongFile = join(dir, 'music', `own${extname(request.musicFile).toLowerCase()}`)
     await copyFile(request.musicFile, ownSongFile)
   }
+
+  // The song goes first, so the scenes can follow it. ElevenLabs makes its song for the finished video.
+  const planned =
+    showreel && (request.music === 'wrenn' || ownSongFile)
+      ? await planSong({ jobId: basename(dir), vibe: request.vibe, duration: Number(request.length), ownSongFile })
+      : undefined
 
   // The user's own voiceover, or the AI voice's script section in CLAUDE.md
   const voice = await prepareVoice(request, dir)
@@ -284,12 +291,17 @@ export async function makeJobFolder(
     ...(request.release ? { release: request.release } : {}),
     // What the last videos on this computer looked like, so this one is different
     ...(recentIdeas.length ? { recentIdeas } : {}),
+    ...(planned ? { song: songForBrief(planned.map) } : {}),
     // The voiceover, so the AI can time the video to it ("voiceover": kind and seconds)
     ...voice.brief,
     // Subtitles of the voiceover: the AI keeps this band of the frame free for them
     ...(request.voiceSubtitles ? { subtitles: { position: VOICE_SUBTITLES.position, band: subtitleBand(SIZE_PX[request.size].width, SIZE_PX[request.size].height, VOICE_SUBTITLES.position) } } : {})
   }
   await writeFile(join(dir, 'brief.json'), JSON.stringify(brief, null, 2) + '\n', 'utf8')
+  if (showreel) {
+    const text = await readFile(join(dir, 'CLAUDE.md'), 'utf8')
+    await writeFile(join(dir, 'CLAUDE.md'), text.replace('{{music}}', planned ? SONG_RULES : GRID_RULES), 'utf8')
+  }
   if (request.site) await appendFile(join(dir, 'CLAUDE.md'), siteSection(), 'utf8')
   if (colors.length) await appendFile(join(dir, 'CLAUDE.md'), LOGO_COLORS_SECTION, 'utf8')
   if (request.release) {
@@ -311,5 +323,5 @@ export async function makeJobFolder(
   // Codex (ChatGPT) only reads AGENTS.md, not CLAUDE.md. So it gets the same finished text,
   // copied last so every addition above is in both.
   await copyFile(join(dir, 'CLAUDE.md'), join(dir, 'AGENTS.md'))
-  return { ownSongFile, ownVoiceFile: voice.ownVoiceFile, talkFile, toConvert }
+  return { ownSongFile, planned, ownVoiceFile: voice.ownVoiceFile, talkFile, toConvert }
 }

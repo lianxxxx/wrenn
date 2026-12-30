@@ -96,9 +96,12 @@ async function addJobSound(job: RunningJob, videoFile: string, voiceFile?: strin
       voiceFile,
       song: job.song,
       notSong: job.notSong,
+      map: job.map,
+      keep: job.keep,
       signal: job.abort.signal
     })
     job.song = sound.song
+    job.map = sound.map
     return sound.note
   } catch (error) {
     if (job.abort.signal.aborted) return undefined

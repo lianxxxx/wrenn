@@ -8,9 +8,10 @@ import { basename, join } from 'path'
 
 import type { MusicChoice } from '../../preload'
 import { getSettings } from '../settings'
-import { beatPlan } from './beats'
+import { BEAT_RATE, beatPlan, readSamples } from './beats'
 import { makeElevenLabsSong } from './elevenlabs'
 import { mixSound, videoDuration } from './mix'
+import { type KeepTiming, songMap, type SongMap } from './songMap'
 import { hashText, listSfx, listSongs, readHits } from './sounds'
 
 export type AddSoundOptions = {
@@ -30,7 +31,46 @@ export type AddSoundOptions = {
   /** The exact Wrenn song (file name) the last version had, or the one to stay away from */
   song?: string
   notSong?: string
+  /** The map of that song the video was built on (planSong) */
+  map?: SongMap
+  /** Another song for a finished video: it has to land on these moments */
+  keep?: KeepTiming
   signal?: AbortSignal
+}
+
+// How much of a song is read for its map
+const MAP_SECONDS = 180
+
+export type PlannedSong = { song?: string; map: SongMap }
+
+/**
+ * Picks the song and reads its map, before the video is made. The user's own song, or one of
+ * Wrenn's for this vibe: the job id picks, and a song with a real hit goes first.
+ * Undefined when there's none with a clear beat. Then the old way still works (beatPlan, 120 BPM).
+ */
+export async function planSong(o: { jobId: string; vibe: string; duration: number; ownSongFile?: string; notSong?: string; keep?: KeepTiming; signal?: AbortSignal }): Promise<PlannedSong | undefined> {
+  const read = async (file: string): Promise<SongMap | undefined> => {
+    try {
+      return songMap(await readSamples(file, o.signal, MAP_SECONDS), BEAT_RATE, o.duration, o.keep)
+    } catch (error) {
+      console.warn(`Could not read the map of ${basename(file)}:`, error)
+      return undefined
+    }
+  }
+  if (o.ownSongFile) {
+    const map = await read(o.ownSongFile)
+    return map && { map }
+  }
+  const songs = (await listSongs(o.vibe)).filter((file) => basename(file) !== o.notSong)
+  let flat: PlannedSong | undefined
+  for (let i = 0; i < songs.length && !o.signal?.aborted; i++) {
+    const file = songs[(hashText(o.jobId) + i) % songs.length]
+    const map = await read(file)
+    if (!map) continue
+    if (map.strong) return { song: basename(file), map }
+    flat ??= { song: basename(file), map }
+  }
+  return flat
 }
 
 // One of Wrenn's own songs for this vibe. The job id picks which, so the same job
@@ -97,8 +137,9 @@ export async function isUsableSong(file: string): Promise<boolean> {
 export type SoundResult = {
   // True if the video now has sound
   added: boolean
-  // The file name of the song, when it's one of Wrenn's own
+  // The file name of the song, when it's one of Wrenn's own, and its map if the video follows it
   song?: string
+  map?: SongMap
   // A short, plain note for the Done screen when something didn't go as picked
   note?: string
 }
@@ -108,12 +149,20 @@ export async function addSound(o: AddSoundOptions): Promise<SoundResult> {
   // The scene may be a bit longer or shorter than the length the user picked, so trust the file
   const duration = (await videoDuration(o.videoFile)) ?? o.duration
 
-  const music = await pickMusic(o, duration)
+  let { song: want, map } = o
+  if (o.keep && o.music === 'wrenn') {
+    const planned = await planSong({ ...o, ownSongFile: undefined })
+    want = planned?.song
+    map = planned?.map
+  }
+  const music = await pickMusic({ ...o, song: want }, duration)
+  // Another song than planned (the file broke, or ElevenLabs failed): the map isn't about this one
+  if (!music.file || (o.music === 'own' ? music.file !== o.ownSongFile : basename(music.file) !== want)) map = undefined
   const hits = await readHits(join(o.jobDir, 'scene'), duration)
   const sfx = await listSfx()
 
-  // Any song (Wrenn's, the user's own, ElevenLabs) starts on its beat and is stretched to the grid when it fits
-  const beat = music.file ? await beatPlan(music.file, o.signal) : undefined
+  // Without a map, the song starts on its beat and is stretched to the 120 BPM grid when it fits
+  const beat = map ?? (music.file ? await beatPlan(music.file, o.signal) : undefined)
 
   // A voice file with no sound is skipped, the rest still gets mixed
   let voiceFile: string | undefined
@@ -135,6 +184,9 @@ export async function addSound(o: AddSoundOptions): Promise<SoundResult> {
     musicFile: music.file,
     musicStart: beat?.start,
     musicTempo: beat?.tempo,
+    // Under a voice the music is low already: a hole in it would sound like a mistake
+    musicPause: map && !voiceFile ? [map.bigHit - map.beat, map.bigHit] : undefined,
+    musicEnd: map?.lastNote,
     voiceFile,
     voiceLength,
     hits,
@@ -143,5 +195,5 @@ export async function addSound(o: AddSoundOptions): Promise<SoundResult> {
   })
   const note = [voiceNote, music.note].filter(Boolean).join(' ')
   const song = music.file && !music.file.startsWith(o.jobDir) ? basename(music.file) : undefined
-  return { added, song, note: note || undefined }
+  return { added, song, map, note: note || undefined }
 }

@@ -75,6 +75,8 @@ export async function startJob(sender: WebContents, input: unknown): Promise<{ j
     vibe: request.vibe,
     duration: Number(request.length),
     ownSongFile: copied.ownSongFile,
+    song: copied.planned?.song,
+    map: copied.planned?.map,
     voice: request.voice ?? 'none',
     ownVoiceFile: copied.ownVoiceFile,
     aiVoice: request.aiVoice,

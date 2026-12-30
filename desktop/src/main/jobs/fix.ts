@@ -57,13 +57,13 @@ export async function startFix(sender: WebContents, input: unknown): Promise<{ j
   const madeSong = join(jobsDir(), from.id, 'music', 'elevenlabs.mp3')
   const music =
     fix.kind === 'music'
-      ? { music: fix.vibe === 'none' ? ('none' as const) : ('wrenn' as const), vibe: fix.vibe === 'none' ? version.vibe : fix.vibe!, notSong: version.song }
+      ? { music: fix.vibe === 'none' ? ('none' as const) : ('wrenn' as const), vibe: fix.vibe === 'none' ? version.vibe : fix.vibe!, notSong: version.song, keep: version.map }
       : // Also when ElevenLabs couldn't make a song back then: the version keeps the song it got
         version.song
-        ? { music: 'wrenn' as const, vibe: version.vibe, song: version.song }
+        ? { music: 'wrenn' as const, vibe: version.vibe, song: version.song, map: version.map }
         : version.music === 'elevenlabs' && existsSync(madeSong)
         ? { music: 'own' as const, vibe: version.vibe, ownSongFile: madeSong }
-        : { music: version.music, vibe: version.vibe, ownSongFile: version.ownSongFile }
+        : { music: version.music, vibe: version.vibe, ownSongFile: version.ownSongFile, map: version.map }
   const times = await expectedTimes(kept.length, soundKind(music.music), kept.ai, false, kept.voice === 'ai', kept.showreel)
   // A cancelled change may need a moment to stop
   for (let i = 0; stopping.has(from.id) && i < 100; i++) await sleep(200)
