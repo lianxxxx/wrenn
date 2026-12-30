@@ -37,9 +37,7 @@ Work happens in the worktree `Projects/wrenn-v2`, branch `dev`, one branch per s
   4. Merge into `dev`, push.
   5. Lian (2026-12-30): the editing is very good, but the small sound effects (the "tot" kind: pop, click) don't sound good.
      Made quieter and fewer (2026-12-30). Sample for her: `wrenn-v2-proof/open-sample.cmd` opens the new app with it. Waiting for what she thinks.
-  6. Fix this, "Change this scene": Lian didn't see how to pick a scene (you have to move the video). Show a small picture
-     of each scene to click, and keep moving the video as a second way.
-  7. Step 8: `node wrenn-v2-proof/tools/measure.mjs before 10` with nothing else running.
+  6. Step 8: `node wrenn-v2-proof/tools/measure.mjs before 10` with nothing else running.
 
 ## Blocked
 

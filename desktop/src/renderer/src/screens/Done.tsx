@@ -54,6 +54,7 @@ export function Done({ video, isNew, note, onAnother, onHome, onEdit, unfinished
   const [cantPlay, setCantPlay] = useState(false)
   // Where the video is, for "Change this scene"
   const [at, setAt] = useState(0)
+  const player = useRef<HTMLVideoElement>(null)
   const [duration, setDuration] = useState(0)
   const [folderError, setFolderError] = useState(false)
 
@@ -111,6 +112,7 @@ export function Done({ video, isNew, note, onAnother, onHome, onEdit, unfinished
       <div className="sticky top-lg flex w-[420px] shrink-0 flex-col items-center gap-sm">
         <div className={`relative ${wide ? 'w-full' : ''}`}>
         <video
+          ref={player}
           // A new address for the other video starts it from the top
           key={original ? 'before' : 'after'}
           // #t=1.5 shows a frame from 1.5s before play, so the box isn't blank navy
@@ -249,7 +251,21 @@ export function Done({ video, isNew, note, onAnother, onHome, onEdit, unfinished
           </p>
         )}
 
-        {video.kind === 'template' && <FixThis video={video.fileName} at={at} duration={duration} onFix={onFix} />}
+        {video.kind === 'template' && (
+          <FixThis
+            video={video.fileName}
+            url={video.url}
+            shape={`${size.width} / ${size.height}`}
+            at={at}
+            duration={duration}
+            onGoTo={(seconds) => {
+              if (!player.current) return
+              player.current.pause()
+              player.current.currentTime = seconds
+            }}
+            onFix={onFix}
+          />
+        )}
 
         {/* Sharing extras, below the main actions so "Open folder" stays the first thing to press */}
         <section aria-labelledby="share-it" className="mt-xl border-t-2 border-line pt-lg">
