@@ -11,14 +11,16 @@ import { type FixInfo, type FixRequest, KEEP_DAYS } from '../../shared/fixes'
 import { helperFor } from '../ai'
 import { FIX_PROMPT, SHOWREEL_REVIEW_PROMPT } from '../ai/review'
 import { jobOfVideo, outputDir } from '../library'
-import { renderStills } from '../render/render'
+import { SIZE_PX } from '../edit/filters'
+import { sleep } from '../sleep'
+import { checkScene, renderStills } from '../render/render'
 import { expectedTimes } from '../timings'
 
 import { readyHelper, runAgain } from './aiRun'
 import { finishVideo, PlainError } from './finish'
 import { checkFix, cleanScenes, fixCheckText, fixRange, fixText, outsideTimes, type Range } from './fixText'
 import { jobsDir } from './folder'
-import { type RunningJob, jobs, send, soundKind } from './job'
+import { type RunningJob, jobs, send, soundKind, stopping } from './job'
 import { keptFolder, readKept, versionScene } from './kept'
 import { keepVersion, restoreFirstVersion } from './lookCheck'
 import { takeLookPictures } from './lookPictures'
@@ -56,12 +58,17 @@ export async function startFix(sender: WebContents, input: unknown): Promise<{ j
   const music =
     fix.kind === 'music'
       ? { music: fix.vibe === 'none' ? ('none' as const) : ('wrenn' as const), vibe: fix.vibe === 'none' ? version.vibe : fix.vibe!, notSong: version.song }
-      : version.music === 'elevenlabs' && existsSync(madeSong)
+      : // Also when ElevenLabs couldn't make a song back then: the version keeps the song it got
+        version.song
+        ? { music: 'wrenn' as const, vibe: version.vibe, song: version.song }
+        : version.music === 'elevenlabs' && existsSync(madeSong)
         ? { music: 'own' as const, vibe: version.vibe, ownSongFile: madeSong }
-        : { music: version.music, vibe: version.vibe, ownSongFile: version.ownSongFile, song: version.song }
+        : { music: version.music, vibe: version.vibe, ownSongFile: version.ownSongFile }
   const times = await expectedTimes(kept.length, soundKind(music.music), kept.ai, false, kept.voice === 'ai', kept.showreel)
+  // A cancelled change may need a moment to stop
+  for (let i = 0; stopping.has(from.id) && i < 100; i++) await sleep(200)
   // Asked again after the waits above: two quick clicks must not start two AIs in one folder
-  if (jobs.has(from.id)) throw new Error('Wrenn is still changing this video. Wait until it is done.')
+  if (jobs.has(from.id) || stopping.has(from.id)) throw new Error('Wrenn is still changing this video. Wait until it is done.')
   const job: RunningJob = {
     ...same,
     ...music,
@@ -98,11 +105,21 @@ export async function startFix(sender: WebContents, input: unknown): Promise<{ j
 }
 
 async function changeTheScene(job: RunningJob, fix: FixRequest): Promise<void> {
-  const { signal } = job.abort
   const range = fixRange(fix, job.scenes ?? [], job.duration)
   // Kept where the AI can't reach them
-  const before = join(keptFolder(job.id), 'before')
-  const compare = range ? await takeBefore(job, range, before) : async (): Promise<number[]> => []
+  const pictures = join(keptFolder(job.id), 'compare')
+  try {
+    const compare = range ? await takeBefore(job, range, pictures) : async (): Promise<number[]> => []
+    await changeAndCheck(job, fix, range, compare)
+  } finally {
+    await rm(pictures, { recursive: true, force: true }).catch(() => undefined)
+  }
+}
+
+async function changeAndCheck(job: RunningJob, fix: FixRequest, range: Range | undefined, compare: () => Promise<number[]>): Promise<void> {
+  const { signal } = job.abort
+  // What was already off (size, length) before the change doesn't count against it
+  const offBefore = await sizeProblems(job)
   const failed = new PlainError(`${job.helper.name} couldn't make this change. Your video is still as it was.`)
 
   await writeFile(join(job.dir, 'FIX.md'), fixText(fix, range), 'utf8')
@@ -114,15 +131,14 @@ async function changeTheScene(job: RunningJob, fix: FixRequest): Promise<void> {
 
   // One look at the result, with the pictures of other parts that changed by accident
   send(job, { stage: 'waiting-for-claude', message: 'Checking your change' })
-  const opens = await takeLookPictures(job, true)
-  const changed = opens ? await compare() : []
-  if (opens && !changed.length) await keepVersion(job)
-  if (opens) await addToLook(job, fixCheckText(changed))
+  let changed: number[] = []
+  const opens = await takeLookPictures(job, true, async () => fixCheckText((changed = await compare())))
+  if (opens && !changed.length && !(await sizeProblems(job)).some((problem) => !offBefore.includes(problem))) await keepVersion(job)
   await rm(join(job.dir, 'done.json'), { force: true })
   const second = await runAgain(job, SHOWREEL_REVIEW_PROMPT, FIX_TIME_LIMIT_MS)
   if (signal.aborted) return
 
-  const good = second && (await stillGood(job, compare))
+  const good = second && (await stillGood(job, compare, offBefore))
   if (signal.aborted) return
   if (!good) {
     if (!job.firstVersion) throw changed.length ? new PlainError(`${job.helper.name} changed other parts of the video too, so Wrenn didn't use it. Your video is still as it was. Try again, or pick another change.`) : failed
@@ -132,10 +148,17 @@ async function changeTheScene(job: RunningJob, fix: FixRequest): Promise<void> {
   if (scenes.length > 1) job.scenes = scenes
 }
 
-// It opens, and the other scenes are the same pictures as before
-async function stillGood(job: RunningJob, compare: () => Promise<number[]>): Promise<boolean> {
+// Not the size or length the video has to be
+async function sizeProblems(job: RunningJob): Promise<string[]> {
+  const { broken, wrong } = await checkScene({ sceneDir: join(job.dir, 'scene'), expected: { ...SIZE_PX[job.size], duration: job.duration }, times: [job.duration / 2], signal: job.abort.signal })
+  return [...broken, ...wrong]
+}
+
+// It opens at the right size and length, and the other scenes are the same pictures as before
+async function stillGood(job: RunningJob, compare: () => Promise<number[]>, offBefore: string[]): Promise<boolean> {
   try {
     await renderStills({ sceneDir: join(job.dir, 'scene'), times: [job.duration / 2], outDir: join(job.dir, 'stills'), signal: job.abort.signal })
+    if ((await sizeProblems(job)).some((problem) => !offBefore.includes(problem))) return false
     return (await compare()).length === 0
   } catch (error) {
     console.warn(`The changed scene of job ${job.id} doesn't open:`, error)
@@ -143,31 +166,27 @@ async function stillGood(job: RunningJob, compare: () => Promise<number[]>): Pro
   }
 }
 
-async function addToLook(job: RunningJob, text: string): Promise<void> {
-  await writeFile(join(job.dir, 'review', 'LOOK.md'), `${text}\n\nWhen you're done, write \`done.json\` again, the same way.\n`, 'utf8')
-}
-
 // Pictures of the parts that must not change. Returns a function that says which of them did.
 async function takeBefore(job: RunningJob, range: Range, folder: string): Promise<() => Promise<number[]>> {
   const times = outsideTimes(range, job.duration)
   const pictures = (outDir: string): Promise<string[]> => renderStills({ sceneDir: join(job.dir, 'scene'), times, outDir, signal: job.abort.signal })
   await rm(folder, { recursive: true, force: true })
-  const old = times.length ? await pictures(folder) : []
+  const old = times.length ? await pictures(join(folder, 'before')) : []
   return async () => {
     if (!times.length) return []
-    const now = await pictures(join(keptFolder(job.id), 'after'))
+    const now = await pictures(join(folder, 'after'))
     return times.filter((_, i) => !samePicture(old[i], now[i]))
   }
 }
 
-// The same code draws the same pixels, so almost nothing may differ. The small room is for
-// Chromium's own edge smoothing.
+// The same code draws the same pixels: in a real 30 second video not one of these differed. So even
+// one changed digit counts. The small room is for Chromium's own edge smoothing.
 function samePicture(a: string, b: string): boolean {
-  const [one, two] = [a, b].map((file) => nativeImage.createFromPath(file).resize({ width: 270 }).toBitmap())
+  const [one, two] = [a, b].map((file) => nativeImage.createFromPath(file).resize({ width: 540 }).toBitmap())
   if (one.length !== two.length) return false
   let different = 0
   for (let i = 0; i < one.length; i += 4) {
-    if (Math.abs(one[i] - two[i]) > 24 || Math.abs(one[i + 1] - two[i + 1]) > 24 || Math.abs(one[i + 2] - two[i + 2]) > 24) different++
+    if (Math.abs(one[i] - two[i]) > 12 || Math.abs(one[i + 1] - two[i + 1]) > 12 || Math.abs(one[i + 2] - two[i + 2]) > 12) different++
   }
-  return different <= one.length / 4 / 1000
+  return different <= 20
 }

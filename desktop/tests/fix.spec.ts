@@ -116,6 +116,24 @@ test('the AI is told which other parts changed, and can put them right', async (
   expect(difference(first, end.video!, 3)).toBeGreaterThan(20)
 })
 
+test('cancel, then try again right away: one clean run, and a wrong length is not used', async () => {
+  test.setTimeout(240_000)
+  const page = await start('fix-short')
+  const first = await makeOne(page)
+  const cancelled = run(page, 'startFix', { video: first.fileName, kind: 'faster' })
+  await expect.poll(() => fakeClaudeCalls(dirs!).at(-1), { timeout: 40_000 }).toBe('fix')
+  await page.evaluate((id) => (window as unknown as { api: { cancelJob: (id: string) => Promise<void> } }).api.cancelJob(id), first.job!.id)
+  expect((await cancelled).stage).toBe('cancelled')
+  const again = run(page, 'startFix', { video: first.fileName, kind: 'faster' })
+  // The first run's ending must not make Wrenn forget the second one
+  await page.waitForTimeout(5000)
+  await expect(run(page, 'startFix', { video: first.fileName, kind: 'faster' })).rejects.toThrow(/still changing/)
+  const end = await again
+  expect(end.stage).toBe('failed')
+  expect(end.message).toContain('Your video is still as it was')
+  expect(mp4s()).toEqual([first.fileName])
+})
+
 test('on screen: pick a scene, make the change, go back to version 1, and a video that is too old', async () => {
   test.setTimeout(240_000)
   const page = await start('review-ok')
@@ -136,6 +154,7 @@ test('on screen: pick a scene, make the change, go back to version 1, and a vide
   await expect(page.getByRole('radio', { name: '2', exact: true })).toBeChecked()
   await page.getByRole('radio', { name: '1', exact: true }).check({ force: true })
   await expect(page.getByText(first.filePath)).toBeVisible()
+  await expect(page.getByRole('radio', { name: '1', exact: true })).toBeFocused()
 
   // The working files are gone
   const kept = join(dirs!.userData, 'jobs', `${first.job!.id}-kept`)

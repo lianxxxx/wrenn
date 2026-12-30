@@ -385,7 +385,11 @@ function App() {
               onEdit={() => editVideo(openVideo.video)}
               onFix={startFix}
               versions={openVideo.video.job ? videos.filter((v) => v.job?.id === openVideo.video.job?.id).sort((a, b) => a.job!.version - b.job!.version) : []}
-              onOpenVersion={(video) => setOpenVideo({ video, isNew: false })}
+              onOpenVersion={(video) => {
+                setOpenVideo({ video, isNew: false })
+                // The screen starts fresh, so put the keyboard back on the version they picked
+                requestAnimationFrame(() => document.querySelector<HTMLInputElement>('input[name="versions"]:checked')?.focus())
+              }}
               // Their own edit of another video, which "Edit this video" would replace
               unfinishedEdit={
                 unfinishedEdit && editDraft.videoPath !== openVideo.video.filePath ? (editDraft.video[0]?.name ?? 'another video') : undefined

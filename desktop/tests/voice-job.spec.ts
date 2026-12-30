@@ -7,7 +7,7 @@ import { expect, test, type ElectronApplication, type Page } from '@playwright/t
 import { createServer, type Server } from 'http'
 import type { AddressInfo } from 'net'
 import { existsSync, readdirSync, readFileSync } from 'fs'
-import { join } from 'path'
+import { basename, join } from 'path'
 import { AI_VOICES } from '../src/shared/voices'
 import { ffmpeg, launchApp, makePicture, makeTempDirs, removeTempDirs, seedSettings, type TestDirs } from './helpers'
 
@@ -176,6 +176,19 @@ test('AI voice from the screens: Recording the voice shows, ElevenLabs (fake) re
   expect(existsSync(join(dir, 'voice', 'ai.wav'))).toBe(true)
   const video = theVideo()
   expect(Math.abs(streamSeconds(video, 'a') - streamSeconds(video, 'v'))).toBeLessThan(0.1)
+
+  // "Fix this", other music: the voice was read already, so it isn't paid for again
+  await page.evaluate(
+    (video) =>
+      new Promise<void>((resolve, reject) => {
+        const { api } = window as unknown as { api: { startFix: (fix: unknown) => Promise<unknown>; onJobEvent: (cb: (e: JobEvent) => void) => void } }
+        api.onJobEvent((e) => (e.stage === 'done' ? resolve() : e.stage === 'failed' ? reject(new Error(e.message)) : undefined))
+        api.startFix({ video, kind: 'music', vibe: 'bold' }).catch(reject)
+      }),
+    basename(video)
+  )
+  expect(readdirSync(dirs.output).filter((name) => name.endsWith('.mp4'))).toHaveLength(2)
+  expect(fake.spoken).toHaveLength(2)
 })
 
 test('AI voice, ElevenLabs says no: the video still comes out, with a short note', async () => {

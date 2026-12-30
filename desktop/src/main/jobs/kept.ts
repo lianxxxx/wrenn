@@ -1,6 +1,7 @@
 // What Wrenn keeps of a finished video, so "Fix this" can change it later: how it was made, and a
 // copy of the scene of every version. It sits next to the job folder, where the AI can't reach it.
 
+import { createHash } from 'crypto'
 import { cp, mkdir, readFile, rm } from 'fs/promises'
 import { existsSync } from 'fs'
 import { join } from 'path'
@@ -60,11 +61,10 @@ export async function readKept(jobId: string): Promise<KeptJob | undefined> {
   }
 }
 
-/** Is the voiceover script still the one of the version before? */
-export async function sameScript(job: RunningJob): Promise<boolean> {
-  const kept = await readKept(job.id)
-  if (!kept) return false
-  const read = (folder: string): Promise<string> => readFile(join(folder, 'voice.json'), 'utf8').catch(() => '')
-  // voice/ai.wav is what ElevenLabs read last, so only the newest version counts
-  return (await read(join(job.dir, 'scene'))) === (await read(versionScene(job.id, kept.versions.length)))
+/** Where the AI voice of this exact script and speaker is kept, once ElevenLabs has read it */
+export async function keptVoice(job: RunningJob): Promise<string | undefined> {
+  const script = await readFile(join(job.dir, 'scene', 'voice.json')).catch(() => undefined)
+  if (!script) return undefined
+  const name = createHash('sha256').update(script).update(job.aiVoice ?? '').digest('hex').slice(0, 16)
+  return join(keptFolder(job.id), `voice-${name}.wav`)
 }

@@ -106,6 +106,10 @@ const PARTS: Partial<Record<JobEvent['stage'], EtaStage>> = {
 
 export const jobs = new Map<string, RunningJob>()
 
+// Job folders where a cancelled job may still be stopping. "Fix this" waits for them, so two runs
+// never work in one folder.
+export const stopping = new Set<string>()
+
 export function send(job: RunningJob, event: Omit<JobEvent, 'jobId'>): void {
   // lookCheck tells the screen to show the "Checking how it looks" step
   // aiVoice tells it to show the "Recording the voice" step
@@ -149,7 +153,8 @@ export function finish(job: RunningJob): void {
   if (job.timer) clearInterval(job.timer)
   if (job.ticker) clearInterval(job.ticker)
   powerSaveBlocker.stop(job.awake)
-  jobs.delete(job.id)
+  // A cancelled job can end after "Fix this" already started a new one with the same id
+  if (jobs.get(job.id) === job) jobs.delete(job.id)
 }
 
 // An ElevenLabs song makes the sound part much slower, so it's timed on its own

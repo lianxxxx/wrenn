@@ -32,7 +32,8 @@ function ending(last: boolean): string {
 
 // Fills review/. Resolves false when the scene doesn't open (LOOK.md then says what went wrong).
 // Throws only on a cancel or when the files can't be written.
-export async function takeLookPictures(job: RunningJob, last: boolean): Promise<boolean> {
+// ask: another question than the usual one, for "Fix this" (only when the scene opens).
+export async function takeLookPictures(job: RunningJob, last: boolean, ask = async (): Promise<string> => QUESTION): Promise<boolean> {
   const { signal } = job.abort
   const sceneDir = join(job.dir, 'scene')
   const review = join(job.dir, 'review')
@@ -54,7 +55,7 @@ export async function takeLookPictures(job: RunningJob, last: boolean): Promise<
     opens = false
   }
   if (opens) await drawSheets(job, plan, stills, review)
-  await writeFile(join(review, 'LOOK.md'), `${opens ? QUESTION : BROKEN}${found}\n\n${ending(last)}`, 'utf8')
+  await writeFile(join(review, 'LOOK.md'), `${opens ? await ask() : BROKEN}${found}\n\n${ending(last)}`, 'utf8')
   return opens
 }
 
