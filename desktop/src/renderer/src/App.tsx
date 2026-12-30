@@ -59,6 +59,8 @@ function App() {
   // "Make it for me" has its own answers, so its guesses never change what was picked in Templates
   const [quickDraft, setQuickDraft] = useState<TemplateDraft>(emptyTemplateDraft)
   const siteLook = useSiteLook(setQuickDraft)
+  // Which of the two the last video came from, for "Make another"
+  const madeWithQuick = useRef(false)
   const [openVideo, setOpenVideo] = useState<OpenVideo | null>(null)
 
   // True right after the user stops a video: the upload screen says "Stopped" once.
@@ -119,6 +121,8 @@ function App() {
   // Picks a template on the template path. Keeps the picked length if this template offers it.
   function pickTemplate(templateId: string) {
     updateTemplate({ templateId, length: fitLength(templateId, templateDraft.length) })
+    // An error of "Make it for me" doesn't belong here
+    setStartError('')
     setScreen('template-options')
   }
 
@@ -165,9 +169,11 @@ function App() {
       resetEditHistory()
       setEditError('')
     } else {
-      setTemplateDraft(emptyTemplateDraft)
-      setQuickDraft(emptyTemplateDraft)
-      siteLook.clearError()
+      // Only the answers this video was made with
+      if (madeWithQuick.current) {
+        setQuickDraft(emptyTemplateDraft)
+        siteLook.clearError()
+      } else setTemplateDraft(emptyTemplateDraft)
       setStartError('')
     }
     setScreen('home')
@@ -285,11 +291,16 @@ function App() {
                 if (!startingRef.current) setScreen('home')
               }}
               onMoreOptions={() => {
-                setTemplateDraft(quickDraft)
+                // Only what this screen asks for: their music, voice and words in Templates stay
+                const { templateId, size, length, vibe, photos, recordings, logo, fonts, brandName, siteUrl, site, project } = quickDraft
+                updateTemplate({ templateId, size, length, vibe, photos, recordings, logo, fonts, brandName, siteUrl, site, project })
                 setStartError('')
                 setScreen('template-options')
               }}
-              onGenerate={startTemplateJob}
+              onGenerate={() => {
+                madeWithQuick.current = true
+                void startTemplateJob()
+              }}
               starting={starting}
               error={startError}
               stopped={stopped}
@@ -342,7 +353,10 @@ function App() {
               onBack={() => {
                 if (!startingRef.current) setScreen('template-options')
               }}
-              onGenerate={startTemplateJob}
+              onGenerate={() => {
+                madeWithQuick.current = false
+                void startTemplateJob()
+              }}
               starting={starting}
               grabbing={autoGrabbing}
               error={startError}

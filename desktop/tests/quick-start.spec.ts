@@ -108,6 +108,15 @@ test('its guesses never change what was picked in Templates', async () => {
   await nav.getByRole('button', { name: 'Templates' }).click()
   await page.getByRole('button', { name: /^Showreel/ }).click()
   await expect(page.getByRole('radio', { name: /Calm/ })).toBeChecked()
+
+  // Going on in Templates takes the files and the pick along, and leaves the rest of the answers there
+  await page.getByRole('radio', { name: /No music/ }).check({ force: true })
+  await nav.getByRole('button', { name: 'Home' }).click()
+  await page.getByRole('button', { name: /Make it for me/ }).click()
+  await page.getByText('Change', { exact: true }).click()
+  await page.getByRole('button', { name: 'Music, voice and more' }).click()
+  await expect(page.getByRole('radio', { name: /Playful/ })).toBeChecked()
+  await expect(page.getByRole('radio', { name: /No music/ })).toBeChecked()
 })
 
 test('leaving and coming back keeps the look, and another link drops the old site', async () => {

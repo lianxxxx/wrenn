@@ -85,7 +85,7 @@ export function QuickStart({ draft, aiName, onChange, siteLook, onBack, onMoreOp
   }
 
   function go(): void {
-    if (goAfter) return
+    if (goAfter || starting) return
     // Only a link: the video needs the pictures from it. With files or a folder, a site that won't open is no reason to stop.
     if (needs === 'screens' && hasLink && !looked && !looking && screens === 0 && !draft.project) look()
     else if (!looking) return onGenerate()
@@ -162,7 +162,7 @@ export function QuickStart({ draft, aiName, onChange, siteLook, onBack, onMoreOp
         <ProjectFolder
           aiName={aiName}
           project={draft.project}
-          onPick={(project) => onChange((d) => ({ ...d, project, brandName: suggestName(d, nameFromFolder(project.name)) }))}
+          onPick={(project) => onChange((d) => ({ ...d, project, brandName: d.brandName || nameFromFolder(project.name) }))}
           onClear={() => onChange((d) => ({ ...d, project: undefined }))}
         />
 
@@ -224,7 +224,15 @@ export function QuickStart({ draft, aiName, onChange, siteLook, onBack, onMoreOp
                 options={lengths.filter((l) => rulesFor(draft.templateId).lengths.includes(l.id))}
               />
               <ChoiceGroup legend="Vibe" name="quick-vibe" columns="grid-cols-2" value={draft.vibe} onChange={(vibe) => change({ vibe })} options={vibes} />
-              <Button variant="ghost" className="self-start" onClick={onMoreOptions}>
+              {/* Not while Wrenn looks at the site: what it finds would not go along */}
+              <Button
+                variant="ghost"
+                className="self-start aria-disabled:cursor-not-allowed aria-disabled:opacity-40"
+                aria-disabled={looking || starting || undefined}
+                onClick={() => {
+                  if (!looking && !starting) onMoreOptions()
+                }}
+              >
                 Music, voice and more
               </Button>
             </div>
@@ -242,8 +250,8 @@ export function QuickStart({ draft, aiName, onChange, siteLook, onBack, onMoreOp
         <p aria-live="polite" className="text-[0.9375rem] text-navy-body">
           {missing}
         </p>
-        {/* aria-disabled while it waits, so the keyboard focus stays here */}
-        <Button onClick={go} disabled={!ready || starting} aria-disabled={goAfter || undefined} className="aria-disabled:cursor-not-allowed aria-disabled:opacity-40">
+        {/* aria-disabled while it waits or starts, so the keyboard focus stays here */}
+        <Button onClick={go} disabled={!ready} aria-disabled={goAfter || starting || undefined} className="aria-disabled:cursor-not-allowed aria-disabled:opacity-40">
           {goAfter ? 'Looking at your site...' : starting ? 'Starting...' : 'Make my video'}
         </Button>
       </div>
