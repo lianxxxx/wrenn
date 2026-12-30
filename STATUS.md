@@ -27,7 +27,15 @@ Work happens in the worktree `Projects/wrenn-v2`, branch `dev`, one branch per s
 
 ## Now
 
-- Step 7: the app feels alive (branch `feat/v2-alive`).
+- Step 7: the app feels alive (branch `feat/v2-alive`, it also holds all of Step 6). Not merged into `dev` yet.
+  Built: "Make it for me", moving samples on Home, real frames on the waiting screen. A review found 12 problems, all fixed.
+- Paused 2026-12-30. Next, in this order:
+  1. Build, then run `quick-start`, `suggest`, `song-map`, `fix` and `screens` tests. The last fixes (commit "Make it for me: its own
+     answers...") passed lint, typecheck and the tests without the app, but the new app tests have not run yet.
+  2. Full suite again: before those fixes, part 2 of 2 passed (231 passed, 5 skipped). Part 1 was not finished.
+  3. Look at Home again (the sample cards should line up), `/ponytail-review`, Step 7 part of `LEARN.md`.
+  4. Merge into `dev`, push.
+  5. Step 8: `node wrenn-v2-proof/tools/measure.mjs before 10` with nothing else running.
 
 ## Blocked
 
