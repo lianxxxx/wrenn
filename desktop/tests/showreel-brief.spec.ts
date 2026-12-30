@@ -25,7 +25,7 @@ test('Claude and ChatGPT get the new brief, the free AI and Talk + subtitles kee
 test('every template has its own purpose, and its brief stays under 700 words', () => {
   for (const id of Object.keys(TEMPLATE_RULES).filter((t) => t !== 'talk-subtitles')) {
     expect(PURPOSES[id], id).toBeTruthy()
-    const brief = showreelBrief(text, { templateId: id, size: 'reels' })
+    const brief = showreelBrief(text, { templateId: id, size: 'reels', followSong: true })
     expect(words(brief), id).toBeLessThanOrEqual(700)
     expect(brief).toContain(PURPOSES[id])
     expect(brief).not.toMatch(/\{\{|kit\b/i)

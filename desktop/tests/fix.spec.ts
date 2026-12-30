@@ -111,6 +111,10 @@ test('change one scene, then the music: the other scenes stay the same and every
   // From version 1 again: scene 2 is not red there
   const back = await run(page, 'startFix', { video: first.fileName, kind: 'music', vibe: 'none' })
   expect(difference(first, back.video!, 3)).toBeLessThan(2)
+  // A song again after "No music": still on the beats the video was built on
+  await run(page, 'startFix', { video: back.video!.fileName, kind: 'music', vibe: 'playful' })
+  const last = JSON.parse(readFileSync(join(`${job}-kept`, 'job.json'), 'utf8')).versions.at(-1)
+  expect(last.map).toMatchObject({ beat: song.beat, bigHit: song.bigHit })
 })
 
 test('a change that spills into other scenes is not used', async () => {

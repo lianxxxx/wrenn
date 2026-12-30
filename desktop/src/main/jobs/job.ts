@@ -69,7 +69,8 @@ export type RunningJob = {
   // The exact Wrenn song (file name) to use again, or the one to stay away from
   song?: string
   notSong?: string
-  // The map of the song the scenes follow, or the moments another song has to land on (fix.ts)
+  // The map of the song in this version, and the moments the scenes were built on: another song
+  // has to land on those too (fix.ts)
   map?: SongMap
   keep?: KeepTiming
   // "Three ideas first" (ideasFirst.ts): on for this job, what to do with the user's tap, and

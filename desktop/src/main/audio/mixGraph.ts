@@ -102,8 +102,9 @@ export function buildMixArgs(o: MixArgsOptions): string[] | null {
     // The last note gets a moment to sound, then fades with the logo
     const fadeOutStart = o.musicEnd === undefined ? Math.max(0, duration - FADE_OUT) : o.musicEnd + 0.15
     const fadeOut = o.musicEnd === undefined ? FADE_OUT : Math.min(RING_OUT, Math.max(0.1, duration - fadeOutStart))
-    // Ends a hair early, so the hit itself is never softened
-    const pause = o.musicPause ? `volume='if(between(t,${sec(o.musicPause[0])},${sec(o.musicPause[1] - 0.02)}),0.06,1)':eval=frame,` : ''
+    // Ends a hair early, so the hit itself is never softened. The volume changes once per block of
+    // sound, and some files (FLAC) have long ones: make them short.
+    const pause = o.musicPause ? `asetnsamples=n=256,volume='if(between(t,${sec(o.musicPause[0])},${sec(o.musicPause[1] - 0.02)}),0.06,1)':eval=frame,` : ''
     const musicStart = o.musicStart ?? 0
     const musicTempo = o.musicTempo ?? 1
     // Start on the first beat, then stretch to the grid (atempo keeps the pitch the same)

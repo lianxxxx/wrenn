@@ -23,7 +23,7 @@ export type KeptVersion = {
   ownSongFile?: string
 }
 
-const KEEP = ['size', 'brandName', 'duration', 'length', 'voice', 'ownVoiceFile', 'aiVoice', 'voiceSubtitles', 'talk', 'model', 'showreel', 'watermark'] as const
+const KEEP = ['size', 'brandName', 'duration', 'length', 'voice', 'ownVoiceFile', 'aiVoice', 'voiceSubtitles', 'talk', 'model', 'showreel', 'watermark', 'keep'] as const
 export type KeptJob = Pick<RunningJob, (typeof KEEP)[number]> & { ai: AiId; versions: KeptVersion[] }
 
 export const keptFolder = (jobId: string): string => join(jobsDir(), `${jobId}-kept`)
@@ -35,6 +35,8 @@ export async function keepThisVersion(job: RunningJob): Promise<number | undefin
     const kept = job.fix ? await readKept(job.id) : undefined
     if (job.fix && !kept) return undefined
     const { music, vibe, song, map, ownSongFile } = job
+    // From the first song, and never changed: the cuts stay on these beats, also after "No music"
+    if (map) job.keep ??= { beat: map.beat, bigHit: map.bigHit, lastNote: map.lastNote }
     const versions = [...(kept?.versions ?? []), { scenes: job.scenes ?? [], music, vibe, song, map, ownSongFile }]
     const folder = versionScene(job.id, versions.length)
     await rm(folder, { recursive: true, force: true })

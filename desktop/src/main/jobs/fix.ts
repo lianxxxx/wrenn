@@ -3,7 +3,7 @@
 // the result becomes a new video next to the old one. Nothing the user has is ever replaced.
 
 import { nativeImage, powerSaveBlocker, type WebContents } from 'electron'
-import { cp, rm, writeFile } from 'fs/promises'
+import { cp, readFile, rm, writeFile } from 'fs/promises'
 import { existsSync } from 'fs'
 import { join } from 'path'
 
@@ -23,6 +23,7 @@ import { jobsDir } from './folder'
 import { type RunningJob, jobs, send, soundKind, stopping } from './job'
 import { keptFolder, readKept, versionScene } from './kept'
 import { keepVersion, restoreFirstVersion } from './lookCheck'
+import { songForBrief } from './showreelBrief'
 import { takeLookPictures } from './lookPictures'
 
 const FIX_TIME_LIMIT_MS = 20 * 60 * 1000
@@ -57,7 +58,7 @@ export async function startFix(sender: WebContents, input: unknown): Promise<{ j
   const madeSong = join(jobsDir(), from.id, 'music', 'elevenlabs.mp3')
   const music =
     fix.kind === 'music'
-      ? { music: fix.vibe === 'none' ? ('none' as const) : ('wrenn' as const), vibe: fix.vibe === 'none' ? version.vibe : fix.vibe!, notSong: version.song, keep: version.map }
+      ? { music: fix.vibe === 'none' ? ('none' as const) : ('wrenn' as const), vibe: fix.vibe === 'none' ? version.vibe : fix.vibe!, notSong: version.song }
       : // Also when ElevenLabs couldn't make a song back then: the version keeps the song it got
         version.song
         ? { music: 'wrenn' as const, vibe: version.vibe, song: version.song, map: version.map }
@@ -124,6 +125,7 @@ async function changeAndCheck(job: RunningJob, fix: FixRequest, range: Range | u
   const failed = new PlainError(`${job.helper.name} couldn't make this change. Your video is still as it was.`)
 
   await writeFile(join(job.dir, 'FIX.md'), fixText(fix, range), 'utf8')
+  await songInBrief(job)
   await rm(join(job.dir, 'done.json'), { force: true })
   send(job, { stage: 'waiting-for-claude', message: 'Making your change' })
   const first = await runAgain(job, FIX_PROMPT, FIX_TIME_LIMIT_MS)
@@ -148,6 +150,18 @@ async function changeAndCheck(job: RunningJob, fix: FixRequest, range: Range | u
   // The second look may not say where the scenes are: the first one did
   const scenes = cleanScenes((good && second.scenes) || first.scenes, job.duration)
   if (scenes.length > 1) job.scenes = scenes
+}
+
+// The version may have another song than the first one, with other hits
+async function songInBrief(job: RunningJob): Promise<void> {
+  if (!job.keep) return
+  const file = join(job.dir, 'brief.json')
+  try {
+    const brief = JSON.parse(await readFile(file, 'utf8')) as object
+    await writeFile(file, JSON.stringify({ ...brief, song: job.map ? songForBrief(job.map) : job.keep }, null, 2) + '\n', 'utf8')
+  } catch (error) {
+    console.warn(`Could not update brief.json of job ${job.id}:`, error)
+  }
 }
 
 // Not the size or length the video has to be

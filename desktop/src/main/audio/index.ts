@@ -150,10 +150,12 @@ export async function addSound(o: AddSoundOptions): Promise<SoundResult> {
   const duration = (await videoDuration(o.videoFile)) ?? o.duration
 
   let { song: want, map } = o
-  if (o.keep && o.music === 'wrenn') {
+  let beatNote: string | undefined
+  if (o.keep && !want && o.music === 'wrenn') {
     const planned = await planSong({ ...o, ownSongFile: undefined })
     want = planned?.song
     map = planned?.map
+    if (!planned) beatNote = "No other song with this vibe has the same beat, so the cuts may not land on the music. Another vibe can fit better."
   }
   const music = await pickMusic({ ...o, song: want }, duration)
   // Another song than planned (the file broke, or ElevenLabs failed): the map isn't about this one
@@ -193,7 +195,7 @@ export async function addSound(o: AddSoundOptions): Promise<SoundResult> {
     sfx,
     signal: o.signal
   })
-  const note = [voiceNote, music.note].filter(Boolean).join(' ')
+  const note = [voiceNote, music.note, beatNote].filter(Boolean).join(' ')
   const song = music.file && !music.file.startsWith(o.jobDir) ? basename(music.file) : undefined
   return { added, song, map, note: note || undefined }
 }

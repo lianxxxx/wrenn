@@ -5,7 +5,7 @@ import { spawnSync } from 'child_process'
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { BEAT_RATE, readSamples } from '../src/main/audio/beats'
+import { BEAT_RATE, findBeat, readSamples } from '../src/main/audio/beats'
 import { songMap, type SongMap } from '../src/main/audio/songMap'
 import { buildMixArgs } from '../src/main/audio/mixGraph'
 import { DESKTOP, FFMPEG } from './helpers'
@@ -49,7 +49,7 @@ for (const [bpm, duration] of [[96, 15], [104, 30], [128, 15], [140, 30], [174, 
     expect(Math.abs(inSong(map, map.bigHit) - drop(bpm))).toBeLessThan(0.05)
     expect(map.bigHit / duration).toBeGreaterThan(0.34)
     expect(map.bigHit / duration).toBeLessThan(0.83)
-    expect(map.hits.some((h) => Math.abs(h - map.bigHit) < 0.05)).toBe(true)
+    expect(map.hits).toContain(map.bigHit)
     // The quiet part before the drop
     expect(map.quiet.some(([from, to]) => from < map.bigHit && Math.abs(to - map.bigHit) < map.beat * 1.6)).toBe(true)
     // The last note leaves time for the logo
@@ -76,7 +76,26 @@ test('a flat song still gets a map, silence and short songs do not', () => {
   expect(flat.bigHit).toBeGreaterThan(5)
   expect(flat.quiet).toEqual([])
   expect(songMap(new Float32Array(RATE * 40), RATE, 15)).toBeUndefined()
+  // One broken sample in the user's own file must not hang the app
+  const broken = shaped(120)
+  broken[5000] = NaN
+  expect(findBeat(broken.subarray(0, RATE * 40), RATE)).toBeNull()
   expect(songMap(song(120, 0, 5, () => 0.6), RATE, 15)).toBeUndefined()
+})
+
+test('a song that speeds up gets no map: a wrong one is worse than none', () => {
+  const slow = song(100, 0, 24, () => 0.6)
+  const fast = song(107, 0, 24, () => 0.6)
+  const both = new Float32Array(slow.length + fast.length)
+  both.set(slow)
+  both.set(fast, slow.length)
+  const map = songMap(both, RATE, 30)
+  // Or it picks a part with one speed
+  if (map) for (let t = 0; t < 30; t += map.beat) {
+    const at = inSong(map, t)
+    const second = at >= slow.length / RATE
+    expect(offBeat(second ? 107 : 100, second ? slow.length / RATE : 0, at), `${t} s`).toBeLessThan(0.08)
+  }
 })
 
 test('the mix goes silent for one beat before the big hit, and rings out after the last note', () => {
@@ -100,8 +119,11 @@ test('Wrenn\'s own songs: every vibe has at least 3 with a real hit, and every s
     for (const name of readdirSync(join(music, vibe))) {
       expect(credits).toContain(`music/${vibe}/${name}`)
       const map = songMap(await readSamples(join(music, vibe, name), undefined, 180), BEAT_RATE, 30)
-      expect(map, name).toBeDefined()
-      if (map!.strong) strong++
+      // A song whose speed drifts has no map, and is not picked
+      if (!map) continue
+      expect(map.hits, name).toContain(map.bigHit)
+      expect(Math.max(...map.hits), name).toBeLessThanOrEqual(map.lastNote)
+      if (map.strong) strong++
     }
     expect(strong, vibe).toBeGreaterThanOrEqual(vibe === 'bold' ? 2 : 3)
   }

@@ -30,12 +30,12 @@ export const PURPOSES: Record<string, string> = {
 }
 
 // What the brief says about the music. With a map (audio/songMap.ts), the scenes follow the song.
-export const GRID_RULES = 'The music is 120 BPM, a beat every 0.5 seconds: put the cuts and big hits on it.'
-export const SONG_RULES =
-  "The music is a real song, and `song` in `brief.json` is its map in seconds of your video. There's a beat every `beat` seconds, counted from 0: cut on those. The song jumps at `hits`, climbs in `builds` and calms down in `quiet`: let the picture do the same. `bigHit` is its biggest moment, with one beat of silence right before it: hold still there, then land your best moment exactly on it. The finished logo lands on `lastNote`."
+const GRID_RULES = 'The music is 120 BPM, a beat every 0.5 seconds: put the cuts and big hits on it.'
+const songRules = (voice: boolean): string =>
+  `The music is a real song, and \`song\` in \`brief.json\` is its map in seconds of your video. There's a beat every \`beat\` seconds, counted from 0: cut on those. The song jumps at \`hits\` and calms down in \`quiet\`: let the picture do the same. \`bigHit\` is its biggest moment${voice ? '' : ', with one beat of silence right before it'}: hold still for a beat, then land your best moment exactly on it. The finished logo lands on \`lastNote\`.`
 
-export function songForBrief({ bpm, beat, hits, builds, quiet, bigHit, lastNote }: SongMap): object {
-  return { bpm, beat, hits, builds, quiet, bigHit, lastNote }
+export function songForBrief({ bpm, beat, hits, quiet, bigHit, lastNote }: SongMap): object {
+  return { bpm, beat, hits, quiet, bigHit, lastNote }
 }
 
 type BriefOptions = {
@@ -43,6 +43,10 @@ type BriefOptions = {
   size: string
   // A "My own prompt" template: the user's prompt takes the place of the purpose, so it leads
   custom?: { name: string; prompt: string }
+  // brief.json has the map of the song
+  followSong?: boolean
+  // With a voiceover the music isn't cut before the big hit (audio/index.ts)
+  voice?: boolean
 }
 
 function customPurpose(custom: { name: string; prompt: string }): string {
@@ -53,12 +57,13 @@ ${asUserText(custom.prompt)}
 </user-brief>`
 }
 
-export function showreelBrief(text: string, { templateId, size, custom }: BriefOptions): string {
+export function showreelBrief(text: string, { templateId, size, custom, followSong, voice = false }: BriefOptions): string {
   const purpose =
     custom && isCustomTemplateId(templateId) ? customPurpose(custom) : (PURPOSES[templateId] ?? PURPOSES['feature-walkthrough'])
   // The user's own prompt goes in last, so nothing in it is ever treated as a placeholder
   return text
     .replace('{{tall}}', size === 'reels' ? ', and nothing important in the bottom 20%, where the app puts its own text' : '')
+    .replace('{{music}}', followSong ? songRules(voice) : GRID_RULES)
     .replace('{{purpose}}', () => purpose)
 }
 

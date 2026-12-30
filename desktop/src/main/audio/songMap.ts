@@ -1,4 +1,4 @@
-// The map of a song: its beats, quiet parts, build ups and hits. Wrenn makes it before the AI
+// The map of a song: its beats, quiet parts and hits. Wrenn makes it before the AI
 // builds the video, so the scenes can follow the song (at the song's own speed), and picks the
 // part of the song whose biggest hit lands where a video wants its best moment.
 // Plain math (no Electron, no ffmpeg), so the tests can check it.
@@ -14,7 +14,6 @@ export type SongMap = {
   /** Seconds between two beats. Everything below is in seconds of the video. */
   beat: number
   quiet: [number, number][]
-  builds: [number, number][]
   hits: number[]
   /** The biggest hit. Wrenn cuts the music for one beat right before it. */
   bigHit: number
@@ -38,6 +37,8 @@ const BAR = 4
 const HIT_DB = 2.5
 const QUIET_DB = 4
 const MAX_HITS = 8
+// Seconds a beat of the map may be off the song's own drums
+const MOST_OFF = 0.07
 // The most a song may be sped up or slowed down to fit a finished video
 const MAX_STRETCH = 1.25
 
@@ -46,7 +47,8 @@ export function songMap(samples: Float32Array, rate: number, duration: number, k
   const rough = roughBeat(samples, rate)
   if (!rough) return undefined
   const songLength = samples.length / rate
-  const { period, offset } = sharpen(samples, rate, 60 / rough.bpm, rough.offset)
+  const rise = rises(samples, rate)
+  const { period, offset } = sharpen(rise, 60 / rough.bpm, rough.offset)
   const tempo = keep ? fit(period, keep.beat) : 1
   if (tempo === undefined) return undefined
   // Another song counted at half or double speed still sits on the video's beats
@@ -81,20 +83,22 @@ export function songMap(samples: Float32Array, rate: number, duration: number, k
     }
   }
   if (!best) return undefined
+  if (!steady(rise, period, offset, offset + best.k * period - best.hit * tempo, duration * tempo)) return undefined
 
   const start = Math.max(0, offset + best.k * period - best.hit * tempo)
   const first = Math.round((start - offset) / period)
   const inVideo = (k: number): number => round((k - first) * step)
+  const end = keep ? keep.lastNote : lastNote(duration, best.hit, step)
   const last = Math.floor(duration / step) + first
 
-  const hits: number[] = []
+  // The big hit always counts. After the last note the music only fades.
+  const hits = [best.k]
   const strongest = Array.from({ length: Math.max(0, last - first - 1) }, (_, i) => first + 1 + i)
-    .filter((k) => jump(k) >= HIT_DB)
+    .filter((k) => jump(k) >= HIT_DB && inVideo(k) <= end)
     .sort((a, b) => jump(b) - jump(a))
   for (const k of strongest) {
     if (hits.length < MAX_HITS && hits.every((h) => Math.abs(h - k) >= BAR)) hits.push(k)
   }
-  if (!hits.some((k) => Math.abs(k - best.k) < BAR)) hits.push(best.k)
 
   // Bars well below the song's average, joined together
   const quiet: [number, number][] = []
@@ -111,12 +115,26 @@ export function songMap(samples: Float32Array, rate: number, duration: number, k
     bpm: Math.round(600 / beat) / 10,
     beat: Math.round(beat * 10000) / 10000,
     quiet: quiet.filter(([a, b]) => b - a >= step * 2).map(([a, b]) => [a, Math.min(b, round(duration))]),
-    builds: hits.map((k): [number, number] => [Math.max(0, inVideo(k - BAR)), inVideo(k)]).sort((a, b) => a[0] - b[0]),
     hits: hits.map(inVideo).sort((a, b) => a - b),
     bigHit: round(best.hit),
     strong: jump(best.k) >= HIT_DB,
-    lastNote: keep ? keep.lastNote : round(lastNote(duration, best.hit, step))
+    lastNote: round(end)
   }
+}
+
+// One speed for the whole song: does it also hold in the part we play? Live drums can drift, and a
+// song can change speed. Then no map is better than a wrong one. Listens to about 6 seconds at a time.
+function steady(rise: Float32Array, period: number, offset: number, start: number, length: number): boolean {
+  for (let from = Math.max(0, start); from + 3 < start + length; from += 6) {
+    const to = Math.min(from + 6, start + length)
+    const first = offset + Math.ceil((from - offset) / period) * period
+    const near = Math.max(...[-0.03, -0.015, 0, 0.015, 0.03].map((shift) => onDrums(rise, period, first + shift, to)))
+    // Not further than this: the drums between two beats are allowed to be loud
+    for (let shift = MOST_OFF; shift < period * 0.22; shift += 0.01) {
+      if (Math.max(onDrums(rise, period, first + shift, to), onDrums(rise, period, first - shift, to)) > near * 1.5 + 0.02) return false
+    }
+  }
+  return true
 }
 
 const round = (t: number): number => Math.round(t * 1000) / 1000
@@ -154,31 +172,43 @@ function roughBeat(samples: Float32Array, rate: number): { bpm: number; offset: 
 
 // findBeat is right to a quarter BPM. Over a minute that drifts off the drums, so try the speeds
 // and starts right around it on the whole song.
-function sharpen(samples: Float32Array, rate: number, period: number, offset: number): { period: number; offset: number } {
-  const hop = Math.round(rate / 200)
-  const count = Math.floor(samples.length / hop)
-  const loud = new Float32Array(count)
-  for (let i = 0; i < count; i++) {
-    let sum = 0
-    for (let j = i * hop; j < (i + 1) * hop; j++) sum += samples[j] * samples[j]
-    loud[i] = Math.log1p(1000 * (sum / hop))
-  }
-  const rise = loud.map((v, i) => (i > 0 ? Math.max(0, v - loud[i - 1]) : 0))
+function sharpen(rise: Float32Array, period: number, offset: number): { period: number; offset: number } {
   let best = { score: -1, period, offset }
   for (let n = -30; n <= 30; n++) {
     const p = 60 / (60 / period + n * 0.01)
     for (let shift = -0.04; shift <= 0.04; shift += 0.005) {
-      let sum = 0
-      let beats = 0
-      for (let t = (offset + shift) % p; t * 200 < count - 1; t += p) {
-        const i = Math.round((t * rate) / hop)
-        if (i > 0) sum += Math.max(rise[i], 0.7 * rise[i - 1], 0.7 * (rise[i + 1] ?? 0))
-        beats++
-      }
-      if (sum / beats > best.score) best = { score: sum / beats, period: p, offset: Math.max(0, offset + shift) }
+      const score = onDrums(rise, p, (offset + shift) % p, Infinity)
+      if (score > best.score) best = { score, period: p, offset: Math.max(0, offset + shift) }
     }
   }
   return { period: best.period, offset: best.offset % best.period }
+}
+
+// How much louder the sound gets, 200 times a second: a drum is a jump
+const RISE_RATE = 200
+function rises(samples: Float32Array, rate: number): Float32Array {
+  const hop = rate / RISE_RATE
+  const loud = new Float32Array(Math.floor(samples.length / hop))
+  for (let i = 0; i < loud.length; i++) {
+    let sum = 0
+    const to = Math.round((i + 1) * hop)
+    for (let j = Math.round(i * hop); j < to; j++) sum += samples[j] * samples[j]
+    loud[i] = Math.log1p(1000 * (sum / hop))
+  }
+  return loud.map((v, i) => (i > 0 ? Math.max(0, v - loud[i - 1]) : 0))
+}
+
+// How well beats at this speed, from this second on, land on the drums
+function onDrums(rise: Float32Array, period: number, from: number, to: number): number {
+  let sum = 0
+  let beats = 0
+  for (let t = from; t < to; t += period) {
+    const i = Math.round(t * RISE_RATE)
+    if (i > rise.length - 2) break
+    if (i > 0) sum += Math.max(rise[i], 0.7 * rise[i - 1], 0.7 * rise[i + 1])
+    beats++
+  }
+  return beats ? sum / beats : 0
 }
 
 // How loud each beat is, in dB. The bass counts double: that's what makes a drop feel big.

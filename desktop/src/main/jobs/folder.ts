@@ -22,7 +22,7 @@ import type { CheckedRequest } from './request'
 import { pickedFiles } from '../pickProject'
 import { copyProject } from '../projectFolder'
 import { readIdeas } from './ideas'
-import { GRID_RULES, showreelBrief, SONG_RULES, songForBrief, starterScene, usesShowreelBrief } from './showreelBrief'
+import { showreelBrief, songForBrief, starterScene, usesShowreelBrief } from './showreelBrief'
 import { VOICE_SUBTITLES, VOICE_SUBTITLES_SECTION } from './talk'
 import { asUserText } from './userText'
 import type { AiId } from '../../shared/models'
@@ -210,7 +210,7 @@ const LOGO_COLORS_SECTION = `
 `
 
 // The v2 brief for Claude and ChatGPT: one short CLAUDE.md, a starter page, GSAP and a spare font.
-async function copyShowreelBrief(request: CheckedRequest, dir: string): Promise<void> {
+async function copyShowreelBrief(request: CheckedRequest, dir: string, followSong: boolean): Promise<void> {
   const from = join(templatesDir(), 'go-all-out')
   // GSAP and Figtree are the same files the other templates use
   const shared = join(templatesDir(), CUSTOM_BASE, 'template', 'scene')
@@ -218,7 +218,7 @@ async function copyShowreelBrief(request: CheckedRequest, dir: string): Promise<
   await copyFile(join(shared, 'vendor', 'gsap.min.js'), join(dir, 'scene', 'vendor', 'gsap.min.js'))
   await cp(join(shared, 'fonts'), join(dir, 'scene', 'fonts'), { recursive: true })
   const { templateId, size, custom } = request
-  await writeFile(join(dir, 'CLAUDE.md'), showreelBrief(await readFile(join(from, 'CLAUDE.md'), 'utf8'), { templateId, size, custom }), 'utf8')
+  await writeFile(join(dir, 'CLAUDE.md'), showreelBrief(await readFile(join(from, 'CLAUDE.md'), 'utf8'), { templateId, size, custom, followSong, voice: Boolean(request.voice && request.voice !== 'none') }), 'utf8')
   const page = starterScene(await readFile(join(from, 'scene', 'index.html'), 'utf8'), { ...SIZE_PX[size], duration: Number(request.length) })
   await writeFile(join(dir, 'scene', 'index.html'), page, 'utf8')
 }
@@ -231,7 +231,13 @@ export async function makeJobFolder(
   ai: AiId
 ): Promise<{ ownSongFile?: string; ownVoiceFile?: string; talkFile?: string; planned?: PlannedSong; toConvert: string[] }> {
   const showreel = usesShowreelBrief(ai, request.templateId)
-  if (showreel) await copyShowreelBrief(request, dir)
+  // The song goes first, so the scenes can follow it. ElevenLabs makes its song for the finished video.
+  const ownSong = request.music === 'own' ? request.musicFile : undefined
+  const planned =
+    showreel && (request.music === 'wrenn' || ownSong)
+      ? await planSong({ jobId: basename(dir), vibe: request.vibe, duration: Number(request.length), ownSongFile: ownSong })
+      : undefined
+  if (showreel) await copyShowreelBrief(request, dir, Boolean(planned))
   // A "My own prompt" template starts from the base template, so the render rules come with it
   else await cp(join(templatesDir(), request.custom ? CUSTOM_BASE : request.templateId, 'template'), dir, { recursive: true })
   const assetsDir = join(dir, 'assets')
@@ -245,12 +251,6 @@ export async function makeJobFolder(
     ownSongFile = join(dir, 'music', `own${extname(request.musicFile).toLowerCase()}`)
     await copyFile(request.musicFile, ownSongFile)
   }
-
-  // The song goes first, so the scenes can follow it. ElevenLabs makes its song for the finished video.
-  const planned =
-    showreel && (request.music === 'wrenn' || ownSongFile)
-      ? await planSong({ jobId: basename(dir), vibe: request.vibe, duration: Number(request.length), ownSongFile })
-      : undefined
 
   // The user's own voiceover, or the AI voice's script section in CLAUDE.md
   const voice = await prepareVoice(request, dir)
@@ -298,10 +298,6 @@ export async function makeJobFolder(
     ...(request.voiceSubtitles ? { subtitles: { position: VOICE_SUBTITLES.position, band: subtitleBand(SIZE_PX[request.size].width, SIZE_PX[request.size].height, VOICE_SUBTITLES.position) } } : {})
   }
   await writeFile(join(dir, 'brief.json'), JSON.stringify(brief, null, 2) + '\n', 'utf8')
-  if (showreel) {
-    const text = await readFile(join(dir, 'CLAUDE.md'), 'utf8')
-    await writeFile(join(dir, 'CLAUDE.md'), text.replace('{{music}}', planned ? SONG_RULES : GRID_RULES), 'utf8')
-  }
   if (request.site) await appendFile(join(dir, 'CLAUDE.md'), siteSection(), 'utf8')
   if (colors.length) await appendFile(join(dir, 'CLAUDE.md'), LOGO_COLORS_SECTION, 'utf8')
   if (request.release) {
