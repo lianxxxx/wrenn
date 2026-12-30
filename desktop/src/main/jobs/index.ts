@@ -19,7 +19,7 @@ import { extname, join } from 'path'
 
 import { helperFor } from '../ai'
 import { DISK_FULL, isDiskFull } from '../diskFull'
-import { outputDir } from '../library'
+import { JOB_ID, outputDir } from '../library'
 import { deleteOldFolders } from '../oldFolders'
 import { getSettings } from '../settings'
 import { expectedTimes } from '../timings'
@@ -28,16 +28,14 @@ import { VIDEO_EXTS, POLL_MS, type RunningJob, jobs, send, finish, soundKind } f
 import { jobsDir, newJobId, convertRecordings, makeJobFolder } from './folder'
 import { checkRequest } from './request'
 import { listenToTalk } from './talk'
-import { openClaudeConsole, runAi, stopAi } from './aiRun'
+import { openClaudeConsole, readyHelper, runAi, stopAi } from './aiRun'
 import { checkForDone } from './finish'
 import { chooseIdea } from './ideasFirst'
+import { KEEP_DAYS } from '../../shared/fixes'
 import { usesShowreelBrief } from './showreelBrief'
 
 // Between real updates, send the time left again every second so it keeps counting down
 const TICK_MS = 1000
-
-// A job id looks like "1762500000000-a1b2c3" (time + short random part)
-const JOB_ID = /^\d{13}-[0-9a-f]{6}$/
 
 export async function startJob(sender: WebContents, input: unknown): Promise<{ jobId: string }> {
   const request = await checkRequest(input)
@@ -48,18 +46,8 @@ export async function startJob(sender: WebContents, input: unknown): Promise<{ j
   const settings = await getSettings()
   const helper = helperFor(settings.ai)
 
-  // Check the AI is ready before making any folders. Someone can switch to ChatGPT in Settings
-  // and never finish setting it up, so say where to fix it.
-  const notReady = `Finish setting up ${helper.name} in Settings.`
-  const exe = await helper.find()
-  if (!exe) throw new Error(notReady)
-  const problem = await helper.problem?.(exe)
-  if (problem) throw new Error(problem)
-  // Codex only: never run it without its sandbox. (Claude skips the full check to start fast.)
-  if (helper.id === 'codex') {
-    const status = await helper.check()
-    if (!status.installed || !status.signedIn || status.sandboxMissing) throw new Error(notReady)
-  }
+  // Check the AI is ready before making any folders
+  await readyHelper(helper)
   // The look check (Settings) needs a model that can see pictures. A free model that can't
   // skips it, so it doesn't spend the user's free requests on stills it can't look at.
   const lookCheck = settings.lookCheck && (await helper.lookCheckWorks(settings.model))
@@ -183,6 +171,7 @@ export async function openClaudeInJob(jobId: unknown): Promise<void> {
 }
 
 export { pickIdea } from './ideasFirst'
+export { fixInfo, startFix } from './fix'
 
 export function cancelJob(jobId: unknown): void {
   if (typeof jobId !== 'string') return
@@ -199,10 +188,11 @@ export function anyJobRunning(): boolean {
   return jobs.size > 0
 }
 
-// Deletes job folders older than a week (the videos themselves stay in Videos\Wrenn).
-// Only folders named like a job id, and never one that's running. Errors are ignored.
+// Deletes the working files of old videos (the videos themselves stay in Videos\Wrenn).
+// Only folders named like a job id, with what Wrenn kept of it, and never one that's running.
 export function cleanOldJobs(): Promise<void> {
-  return deleteOldFolders(jobsDir(), (name) => JOB_ID.test(name) && !jobs.has(name))
+  const jobOf = (name: string): string => name.replace(/-kept$/, '')
+  return deleteOldFolders(jobsDir(), (name) => JOB_ID.test(jobOf(name)) && !jobs.has(jobOf(name)), KEEP_DAYS)
 }
 
 // When the app quits: stop every Claude Code, timer and render. The job folders stay on disk.

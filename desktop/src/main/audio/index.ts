@@ -4,7 +4,7 @@
 
 import { mkdir } from 'fs/promises'
 import { existsSync } from 'fs'
-import { join } from 'path'
+import { basename, join } from 'path'
 
 import type { MusicChoice } from '../../preload'
 import { getSettings } from '../settings'
@@ -27,14 +27,21 @@ export type AddSoundOptions = {
   ownSongFile?: string
   /** The voiceover to mix in (the user's own, or the AI voice track), played from 0 s */
   voiceFile?: string
+  /** The exact Wrenn song (file name) the last version had, or the one to stay away from */
+  song?: string
+  notSong?: string
   signal?: AbortSignal
 }
 
 // One of Wrenn's own songs for this vibe. The job id picks which, so the same job
 // always gets the same song. Songs that fit the 120 BPM grid come first (beats.ts), so the
 // cuts land on the music; a vibe with none that fit still gets a song.
-export async function wrennSong(vibe: string, jobId: string, signal?: AbortSignal): Promise<string | undefined> {
-  const songs = await listSongs(vibe)
+export async function wrennSong(vibe: string, jobId: string, signal?: AbortSignal, want: { song?: string; notSong?: string } = {}): Promise<string | undefined> {
+  const all = await listSongs(vibe)
+  const same = all.find((song) => basename(song) === want.song)
+  if (same) return same
+  const others = all.filter((song) => basename(song) !== want.notSong)
+  const songs = others.length > 0 ? others : all
   if (songs.length === 0) {
     console.warn(`No Wrenn songs found for the "${vibe}" vibe, using sound effects only.`)
     return undefined
@@ -77,7 +84,7 @@ async function pickMusic(o: AddSoundOptions, duration: number): Promise<Picked> 
     }
   }
 
-  return { file: await wrennSong(o.vibe, o.jobId, o.signal) }
+  return { file: await wrennSong(o.vibe, o.jobId, o.signal, o) }
 }
 
 // A file with almost no sound (or none) could make the looping mix run for minutes, so skip it
@@ -90,6 +97,8 @@ export async function isUsableSong(file: string): Promise<boolean> {
 export type SoundResult = {
   // True if the video now has sound
   added: boolean
+  // The file name of the song, when it's one of Wrenn's own
+  song?: string
   // A short, plain note for the Done screen when something didn't go as picked
   note?: string
 }
@@ -133,5 +142,6 @@ export async function addSound(o: AddSoundOptions): Promise<SoundResult> {
     signal: o.signal
   })
   const note = [voiceNote, music.note].filter(Boolean).join(' ')
-  return { added, note: note || undefined }
+  const song = music.file && !music.file.startsWith(o.jobDir) ? basename(music.file) : undefined
+  return { added, song, note: note || undefined }
 }

@@ -24,6 +24,18 @@ type Sidecar = {
   watermark?: boolean
   // The text to post with it (caption.ts). Older videos and edits don't have one.
   caption?: PostCaption
+  // Its working files (jobs/kept.ts) and which version it is, for "Fix this"
+  job?: JobVersion
+}
+
+// A job id looks like "1762500000000-a1b2c3" (time + short random part)
+export const JOB_ID = /^\d{13}-[0-9a-f]{6}$/
+export type JobVersion = { id: string; version: number }
+
+// The sidecar is a plain file anyone could change
+function cleanJob(value: unknown): JobVersion | undefined {
+  const { id, version } = (value ?? {}) as Partial<JobVersion>
+  return typeof id === 'string' && JOB_ID.test(id) && Number.isInteger(version) && version! > 0 ? { id, version: version! } : undefined
 }
 
 // Where Wrenn saves videos. Makes the folder if it isn't there yet.
@@ -55,7 +67,8 @@ function toVideoInfo(filePath: string, data: Sidecar): VideoInfo {
     size: data.size,
     createdAt: data.createdAt,
     title: data.title,
-    caption: data.caption
+    caption: data.caption,
+    job: data.job
   }
 }
 
@@ -68,6 +81,7 @@ export async function addVideo(info: {
   createdAt: Date
   watermark: boolean
   caption?: PostCaption
+  job?: JobVersion
 }): Promise<VideoInfo> {
   const data: Sidecar = {
     kind: info.kind,
@@ -75,7 +89,8 @@ export async function addVideo(info: {
     createdAt: info.createdAt.toISOString(),
     title: info.title?.trim() || undefined,
     watermark: info.watermark,
-    caption: info.caption
+    caption: info.caption,
+    job: info.job
   }
   await fs.writeFile(sidecarPath(info.filePath), JSON.stringify(data, null, 2), 'utf8')
   return toVideoInfo(info.filePath, data)
@@ -121,6 +136,11 @@ export async function videoPathFor(fileName: unknown): Promise<string> {
   return filePath
 }
 
+/** The job and version of a video in the library, or undefined when Wrenn doesn't know */
+export async function jobOfVideo(fileName: unknown): Promise<JobVersion | undefined> {
+  return cleanJob((await readSidecar(await videoPathFor(fileName)))?.job)
+}
+
 // The launch pack's folder for a video: "Trackr 2026-11-07 14-03-22 launch pack", next to it.
 // listVideos only reads .mp4 files right in the output folder, so it never shows up as a video.
 export function launchPackFolder(videoPath: string): string {
@@ -159,7 +179,7 @@ export async function listVideos(): Promise<VideoInfo[]> {
       // Checked again: the sidecar is a plain file anyone could change
       const caption = cleanCaption(sidecar?.caption) ?? undefined
 
-      videos.push(toVideoInfo(filePath, { kind, size, createdAt, title, caption }))
+      videos.push(toVideoInfo(filePath, { kind, size, createdAt, title, caption, job: cleanJob(sidecar?.job) }))
     } catch {
       // Can't read this file (locked, deleted mid-scan): skip it
     }

@@ -12,6 +12,7 @@ import {
   type JobRequest,
   type TemplateDraft
 } from '../data'
+import type { FixRequest } from '../../../shared/fixes'
 import type { OpenVideo, Screen } from './screens'
 
 type Options = {
@@ -41,6 +42,8 @@ export function useTemplateJob({ templateDraft, setTemplateDraft, latest, lookCh
   const earlyEvents = useRef(new Map<string, JobEvent>())
   // True while "Make my video" grabs screenshots from the user's site first
   const [autoGrabbing, setAutoGrabbing] = useState(false)
+  // Where to go back to when a job stops: the upload step, or the video that was being changed
+  const backTo = useRef<Screen>('template-upload')
 
   // React to one event for the current job
   const applyJobEvent = useCallback(
@@ -56,7 +59,7 @@ export function useTemplateJob({ templateDraft, setTemplateDraft, latest, lookCh
       } else if (event.stage === 'cancelled') {
         jobIdRef.current = null
         setStopped(true)
-        setScreen('template-upload')
+        setScreen(backTo.current)
       } else {
         setJobEvent(event)
       }
@@ -113,6 +116,7 @@ export function useTemplateJob({ templateDraft, setTemplateDraft, latest, lookCh
       }
       const { jobId } = await window.api.startJob(request)
       jobIdRef.current = jobId
+      backTo.current = 'template-upload'
       // lookCheck: so the "Checking how it looks" step shows from the start (the main process sends it too)
       setJobEvent({ jobId, stage: 'waiting-for-claude', lookCheck: lookCheck, aiVoice: draft.voice === 'ai' })
       setScreen('generating')
@@ -132,7 +136,25 @@ export function useTemplateJob({ templateDraft, setTemplateDraft, latest, lookCh
   // Stop listening to this job and go back to the upload step. Answers and files stay.
   function leaveJob() {
     jobIdRef.current = null
-    setScreen('template-upload')
+    setScreen(backTo.current)
+  }
+
+  // "Fix this" on the Done screen. Rejects with a plain message when it can't start.
+  async function startFix(fix: FixRequest) {
+    startingRef.current = true
+    earlyEvents.current.clear()
+    try {
+      const { jobId } = await window.api.startFix(fix)
+      jobIdRef.current = jobId
+      backTo.current = 'done'
+      setJobEvent({ jobId, stage: 'waiting-for-claude', fixing: true })
+      setScreen('generating')
+      const early = earlyEvents.current.get(jobId)
+      if (early) applyJobEvent(early)
+    } finally {
+      startingRef.current = false
+      earlyEvents.current.clear()
+    }
   }
 
   function pickIdea(choice: IdeaChoice) {
@@ -147,5 +169,5 @@ export function useTemplateJob({ templateDraft, setTemplateDraft, latest, lookCh
     setStopped(true)
   }
 
-  return { jobEvent, starting, startingRef, startError, setStartError, autoGrabbing, startTemplateJob, leaveJob, cancelJob, pickIdea }
+  return { jobEvent, starting, startingRef, startError, setStartError, autoGrabbing, startTemplateJob, leaveJob, cancelJob, pickIdea, startFix }
 }

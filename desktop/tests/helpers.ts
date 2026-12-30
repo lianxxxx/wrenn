@@ -14,7 +14,7 @@ export const RENDER_CLI = join(DESKTOP, 'out', 'main', 'render-cli.js')
 export const FFMPEG = join(DESKTOP, 'node_modules', 'ffmpeg-static', process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg')
 
 // What the working fake does when it looks at its own video (see workingClaudeScript)
-export type ReviewKind = 'review-ok' | 'review-fails' | 'review-again' | 'review-breaks' | 'no-opus' | 'ideas-fail' | 'ideas-wait' | 'ideas-wait-again'
+export type ReviewKind = 'review-ok' | 'review-fails' | 'review-again' | 'review-breaks' | 'no-opus' | 'ideas-fail' | 'ideas-wait' | 'ideas-wait-again' | 'fix-spills' | 'fix-repairs'
 
 export type TestDirs = {
   // Parent temp folder, deleted after the test
@@ -169,6 +169,8 @@ const timer = setInterval(() => {
 // Three ideas first (its prompt names IDEAS.md): fills the 3 pages with a color each and writes
 //   ideas.json. 'ideas-fail' stops without them, 'ideas-wait' keeps going until it's stopped
 //   ('ideas-wait-again' only the second time).
+// "Fix this" (its prompt names FIX.md): puts a red box over seconds 2 to 4, scene 2 of the test video.
+//   'fix-spills' covers the whole video instead, 'fix-repairs' does too but puts it right in the look round.
 // 'no-opus': says the plan doesn't have Opus, the way Claude Code does, and works with any other model.
 // It never waits, so there is nothing to stop.
 function workingClaudeScript(review: ReviewKind): string {
@@ -193,6 +195,23 @@ if (process.argv.join(' ').includes('IDEAS.md')) {
   fs.writeFileSync('done.json', '{ "ok": true }')
   process.exit(0)
 }
+const page = path.join('scene', 'index.html')
+const box = (from, to) => '<script id="fix">{ const old = window.seek, box = document.createElement("div"); box.style.cssText = "position:absolute;inset:20%;background:red;z-index:99"; document.body.append(box); window.seek = (t) => { old(t); box.style.display = t >= ' + from + ' && t < ' + to + ' ? "block" : "none" } }</script>'
+const fixed = { ok: true, idea: 'Test blobs that sing', scenes: [0, 2, 4] }
+if (process.argv.join(' ').includes('FIX.md')) {
+  fs.appendFileSync(path.join(__dirname, 'calls.txt'), 'fix\\n')
+  const spills = ${JSON.stringify(review)}.startsWith('fix-')
+  fs.appendFileSync(page, spills ? box(0, 99) : box(2, 4))
+  fs.writeFileSync('done.json', JSON.stringify(fixed))
+  process.exit(0)
+}
+if (fs.existsSync('FIX.md')) {
+  const look = fs.readFileSync(path.join('review', 'LOOK.md'), 'utf8')
+  fs.appendFileSync(path.join(__dirname, 'calls.txt'), (look.includes('Other parts changed too') ? 'look: other parts changed' : 'look') + '\\n')
+  if (${JSON.stringify(review)} === 'fix-repairs') fs.writeFileSync(page, fs.readFileSync(page, 'utf8').replace(box(0, 99), box(2, 4)))
+  fs.writeFileSync('done.json', JSON.stringify(fixed))
+  process.exit(0)
+}
 const reviewing = fs.existsSync('review')
 const stills = reviewing ? fs.readdirSync('review').filter((n) => n.endsWith('.png')).length : 0
 fs.appendFileSync(path.join(__dirname, 'calls.txt'), (reviewing ? 'review ' + stills : 'make') + '\\n')
@@ -208,7 +227,7 @@ if (!reviewing) {
       x: { caption: 'Out now.', hashtags: ['#wrenn'], firstComment: 'Try it.' }
     }))
   }
-  fs.writeFileSync('done.json', '{ "ok": true, "idea": "Test blobs that sing" }')
+  fs.writeFileSync('done.json', '{ "ok": true, "idea": "Test blobs that sing", "scenes": [0, 2, 4] }')
 } else if (['review-ok', 'review-again', 'no-opus'].includes(${JSON.stringify(review)})) {
   fs.appendFileSync(path.join('scene', 'index.html'), '\\n<!-- checked -->\\n')
   fs.writeFileSync('done.json', JSON.stringify({ ok: true, serious: ${JSON.stringify(review)} === 'review-again' }))

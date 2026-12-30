@@ -8,7 +8,7 @@ import { join } from 'path'
 import { parseAiJson } from '../aiJson'
 import { findClaude } from '../ai/claude'
 import { CLAUDE_FALLBACK_MODEL } from '../../shared/models'
-import type { AiRunEnd } from '../ai/types'
+import type { AiHelper, AiRunEnd } from '../ai/types'
 import { isMac, isWindows, openInMacTerminal, shellQuote } from '../ai/shell'
 import { sleep } from '../sleep'
 
@@ -48,6 +48,21 @@ export async function openClaudeConsole(jobDir: string): Promise<void> {
     openInMacTerminal(`cd ${shellQuote(jobDir)} && ${claude}`)
   } else {
     throw new Error('Opening Claude Code is only set up for Windows for now.')
+  }
+}
+
+// Throws a plain message when this AI can't work yet. Someone can switch to ChatGPT in Settings
+// and never finish setting it up, so it says where to fix it.
+export async function readyHelper(helper: AiHelper): Promise<void> {
+  const notReady = new Error(`Finish setting up ${helper.name} in Settings.`)
+  const exe = await helper.find()
+  if (!exe) throw notReady
+  const problem = await helper.problem?.(exe)
+  if (problem) throw new Error(problem)
+  // Codex only: never run it without its sandbox. (Claude skips the full check to start fast.)
+  if (helper.id === 'codex') {
+    const status = await helper.check()
+    if (!status.installed || !status.signedIn || status.sandboxMissing) throw notReady
   }
 }
 
@@ -165,7 +180,7 @@ export function stopAi(job: RunningJob): void {
 }
 
 // Reads done.json. Returns undefined while it's missing or can't be read yet.
-export type DoneFile = { ok?: unknown; reason?: unknown; idea?: unknown; serious?: unknown }
+export type DoneFile = { ok?: unknown; reason?: unknown; idea?: unknown; serious?: unknown; scenes?: unknown }
 
 export async function readDone(job: RunningJob): Promise<DoneFile | undefined> {
   try {

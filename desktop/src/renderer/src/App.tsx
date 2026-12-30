@@ -84,7 +84,7 @@ function App() {
   const { settings, setSettings, saveSettings } = useSettings((loaded) => setScreen(loaded.setupDone ? 'home' : 'setup'))
   const { videos, refreshVideos } = useVideos(screen === 'home' || screen === 'videos')
   const { customTemplates, setCustomTemplates, customForm, setCustomForm } = useCustomTemplates()
-  const { jobEvent, starting, startingRef, startError, setStartError, autoGrabbing, startTemplateJob, leaveJob, cancelJob, pickIdea } = useTemplateJob({
+  const { jobEvent, starting, startingRef, startError, setStartError, autoGrabbing, startTemplateJob, leaveJob, cancelJob, pickIdea, startFix } = useTemplateJob({
     templateDraft,
     setTemplateDraft,
     latest,
@@ -383,6 +383,9 @@ function App() {
               onAnother={startOver}
               onHome={() => setScreen('videos')}
               onEdit={() => editVideo(openVideo.video)}
+              onFix={startFix}
+              versions={openVideo.video.job ? videos.filter((v) => v.job?.id === openVideo.video.job?.id).sort((a, b) => a.job!.version - b.job!.version) : []}
+              onOpenVersion={(video) => setOpenVideo({ video, isNew: false })}
               // Their own edit of another video, which "Edit this video" would replace
               unfinishedEdit={
                 unfinishedEdit && editDraft.videoPath !== openVideo.video.filePath ? (editDraft.video[0]?.name ?? 'another video') : undefined

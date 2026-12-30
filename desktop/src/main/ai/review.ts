@@ -19,3 +19,7 @@ export const SHOWREEL_REVIEW_PROMPT =
 // "Three ideas first": the same, with what to do in IDEAS.md (jobs/ideasText.ts)
 export const IDEAS_PROMPT =
   'Read CLAUDE.md first, all of it: it is the brief for a video. Then read IDEAS.md and do only what it says.'
+
+// "Fix this" on a finished video: the change is in FIX.md (jobs/fixText.ts)
+export const FIX_PROMPT =
+  'Read CLAUDE.md first, all of it: it is the brief of the finished video in scene/. Then read FIX.md and do only what it says.'

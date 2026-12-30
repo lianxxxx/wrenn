@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { BlobWord } from '../components/BlobWord'
+import { FixThis } from '../components/FixThis'
 import { Segmented } from '../components/SubtitleOptions'
 import { Button } from '../components/Button'
 import { PhoneOverlay } from '../components/PhoneOverlay'
 import { PostCaptions } from '../components/PostCaptions'
 import { Spinner } from '../components/Spinner'
+import type { FixRequest } from '../../../shared/fixes'
 import { zoneShapeFor } from '../../../shared/safeZones'
 import { cleanError, getSize, videoTitle, type VideoInfo } from '../data'
 
@@ -22,11 +24,16 @@ type Props = {
   unfinishedEdit?: string
   // Right after an edit: the original video, so one tap shows before and after
   before?: string
+  // "Fix this": asks for one change. Rejects with a plain message.
+  onFix: (fix: FixRequest) => Promise<void>
+  // Every version of this video, oldest first (one, or none, when it was never changed)
+  versions: VideoInfo[]
+  onOpenVersion: (video: VideoInfo) => void
 }
 
 // One finished video: right after it's made, or opened again from Home.
 // It plays from the wrenn-media:// address the main process gives each video.
-export function Done({ video, isNew, note, onAnother, onHome, onEdit, unfinishedEdit, before }: Props) {
+export function Done({ video, isNew, note, onAnother, onHome, onEdit, unfinishedEdit, before, onFix, versions, onOpenVersion }: Props) {
   const [showing, setShowing] = useState<'after' | 'before'>('after')
   const original = showing === 'before' && !!before
   const size = getSize(video.size)
@@ -45,6 +52,9 @@ export function Done({ video, isNew, note, onAnother, onHome, onEdit, unfinished
   }, [asking])
   // The video file can't be played (moved, deleted, or broken)
   const [cantPlay, setCantPlay] = useState(false)
+  // Where the video is, for "Change this scene"
+  const [at, setAt] = useState(0)
+  const [duration, setDuration] = useState(0)
   const [folderError, setFolderError] = useState(false)
 
   async function openFolder(): Promise<void> {
@@ -95,9 +105,10 @@ export function Done({ video, isNew, note, onAnother, onHome, onEdit, unfinished
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-[896px] items-center gap-xl">
+    <div className="mx-auto flex w-full max-w-[896px] items-start gap-xl">
       {/* Product frames keep fixed colors in both themes (DESIGN.md) */}
-      <div className="flex w-[420px] shrink-0 flex-col items-center gap-sm">
+      {/* The video stays in view while the user scrolls, so they can pick a scene to change */}
+      <div className="sticky top-lg flex w-[420px] shrink-0 flex-col items-center gap-sm">
         <div className={`relative ${wide ? 'w-full' : ''}`}>
         <video
           // A new address for the other video starts it from the top
@@ -107,7 +118,11 @@ export function Done({ video, isNew, note, onAnother, onHome, onEdit, unfinished
           preload="metadata"
           controls
           onError={() => setCantPlay(true)}
-          onLoadedMetadata={() => setCantPlay(false)}
+          onLoadedMetadata={(e) => {
+            setCantPlay(false)
+            setDuration(e.currentTarget.duration)
+          }}
+          onTimeUpdate={(e) => setAt(e.currentTarget.currentTime)}
           playsInline
           // The original can be another shape: shown whole, not cropped
           className={`rounded-md border-2 border-[#023047] bg-[#023047] ${original ? 'object-contain' : 'object-cover'}`}
@@ -142,6 +157,16 @@ export function Done({ video, isNew, note, onAnother, onHome, onEdit, unfinished
             </svg>
             Phone view
           </button>
+        )}
+        {versions.length > 1 && !before && (
+          <Segmented
+            legend="Versions"
+            centered
+            name="versions"
+            value={video.id}
+            onChange={(id) => onOpenVersion(versions.find((v) => v.id === id)!)}
+            options={versions.map((v) => ({ id: v.id, name: String(v.job!.version) }))}
+          />
         )}
         {before && (
           <Segmented
@@ -223,6 +248,8 @@ export function Done({ video, isNew, note, onAnother, onHome, onEdit, unfinished
             {editError}
           </p>
         )}
+
+        {video.kind === 'template' && <FixThis video={video.fileName} at={at} duration={duration} onFix={onFix} />}
 
         {/* Sharing extras, below the main actions so "Open folder" stays the first thing to press */}
         <section aria-labelledby="share-it" className="mt-xl border-t-2 border-line pt-lg">

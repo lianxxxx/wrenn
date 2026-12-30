@@ -20,7 +20,9 @@ import { POLL_MS, type RunningJob, send, finish, saveTimings } from './job'
 import { addTalkSubtitles, addVoiceSubtitles } from './talk'
 import { type DoneFile, stopAi, waitForAiToStop } from './aiRun'
 import { ideasFile } from './folder'
+import { cleanScenes } from './fixText'
 import { cleanIdea, saveIdea } from './ideas'
+import { keepThisVersion, sameScript } from './kept'
 import { restoreFirstVersion, checkTheLook } from './lookCheck'
 
 // A done.json that stays unreadable this long is broken, not half-written
@@ -92,8 +94,11 @@ async function addJobSound(job: RunningJob, videoFile: string, voiceFile?: strin
       duration: job.duration,
       ownSongFile: job.ownSongFile,
       voiceFile,
+      song: job.song,
+      notSong: job.notSong,
       signal: job.abort.signal
     })
+    job.song = sound.song
     return sound.note
   } catch (error) {
     if (job.abort.signal.aborted) return undefined
@@ -109,6 +114,9 @@ async function jobVoice(job: RunningJob, videoFile: string): Promise<{ file?: st
   if (job.talk) return { file: job.talk.file }
   if (job.voice === 'own') return { file: job.ownVoiceFile }
   if (job.voice !== 'ai') return {}
+  // A change on a finished video: ElevenLabs already read this script, don't pay for it again
+  const read = join(job.dir, 'voice', 'ai.wav')
+  if (job.fix && existsSync(read) && (await sameScript(job))) return { file: read }
   send(job, { stage: 'recording-voice', message: 'Recording the voice' })
   return makeAiVoice({
     jobDir: job.dir,
@@ -167,19 +175,28 @@ export async function checkForDone(job: RunningJob): Promise<void> {
   }
 
   job.idea = cleanIdea(done.idea)
+  job.scenes = cleanScenes(done.scenes, job.duration)
 
+  await finishVideo(job, async () => {
+    // The AI must be done with the scene before Wrenn takes pictures of it
+    await waitForAiToStop(job)
+    if (job.lookCheck && !job.lookChecked && !job.abort.signal.aborted) await checkTheLook(job)
+  })
+}
+
+// Something went wrong, in words the user can read
+export class PlainError extends Error {}
+
+// Turns the scene into a video in the library. getReady: what still has to happen to the scene.
+// Tells the screen how it went, and forgets the job. Never throws.
+export async function finishVideo(job: RunningJob, getReady: () => Promise<void>): Promise<void> {
   // Render inside the job folder first, then move the finished file to Videos\Wrenn.
   // That way the library never sees a half-written video.
   const tempFile = join(job.dir, 'video.mp4')
   try {
-    // The AI must be done with the scene before Wrenn takes pictures of it
-    await waitForAiToStop(job)
+    await getReady()
+    // Cancel already told the screen and forgot the job
     if (job.abort.signal.aborted) return
-    if (job.lookCheck && !job.lookChecked) {
-      await checkTheLook(job)
-      // Cancel already told the screen and forgot the job
-      if (job.abort.signal.aborted) return
-    }
     try {
       await renderJob(job, tempFile)
     } catch (error) {
@@ -199,6 +216,7 @@ export async function checkForDone(job: RunningJob): Promise<void> {
     // A cancel during the sound stops everything (addJobSound doesn't throw for it)
     if (job.abort.signal.aborted) throw new Error('Cancelled')
 
+    const version = await keepThisVersion(job, job.song)
     const filePath = join(outputDir(), videoFileName(job.brandName))
     await moveFile(tempFile, filePath)
     const video = await addVideo({
@@ -209,9 +227,10 @@ export async function checkForDone(job: RunningJob): Promise<void> {
       createdAt: new Date(),
       watermark: job.watermark,
       // The post caption the AI wrote, if it wrote a usable one
-      caption: await readCaption(job.dir)
+      caption: await readCaption(job.dir),
+      job: version ? { id: job.id, version } : undefined
     })
-    if (job.showreel && job.idea) await saveIdea(ideasFile(), job.idea)
+    if (job.showreel && job.idea && !job.fix) await saveIdea(ideasFile(), job.idea)
     saveTimings(job)
     send(job, { stage: 'done', video, message: soundNote })
   } catch (error) {
@@ -222,6 +241,8 @@ export async function checkForDone(job: RunningJob): Promise<void> {
         stage: 'failed',
         message: isDiskFull(error)
           ? DISK_FULL
+          : error instanceof PlainError
+            ? error.message
           : `Wrenn couldn't turn ${job.helper.name}'s work into a video. Try making it again.`
       })
     }

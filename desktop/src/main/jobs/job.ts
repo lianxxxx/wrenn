@@ -7,6 +7,7 @@ import type { AiHelper, AiRun } from '../ai'
 import { estimate, type EtaStage, type SoundKind, type StageTimes } from '../eta'
 import { notifyJobEnd } from '../notify'
 import { recordRun } from '../timings'
+import type { FixRequest } from '../../shared/fixes'
 import type { SubtitleSettings } from '../../shared/subtitles'
 import type { Line } from '../subtitles/lines'
 
@@ -60,6 +61,13 @@ export type RunningJob = {
   // Made with the v2 brief (showreelBrief.ts): up to 3 looking rounds, and its idea is remembered
   showreel: boolean
   idea?: string
+  // When its scenes start, in seconds (the AI says so in done.json), for "Fix this"
+  scenes?: number[]
+  // Only when this job changes a finished video (fix.ts)
+  fix?: FixRequest
+  // The exact Wrenn song (file name) to use again, or the one to stay away from
+  song?: string
+  notSong?: string
   // "Three ideas first" (ideasFirst.ts): on for this job, what to do with the user's tap, and
   // whether they already asked for 3 new ones
   ideasFirst: boolean
@@ -103,7 +111,7 @@ export function send(job: RunningJob, event: Omit<JobEvent, 'jobId'>): void {
   // aiVoice tells it to show the "Recording the voice" step
   // preparing tells it to show "Getting your files ready"
   // talk tells it to show "Listening to your talk" and "Adding the subtitles"
-  const full: JobEvent = { jobId: job.id, ...event, lookCheck: job.lookCheck, aiVoice: job.voice === 'ai', preparing: job.toConvert.length > 0, talk: !!job.talk, voiceSubtitles: !!job.voiceSubtitles && !job.talk }
+  const full: JobEvent = { jobId: job.id, ...event, lookCheck: job.lookCheck, aiVoice: job.voice === 'ai', preparing: job.toConvert.length > 0, talk: !!job.talk, voiceSubtitles: !!job.voiceSubtitles && !job.talk, fixing: !!job.fix }
 
   // Progress events also carry how far along the whole video is and the time left
   const part = PARTS[event.stage]
@@ -151,6 +159,8 @@ export function soundKind(music: MusicChoice): SoundKind {
 
 // Saves how long each part of a finished video took, for the next time estimate
 export function saveTimings(job: RunningJob): void {
+  // A change on a finished video says nothing about how long a new one takes
+  if (job.fix) return
   const { claude, look, render, voice } = job.partTimes
   if (job.part !== 'sound' || claude === undefined || render === undefined) return
   const sound = (Date.now() - job.partStartedAt) / 1000

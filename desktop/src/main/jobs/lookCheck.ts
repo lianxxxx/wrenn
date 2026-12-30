@@ -9,6 +9,7 @@ import { stillTimes } from '../stillTimes'
 
 import { type RunningJob, send } from './job'
 import { runAgain, waitForAiToStop } from './aiRun'
+import { cleanScenes } from './fixText'
 import { cleanIdea } from './ideas'
 import { takeLookPictures } from './lookPictures'
 
@@ -80,6 +81,8 @@ async function lookingRounds(job: RunningJob): Promise<void> {
         return await restoreFirstVersion(job)
       }
       job.idea = cleanIdea(done.idea) || job.idea
+      const scenes = cleanScenes(done.scenes, job.duration)
+      if (scenes.length > 1) job.scenes = scenes
       if (opens && done.serious === false) break
     }
     // Does the last version still open? One picture is enough to know
@@ -91,7 +94,8 @@ async function lookingRounds(job: RunningJob): Promise<void> {
   }
 }
 
-async function keepVersion(job: RunningJob): Promise<void> {
+// Copies the scene as it is now, to put back if a later round breaks it
+export async function keepVersion(job: RunningJob): Promise<void> {
   const copy = join(job.dir, 'scene-last-good')
   // If copying fails, the scene as it is now (it just opened) is better than half a copy
   job.firstVersion = undefined
