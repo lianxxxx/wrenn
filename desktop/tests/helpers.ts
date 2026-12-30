@@ -202,14 +202,15 @@ const fixed = { ok: true, idea: 'Test blobs that sing', scenes: [0, 2, 4] }
 if (process.argv.join(' ').includes('FIX.md')) {
   fs.appendFileSync(path.join(__dirname, 'calls.txt'), 'fix\\n')
   fs.appendFileSync(page, ${JSON.stringify(review)} === 'fix-short' ? '<script>window.WRENN.duration = 2</script>' : ${JSON.stringify(review)} === 'fix-spills' ? box(0, 99, 'left:300px;top:300px;width:16px;height:16px') : ${JSON.stringify(review)} === 'fix-repairs' ? box(0, 99) : box(2, 4))
-  fs.writeFileSync('done.json', JSON.stringify(fixed))
+  fs.writeFileSync('done.json', JSON.stringify({ ...fixed, scenes: [0, 2, 4, 5] }))
   process.exit(0)
 }
 if (fs.existsSync('FIX.md')) {
   const look = fs.readFileSync(path.join('review', 'LOOK.md'), 'utf8')
   fs.appendFileSync(path.join(__dirname, 'calls.txt'), (look.includes('Other parts changed too') ? 'look: other parts changed' : 'look') + '\\n')
   if (${JSON.stringify(review)} === 'fix-repairs') fs.writeFileSync(page, fs.readFileSync(page, 'utf8').replace(box(0, 99), box(2, 4)))
-  fs.writeFileSync('done.json', JSON.stringify(fixed))
+  // Like the real one sometimes does: no scenes the second time
+  fs.writeFileSync('done.json', JSON.stringify({ ...fixed, scenes: undefined }))
   process.exit(0)
 }
 const reviewing = fs.existsSync('review')

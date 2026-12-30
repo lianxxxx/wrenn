@@ -120,6 +120,7 @@ async function changeAndCheck(job: RunningJob, fix: FixRequest, range: Range | u
   const { signal } = job.abort
   // What was already off (size, length) before the change doesn't count against it
   const offBefore = await sizeProblems(job)
+  const sizeStays = async (): Promise<boolean> => (await sizeProblems(job)).every((problem) => offBefore.includes(problem))
   const failed = new PlainError(`${job.helper.name} couldn't make this change. Your video is still as it was.`)
 
   await writeFile(join(job.dir, 'FIX.md'), fixText(fix, range), 'utf8')
@@ -133,33 +134,33 @@ async function changeAndCheck(job: RunningJob, fix: FixRequest, range: Range | u
   send(job, { stage: 'waiting-for-claude', message: 'Checking your change' })
   let changed: number[] = []
   const opens = await takeLookPictures(job, true, async () => fixCheckText((changed = await compare())))
-  if (opens && !changed.length && !(await sizeProblems(job)).some((problem) => !offBefore.includes(problem))) await keepVersion(job)
+  if (opens && !changed.length && (await sizeStays())) await keepVersion(job)
   await rm(join(job.dir, 'done.json'), { force: true })
   const second = await runAgain(job, SHOWREEL_REVIEW_PROMPT, FIX_TIME_LIMIT_MS)
   if (signal.aborted) return
 
-  const good = second && (await stillGood(job, compare, offBefore))
+  const good = second && (await stillGood(job, compare, sizeStays))
   if (signal.aborted) return
   if (!good) {
     if (!job.firstVersion) throw changed.length ? new PlainError(`${job.helper.name} changed other parts of the video too, so Wrenn didn't use it. Your video is still as it was. Try again, or pick another change.`) : failed
     await restoreFirstVersion(job)
   }
-  const scenes = cleanScenes((good ? second : first).scenes, job.duration)
+  // The second look may not say where the scenes are: the first one did
+  const scenes = cleanScenes((good && second.scenes) || first.scenes, job.duration)
   if (scenes.length > 1) job.scenes = scenes
 }
 
 // Not the size or length the video has to be
 async function sizeProblems(job: RunningJob): Promise<string[]> {
-  const { broken, wrong } = await checkScene({ sceneDir: join(job.dir, 'scene'), expected: { ...SIZE_PX[job.size], duration: job.duration }, times: [job.duration / 2], signal: job.abort.signal })
-  return [...broken, ...wrong]
+  const { wrong } = await checkScene({ sceneDir: join(job.dir, 'scene'), expected: { ...SIZE_PX[job.size], duration: job.duration }, times: [], signal: job.abort.signal })
+  return wrong
 }
 
 // It opens at the right size and length, and the other scenes are the same pictures as before
-async function stillGood(job: RunningJob, compare: () => Promise<number[]>, offBefore: string[]): Promise<boolean> {
+async function stillGood(job: RunningJob, compare: () => Promise<number[]>, sizeStays: () => Promise<boolean>): Promise<boolean> {
   try {
     await renderStills({ sceneDir: join(job.dir, 'scene'), times: [job.duration / 2], outDir: join(job.dir, 'stills'), signal: job.abort.signal })
-    if ((await sizeProblems(job)).some((problem) => !offBefore.includes(problem))) return false
-    return (await compare()).length === 0
+    return (await sizeStays()) && (await compare()).length === 0
   } catch (error) {
     console.warn(`The changed scene of job ${job.id} doesn't open:`, error)
     return false

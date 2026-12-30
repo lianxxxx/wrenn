@@ -2,10 +2,10 @@
 // may touch, and the text the AI gets. Plain functions (no Electron), so the tests can check them.
 
 import { FIX_NOTE_MAX, type FixKind, type FixRequest } from '../../shared/fixes'
+import { VIBES } from '../../shared/limits'
 import { oneLine } from '../../shared/text'
 import { asUserText } from './userText'
 
-const VIBES = ['playful', 'clean', 'bold', 'calm']
 const KINDS: FixKind[] = ['faster', 'bigger-text', 'opening', 'scene', 'music', 'own']
 
 // The part of the video a fix may change, in seconds
@@ -23,7 +23,7 @@ export function checkFix(input: unknown): FixRequest {
   const note = typeof r.note === 'string' ? oneLine(asUserText(r.note)).slice(0, FIX_NOTE_MAX) : ''
   if (kind === 'own' && !note) throw new Error('Write what to change first.')
   if (kind === 'scene' && (typeof r.at !== 'number' || !Number.isFinite(r.at) || r.at < 0)) throw wrong
-  if (kind === 'music' && r.vibe !== 'none' && !VIBES.includes(r.vibe as string)) throw wrong
+  if (kind === 'music' && r.vibe !== 'none' && !VIBES.some((v) => v === r.vibe)) throw wrong
   return {
     video: r.video,
     kind,

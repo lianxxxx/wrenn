@@ -71,8 +71,8 @@ test('change one scene, then the music: the other scenes stay the same and every
   const page = await start('review-ok')
   const first = await makeOne(page)
   expect(first.job?.version).toBe(1)
-  const info = await page.evaluate((v) => (window as unknown as { api: { fixInfo: (v: string) => Promise<unknown> } }).api.fixInfo(v), first.fileName)
-  expect(info).toEqual({ can: 'all', aiName: 'Claude', scenes: [0, 2, 4] })
+  const info = (video: Video): Promise<unknown> => page.evaluate((v) => (window as unknown as { api: { fixInfo: (v: string) => Promise<unknown> } }).api.fixInfo(v), video.fileName)
+  expect(await info(first)).toEqual({ can: 'all', aiName: 'Claude', scenes: [0, 2, 4] })
 
   const end = await run(page, 'startFix', { video: first.fileName, kind: 'scene', at: 3 })
   expect(end.stage, end.message).toBe('done')
@@ -81,6 +81,8 @@ test('change one scene, then the music: the other scenes stay the same and every
   expect(difference(first, second, 3)).toBeGreaterThan(20)
   for (const t of [0.5, 1.5, 4.5]) expect(difference(first, second, t), `${t} s`).toBeLessThan(2)
   expect(fakeClaudeCalls(dirs!)).toEqual(['make', 'fix', 'look'])
+  // The change moved a cut: the next change goes by the new times
+  expect(await info(second)).toMatchObject({ scenes: [0, 2, 4, 5] })
 
   // Other music, on the changed version: no AI, the same pictures
   const music = await run(page, 'startFix', { video: second.fileName, kind: 'music', vibe: 'calm' })

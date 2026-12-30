@@ -127,8 +127,14 @@ async function jobVoice(job: RunningJob, videoFile: string): Promise<{ file?: st
     signal: job.abort.signal
   })
   if (voice.file && read) {
-    await mkdir(dirname(read), { recursive: true })
-    await copyFile(voice.file, read)
+    try {
+      await mkdir(dirname(read), { recursive: true })
+      await copyFile(voice.file, read)
+    } catch (error) {
+      // Never use half a copy. The video goes on: only a later change would read the script again.
+      console.warn('Could not keep the AI voice:', error)
+      await rm(read, { force: true }).catch(() => undefined)
+    }
   }
   return voice
 }
@@ -222,7 +228,7 @@ export async function finishVideo(job: RunningJob, getReady: () => Promise<void>
     // A cancel during the sound stops everything (addJobSound doesn't throw for it)
     if (job.abort.signal.aborted) throw new Error('Cancelled')
 
-    const version = await keepThisVersion(job, job.song)
+    const version = await keepThisVersion(job)
     if (job.abort.signal.aborted) throw new Error('Cancelled')
     const filePath = join(outputDir(), videoFileName(job.brandName))
     await moveFile(tempFile, filePath)

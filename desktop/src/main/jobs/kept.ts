@@ -21,26 +21,25 @@ export type KeptVersion = {
   ownSongFile?: string
 }
 
-export type KeptJob = Pick<
-  RunningJob,
-  'size' | 'brandName' | 'duration' | 'length' | 'voice' | 'ownVoiceFile' | 'aiVoice' | 'voiceSubtitles' | 'talk' | 'model' | 'showreel' | 'watermark'
-> & { ai: AiId; versions: KeptVersion[] }
+const KEEP = ['size', 'brandName', 'duration', 'length', 'voice', 'ownVoiceFile', 'aiVoice', 'voiceSubtitles', 'talk', 'model', 'showreel', 'watermark'] as const
+export type KeptJob = Pick<RunningJob, (typeof KEEP)[number]> & { ai: AiId; versions: KeptVersion[] }
 
 export const keptFolder = (jobId: string): string => join(jobsDir(), `${jobId}-kept`)
 export const versionScene = (jobId: string, version: number): string => join(keptFolder(jobId), `v${version}`, 'scene')
 
 /** Saves the version that was just made. Returns its number, or undefined when it couldn't. */
-export async function keepThisVersion(job: RunningJob, song: string | undefined): Promise<number | undefined> {
+export async function keepThisVersion(job: RunningJob): Promise<number | undefined> {
   try {
     const kept = job.fix ? await readKept(job.id) : undefined
     if (job.fix && !kept) return undefined
-    const { size, brandName, duration, length, voice, ownVoiceFile, aiVoice, voiceSubtitles, talk, model, showreel, watermark, music, vibe, ownSongFile } = job
+    const { music, vibe, song, ownSongFile } = job
     const versions = [...(kept?.versions ?? []), { scenes: job.scenes ?? [], music, vibe, song, ownSongFile }]
     const folder = versionScene(job.id, versions.length)
     await rm(folder, { recursive: true, force: true })
     await mkdir(folder, { recursive: true })
     await cp(join(job.dir, 'scene'), folder, { recursive: true })
-    const all: KeptJob = { size, brandName, duration, length, voice, ownVoiceFile, aiVoice, voiceSubtitles, talk, model, showreel, watermark, ai: job.helper.id, versions }
+    const how = Object.fromEntries(KEEP.map((key) => [key, job[key]])) as Pick<RunningJob, (typeof KEEP)[number]>
+    const all: KeptJob = { ...how, ai: job.helper.id, versions }
     // Written last: a version only counts once its files are there
     await writeJsonFile(join(keptFolder(job.id), 'job.json'), all)
     return versions.length
