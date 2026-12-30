@@ -365,3 +365,17 @@ test('closing the window while a video is being made asks first', async () => {
   await close()
   await closed
 })
+
+test('the computer stays awake while a video is made, and may sleep again after', async () => {
+  const awake = (): Promise<boolean> =>
+    app.evaluate(({ powerSaveBlocker }) => Array.from({ length: 10 }, (_, id) => id).some((id) => powerSaveBlocker.isStarted(id)))
+  expect(await awake()).toBe(false)
+  const jobId = await page.evaluate(async (file) => {
+    const { api } = window as unknown as { api: { startJob: (r: unknown) => Promise<{ jobId: string }> } }
+    const request = { templateId: 'feature-walkthrough', size: 'reels', length: '15', vibe: 'playful', brandName: 'X', endingText: '', music: 'none' }
+    return (await api.startJob({ ...request, files: [{ path: file, role: 'photo' }] })).jobId
+  }, picture)
+  expect(await awake()).toBe(true)
+  await page.evaluate((id) => (window as unknown as { api: { cancelJob: (id: string) => Promise<void> } }).api.cancelJob(id), jobId)
+  expect(await awake()).toBe(false)
+})

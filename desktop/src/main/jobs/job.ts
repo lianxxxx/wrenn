@@ -1,6 +1,6 @@
 // A running job: what Wrenn keeps in memory for it, and how it tells the screen about its progress.
 
-import type { WebContents } from 'electron'
+import { powerSaveBlocker, type WebContents } from 'electron'
 
 import type { JobEvent, JobRequest, MusicChoice, SizeId } from '../../preload'
 import type { AiHelper, AiRun } from '../ai'
@@ -77,6 +77,9 @@ export type RunningJob = {
   // The last progress event, sent again by the ticker
   lastEvent?: Omit<JobEvent, 'jobId'>
   ticker?: NodeJS.Timeout
+  // Keeps the computer from going to sleep while the video is made (Electron's powerSaveBlocker id).
+  // A video takes about 20 minutes, and sleeping in the middle can lose it. The screen may turn off.
+  awake: number
 }
 
 // Which part of the time estimate each screen stage is
@@ -132,6 +135,7 @@ export function send(job: RunningJob, event: Omit<JobEvent, 'jobId'>): void {
 export function finish(job: RunningJob): void {
   if (job.timer) clearInterval(job.timer)
   if (job.ticker) clearInterval(job.ticker)
+  powerSaveBlocker.stop(job.awake)
   jobs.delete(job.id)
 }
 

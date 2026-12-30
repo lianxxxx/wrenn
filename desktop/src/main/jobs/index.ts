@@ -12,7 +12,7 @@
 //
 // Each step has its own file in this folder. This one starts, cancels and cleans up jobs.
 
-import type { WebContents } from 'electron'
+import { powerSaveBlocker, type WebContents } from 'electron'
 import { existsSync } from 'fs'
 import { rm } from 'fs/promises'
 import { extname, join } from 'path'
@@ -103,6 +103,7 @@ export async function startJob(sender: WebContents, input: unknown): Promise<{ j
     length: request.length,
     times: await expectedTimes(request.length, soundKind(request.music), helper.id, lookCheck, request.voice === 'ai', usesShowreelBrief(helper.id, request.templateId)),
     startedAt: Date.now(),
+    awake: powerSaveBlocker.start('prevent-app-suspension'),
     part: 'claude',
     partStartedAt: Date.now(),
     partTimes: {},
@@ -150,7 +151,7 @@ export async function startJob(sender: WebContents, input: unknown): Promise<{ j
     await startAiAndWatch(job)
   } catch (error) {
     // The AI couldn't start: don't leave the folder behind
-    jobs.delete(id)
+    finish(job)
     await rm(dir, { recursive: true, force: true }).catch(() => undefined)
     throw error
   }
