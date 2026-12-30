@@ -36,7 +36,7 @@ Work happens in the worktree `Projects/wrenn-v2`, branch `dev`, one branch per s
   3. Look at Home again (the sample cards should line up), `/ponytail-review`, Step 7 part of `LEARN.md`.
   4. Merge into `dev`, push.
   5. Lian (2026-12-30): the editing is very good, but the small sound effects (the "tot" kind: pop, click) don't sound good.
-     Find better CC0 ones or use fewer and quieter ones, then make new samples for her to hear.
+     Made quieter and fewer (2026-12-30). Sample for her: `wrenn-v2-proof/open-sample.cmd` opens the new app with it. Waiting for what she thinks.
   6. Step 8: `node wrenn-v2-proof/tools/measure.mjs before 10` with nothing else running.
 
 ## Blocked
@@ -51,7 +51,7 @@ Work happens in the worktree `Projects/wrenn-v2`, branch `dev`, one branch per s
 
 ## Full videos made (limit 20)
 
-9 (8 finished, 1 cut off halfway when the laptop slept). Plus 1 changed scene, which is not a full video.
+10 (9 finished, 1 cut off halfway when the laptop slept). Plus 1 changed scene, which is not a full video.
 
 ## Found on the way
 
