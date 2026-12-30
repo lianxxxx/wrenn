@@ -17,11 +17,14 @@ Work happens in the worktree `Projects/wrenn-v2`, branch `dev`, one branch per s
 - Step 2: the short brief, up to 3 looking rounds, Opus by default. Trackr, g-track and the screenshots-only job (elyu)
   all came out of the real app, look good and look nothing alike: `wrenn-v2-proof/step2`.
 - Step 3: the project folder. A reviewer attacked it, every hole found is closed and has a test.
+- Step 4: three ideas first. A real run gave 3 clearly different ideas in 3.5 minutes, then a 30 second video: `wrenn-v2-proof/step4`.
+- Step 5: Fix this. The real Claude changed one scene of that video in 10 minutes. Not one pixel changed in the other scenes
+  (52 moments compared): `wrenn-v2-proof/step5`.
 - Found while testing: film grain made a 15 second video 97 MB. There is a limit now (29 MB for the same video).
 
 ## Now
 
-- Step 4: three ideas first (branch `feat/v2-ideas`).
+- Step 6: music that has a shape (branch `feat/v2-music`).
 
 ## Blocked
 
@@ -34,7 +37,7 @@ Work happens in the worktree `Projects/wrenn-v2`, branch `dev`, one branch per s
 
 ## Full videos made (limit 20)
 
-8 (7 finished, 1 cut off halfway when the laptop slept)
+8 (7 finished, 1 cut off halfway when the laptop slept). Plus 1 changed scene, which is not a full video.
 
 ## Found on the way
 
