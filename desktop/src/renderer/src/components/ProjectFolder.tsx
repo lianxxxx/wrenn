@@ -12,7 +12,7 @@ type Props = {
 }
 
 const KINDS: [keyof PickedProject['kinds'], string, string][] = [
-  ['code', 'page or part of a page', 'pages and parts of pages'],
+  ['code', 'page file', 'page files'],
   ['styles', 'style file', 'style files'],
   ['images', 'picture', 'pictures'],
   ['fonts', 'font', 'fonts'],

@@ -27,3 +27,29 @@ Isang bahagi bawat step. Sabihin mo lang "quiz me" at isa-isa kong itatanong ang
 1. Dahil sa ready-made kit at sa mahabang rules. Iyon ang ginagaya ng AI tuwing gagawa.
 2. Para ang brief lang ang naiiba. Kung iba rin ang model, hindi mo alam kung alin ang nagpaganda.
 3. Hindi niya nakikita ang page na sinusulat niya. Kapag may pictures, nakikita niya ang mali at naaayos niya.
+
+## Step 2: Ang bagong brief, nasa app na
+
+**Ano ang ginawa:** Claude at ChatGPT ang gumagamit ng maikling brief. Pagkatapos gumawa, tinitingnan ng AI ang pictures ng sarili niyang video, hanggang 3 beses, at inaayos ang pangit. Opus na ang simula ng mga bagong user. Tinatandaan din ng Wrenn ang idea ng huling 5 videos para hindi maulit.
+
+**3 files na dapat kilalanin** (nasa `desktop/`):
+
+- `templates/go-all-out/CLAUDE.md`: ang brief mismo. Kung gusto mong baguhin ang ugali ng AI, dito.
+- `src/main/jobs/lookCheck.ts`: ang tatlong ikot ng pagtingin at pag-ayos.
+- `src/main/ai/claude.ts`: ang command na nagpapatakbo sa Claude, kasama ang mga bawal.
+
+**Pinakamahirap na desisyon:** Ikulong ang Claude sa folder ng video gamit ang `--restricted`. Dati, kaya niyang magbasa ng ibang files sa computer. Kapalit nito, kailangan ng bagong version ng Claude Code. Kung luma, hihinto ang Wrenn at sasabihin kung bakit. Mas mabuti iyon kaysa tumakbo nang walang kandado.
+
+**Ano ang puwedeng masira:** Mga 20 minutes na ang isang video. Nag-sleep ang laptop sa gitna ng isa at nawala iyon, kaya pinipigilan na ng Wrenn ang sleep habang gumagawa.
+
+**Mga tanong:**
+
+1. Bakit hindi binigay ang bagong brief sa libreng AI?
+2. Ano ang nangyayari kapag nasira ng AI ang video habang inaayos niya?
+3. Ano ang mangyayari sa user na naka-Sonnet na dati?
+
+**Mga sagot:**
+
+1. Mas mahina ang libreng AI at kailangan niya ang kit at ang step by step.
+2. Ibinabalik ng Wrenn ang huling version na gumana. May kopya siya bago ang bawat ikot.
+3. Wala. Sonnet pa rin siya. Mga bagong user lang ang nagsisimula sa Opus.
