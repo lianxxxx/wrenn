@@ -53,3 +53,29 @@ Isang bahagi bawat step. Sabihin mo lang "quiz me" at isa-isa kong itatanong ang
 1. Mas mahina ang libreng AI at kailangan niya ang kit at ang step by step.
 2. Ibinabalik ng Wrenn ang huling version na gumana. May kopya siya bago ang bawat ikot.
 3. Wala. Sonnet pa rin siya. Mga bagong user lang ang nagsisimula sa Opus.
+
+## Step 3: Ituro ang project folder
+
+**Ano ang ginawa:** May button na "Pick a folder". Kinokopya ng Wrenn ang files na nagpapakita ng itsura ng app (styles, page code, pictures, fonts, README) at sinasabi muna kung ilan at kanino mapupunta. Hindi ginagalaw ang folder mo.
+
+**3 files na dapat kilalanin** (nasa `desktop/`):
+
+- `src/main/projectFolder.ts`: ang bantay. Dito nakasulat kung ano ang puwede at ano ang bawal.
+- `src/main/pickProject.ts`: ang window kung saan pumipili ng folder. Iyon lang ang tinatanggap na folder.
+- `tests/project-folder.spec.ts`: mga pekeng password at pasikot-sikot na links na sinusubukang lumusot.
+
+**Pinakamahirap na desisyon:** Listahan ng PUWEDE ang gamit, hindi listahan ng BAWAL. Kapag may bagong klase ng file na hindi natin naisip, hindi siya kasama. Kapalit nito, minsan may useful na file na naiiwan. Mas okay iyon kaysa may password na nakalusot.
+
+**Ano ang puwedeng masira:** Hindi nababasa ng Wrenn ang laman ng pictures. Kung may password sa loob ng screenshot, hindi niya makikita. Kaya sinasabi ng screen na huwag pumili ng folder na may private na laman.
+
+**Mga tanong:**
+
+1. Bakit binabasa ulit ang bawat file kapag kinokopya na?
+2. Bakit nilalaktawan ang lahat ng links sa folder?
+3. Bakit hindi puwedeng piliin ang buong Downloads?
+
+**Mga sagot:**
+
+1. Baka nabago ang file pagkatapos mong pumili. Kung ano ang na-check, iyon mismo ang kinokopya.
+2. Ang link ay puwedeng tumuro sa labas ng project, kaya puwedeng makuha ang files na hindi mo pinili.
+3. Hindi iyon project. Maraming personal na files doon, gaya ng ID o bank statement.
