@@ -157,3 +157,29 @@ Isang bahagi bawat step. Sabihin mo lang "quiz me" at isa-isa kong itatanong ang
 1. Intro lang ng kanta ang laging natutugtog. Hindi umaabot ang video sa magandang parte.
 2. Mas malakas ang dating ng bagsak kapag galing sa tahimik.
 3. Nakatago ang oras ng beats at ng bagsak ng unang kanta. Doon iniaayon ang bagong kanta, dahil hindi na gagalaw ang scenes.
+
+## Step 7: Buhay ang app
+
+**Ano ang ginawa:** May "Make it for me" na sa Home. Magbigay ka lang ng link, folder o files, at Wrenn na ang pipili ng template, size, haba at vibe. Gumagalaw ang samples sa Home kapag tinapat mo ang mouse. Habang ginagawa ang video, nakikita mo na ang totoong frames nito. Sa "Fix this", may picture na ang bawat scene.
+
+**3 files na dapat kilalanin** (nasa `desktop/`):
+
+- `src/shared/suggest.ts`: ang mga simpleng rule ng hula ng Wrenn. Walang AI dito.
+- `src/renderer/src/screens/QuickStart.tsx`: ang screen ng "Make it for me".
+- `src/main/jobs/pictures.ts`: ang kumukuha ng frames habang gumagawa pa ang AI.
+
+**Pinakamahirap na desisyon:** May sariling sagot ang "Make it for me", hiwalay sa Templates. Noong iisa pa lang sila, binubura ng hula ng Wrenn ang mga pinili mo na sa Templates.
+
+**Ano ang puwedeng masira:** Habang nagsusulat pa ang AI, puwedeng sira pa ang page. Kapag ganoon, walang picture sa oras na iyon, pero tuloy pa rin ang video.
+
+**Mga tanong:**
+
+1. Bakit hindi AI ang gumagawa ng hula?
+2. Ano ang mangyayari sa pinili mo kapag nagdagdag ka pa ng files?
+3. Bakit isang video lang ang gumagawa ng lahat ng picture ng scenes?
+
+**Mga sagot:**
+
+1. Libre at agad ang sagot ng simpleng rules. Hindi mo na kailangang maghintay, at nababago mo naman ang lahat.
+2. Hindi ito gagalawin. Ang mga hindi mo pinili lang ang puwedeng magbago.
+3. Noong tig-isang video ang bawat picture, 13 ang sabay na naglo-load, kaya may mga naiwang blangko.
