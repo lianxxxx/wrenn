@@ -110,7 +110,7 @@ test('its guesses never change what was picked in Templates', async () => {
   await expect(page.getByRole('radio', { name: /Calm/ })).toBeChecked()
 
   // Going on in Templates takes the files and the pick along, and leaves the rest of the answers there
-  await page.getByRole('radio', { name: /No music/ }).check({ force: true })
+  await page.getByText('No music', { exact: true }).click()
   await nav.getByRole('button', { name: 'Home' }).click()
   await page.getByRole('button', { name: /Make it for me/ }).click()
   await page.getByText('Change', { exact: true }).click()

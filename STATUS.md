@@ -24,20 +24,14 @@ Work happens in the worktree `Projects/wrenn-v2`, branch `dev`, one branch per s
   quiet comes before the big hit at 18.4 seconds, and the logo lands on the last notes: `wrenn-v2-proof/step6/gtrack-follows-song.mp4`.
   5 new CC0 songs. Left out: Ninjeh (can't prove the uploader is the artist) and two songs with no clear beat.
 - Found while testing: film grain made a 15 second video 97 MB. There is a limit now (29 MB for the same video).
+- Step 7: the app feels alive. "Make it for me", moving samples on Home, real frames on the waiting screen, a picture of each
+  scene in Fix this. From Home to a started video in 4 choices, by mouse and by keyboard (tests). Two reviews, all findings fixed.
+  Full suite: 481 passed, 6 skipped (they need the speech model).
+- Small sound effects (pop, click) are quieter and fewer: Lian didn't like them.
 
 ## Now
 
-- Step 7: the app feels alive (branch `feat/v2-alive`, it also holds all of Step 6). Not merged into `dev` yet.
-  Built: "Make it for me", moving samples on Home, real frames on the waiting screen. A review found 12 problems, all fixed.
-- Paused 2026-12-30. Next, in this order:
-  1. Build, then run `quick-start`, `suggest`, `song-map`, `fix` and `screens` tests. The last fixes (commit "Make it for me: its own
-     answers...") passed lint, typecheck and the tests without the app, but the new app tests have not run yet.
-  2. Full suite again: before those fixes, part 2 of 2 passed (231 passed, 5 skipped). Part 1 was not finished.
-  3. Look at Home again (the sample cards should line up), `/ponytail-review`, Step 7 part of `LEARN.md`.
-  4. Merge into `dev`, push.
-  5. Lian (2026-12-30): the editing is very good, but the small sound effects (the "tot" kind: pop, click) don't sound good.
-     Made quieter and fewer (2026-12-30). Sample for her: `wrenn-v2-proof/open-sample.cmd` opens the new app with it. Waiting for what she thinks.
-  6. Step 8: `node wrenn-v2-proof/tools/measure.mjs before 10` with nothing else running.
+- Step 8: measure the render first. `node wrenn-v2-proof/tools/measure.mjs before 10` with nothing else running.
 
 ## Blocked
 
@@ -45,6 +39,7 @@ Work happens in the worktree `Projects/wrenn-v2`, branch `dev`, one branch per s
 
 ## Needs Lian
 
+- Are the small sounds fine now? `wrenn-v2-proof/open-sample.cmd` opens the new app with a 15 second sample.
 - Listen to 3 music samples in `wrenn-v2-proof/step6`: `1-bold.mp3`, `2-clean.mp3`, `3-playful.mp3`. The big hit is at about 18 seconds.
 - The free AI was only tested with a fake service (there is no key here). One real free video would be a good check.
 - The main folder has files that are not saved in git (`.claude/seo.json`, `docs/seo/`). Left alone.
@@ -58,3 +53,5 @@ Work happens in the worktree `Projects/wrenn-v2`, branch `dev`, one branch per s
 - Safety: in Wrenn today, Claude Code can read files outside the job folder (tested 2026-12-29 with a planted file,
   same switches as the app). `--restricted` stops it, and also keeps the user's own plugins and settings out of the
   video. With it, CLAUDE.md is not loaded by itself, so the first line has to say "read CLAUDE.md". Fix in Step 2.
+- To watch: the test "a link, by keyboard" (quick-start) failed once in 14 runs. The app was back on Home in the middle of it.
+  Not explained: the page may have crashed and loaded again, or someone clicked in the test window. It did not happen again.
