@@ -6,7 +6,7 @@
 
 import { mkdir, open, readdir, realpath, writeFile } from 'fs/promises'
 import { homedir } from 'os'
-import { dirname, isAbsolute, join, parse, relative, sep } from 'path'
+import { basename, dirname, isAbsolute, join, parse, relative, sep } from 'path'
 
 import type { ProjectScan } from '../preload'
 
@@ -29,6 +29,12 @@ const SKIP_FOLDERS = new Set(
 )
 const SKIP_NAMES = /secret|credential|passw|private|api[-_.]?key|service[-_.]?account|id_(rsa|ed25519|ecdsa)|(^|[-_.])env([-_.]|$)|(^|[-_.])(auth|backup|dump|export)([-_.]|$)/i
 
+// Copies of old folders, like "node_modules.old" and "old backup"
+const SKIP_OLD = /^node_modules|backup|-report$|-static$|htmlcov/i
+// A page, drawing or picture with one of these in its name or folder may be about real people.
+// Component code is fine: "customers/page.tsx" draws the screen, the people are in the database.
+const PEOPLE = /(^|[^a-z])(customers?|clients?|users?|invoices?|receipts?|reports?|statements?|recovery|seed-?phrase|passports?|scans?)([^a-z]|$)/i
+
 const STYLES = /\.(css|scss|sass|less)$/i
 // Theme settings are often plain code files, so those go by name
 const THEME = /^(tailwind\.config|theme|themes|tokens|colors|palette|typography)\.(js|ts|cjs|mjs)$/i
@@ -46,27 +52,42 @@ function kindOf(name: string): ProjectKind | undefined {
   return undefined
 }
 
+// Every pattern has a longest length, so a strange file can't make the check slow
 const SECRETS = [
-  /-----BEGIN [A-Z ]*PRIVATE KEY/,
+  /-----BEGIN [A-Z ]{0,30}PRIVATE KEY/,
   /\b(AKIA|ASIA)[A-Z0-9]{16}\b/,
-  /\b(sk|pk|rk|whsec)[-_](live|test|proj|ant|or)[-_]\S{8,}/i,
-  /\bsk-[A-Za-z0-9_-]{16,}/,
-  /\b(gh[pousr]_|github_pat_|glpat-|xox[a-z]-|npm_|AIza|SG\.|hf_|sbp_|re_|dop_v1_)[A-Za-z0-9_-]{16,}/,
+  /\b(sk|pk|rk|whsec|sb)[-_](live|test|proj|ant|or|secret)[-_]\S{8,}/i,
+  // The digit keeps class names like "sk-folding-cube" out of it
+  /\bsk-(?=[A-Za-z_-]{0,60}\d)[A-Za-z0-9_-]{16,}/,
+  /\b(gh[pousr]_|github_pat_|glpat-|xox[a-z]-|npm_|AIza|SG\.|hf_|sbp_|re_|dop_v1_|GOCSPX-)[A-Za-z0-9_-]{16,}/,
+  // Addresses that let anyone post as the user
+  /hooks\.slack\.com\/services\/|discord(app)?\.com\/api\/webhooks\//i,
+  // A Telegram bot
+  /\b\d{8,10}:[A-Za-z0-9_-]{30,}/,
   // A signed login token (JWT)
-  /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/,
-  /\bBearer\s+[A-Za-z0-9._~+/-]{16,}/i,
-  // An address with a user name and password in it
-  /\b[a-z][a-z0-9+.-]*:\/\/[^\s/:@'"]+:[^\s/@'"]+@/i,
+  /\beyJ[A-Za-z0-9_-]{10,500}\.[A-Za-z0-9_-]{10,}/,
+  /\bBearer\s{1,5}[A-Za-z0-9._~+/-]{16,}/i,
+  /\bBasic\s{1,5}(?=[A-Za-z+/]{0,200}[\d=])[A-Za-z0-9+/]{12,}/,
+  // An address with a password in it
+  /\b[a-z][a-z0-9+.-]{0,30}:\/\/[^\s/:@'"]{0,200}:[^\s/@'"]{1,200}@/i,
   // NAME_KEY=value, the way .env files are written
-  /^\s*(export\s+)?[A-Z][A-Z0-9_]*(KEY|SECRET|TOKEN|PASSWORD|PASS|PWD)\s*=\s*['"]?[^\s'"<]{6,}/m
+  /^[ \t]*(export[ \t]+)?[A-Z][A-Z0-9_]{0,60}(KEY|SECRET|TOKEN|PASSWORD|PASS|PWD)[ \t]*=[ \t]*['"]?[^\s'"<]{6,}/m,
+  // password = "..." or apiKey: '...' or token={"..."}. The digit keeps labels out of it.
+  /(passw(or)?d|passwd|secret|token|api[-_]?key|access[-_]?key|private[-_]?key)['"]?\s{0,5}(:\s{0,5}string\s{0,5})?[:=]\s{0,5}\{?\s{0,5}['"`](?=[^'"`\s\d]{0,200}\d)[^'"`\s]{8,}/i,
+  // A long password without a digit ("current-password" and the like are fine)
+  /passw(or)?d['"]?\s{0,5}(:\s{0,5}string\s{0,5})?[:=]\s{0,5}\{?\s{0,5}['"`](?![^'"`]{0,200}passw)[^'"`\s]{12,}['"`]/i,
+  // Long quoted values nobody has a name for: a hex key, or a mix of small letters, capitals and
+  // digits (but not the "sha384-..." of a script tag)
+  /['"`][0-9a-f]{32,200}['"`]/i,
+  /['"`](?!sha\d{3}-)(?=[^'"`A-Z]{0,200}[A-Z])(?=[^'"`a-z]{0,200}[a-z])(?=[^'"`\d]{0,200}\d)[A-Za-z0-9_+/=-]{32,}['"`]/
 ]
-// password = "..." or apiKey: '...'. Only a value with a digit in it counts, so labels are fine.
-const NAMED_VALUE = /(passw(or)?d|passwd|secret|token|api[-_]?key|access[-_]?key|private[-_]?key|client[-_]?secret)['"]?\s*[:=]\s*(['"`])((?=[^'"`\s]*\d)[^'"`\s]{8,})\3/i
-// One long quoted mix of small letters, capitals and digits: a key nobody has a name for
-const LONG_VALUE = /(['"`])((?=[^'"`]*[a-z])(?=[^'"`]*[A-Z])(?=[^'"`]*\d)[A-Za-z0-9_+/=-]{32,})\1/
+// A README writes them without quotes: "db_password: hunter22"
+const README_SECRET = /(passw(or)?d|passwd|secret|token|key)[*`]{0,3}[ \t]{0,5}[:=][ \t]{0,5}[*`]{0,3}(?=[^\s\d]{0,200}\d)[^\s`]{8,}/i
 
-export function looksSecret(text: string): boolean {
-  return SECRETS.some((secret) => secret.test(text)) || NAMED_VALUE.test(text) || LONG_VALUE.test(text)
+export function looksSecret(text: string, readme = false): boolean {
+  // "your_api_key_here" and "xxxx" only show where a key goes
+  const real = text.replace(/\byour[-_][\w-]{0,60}|x{4,}/gi, ' ')
+  return SECRETS.some((secret) => secret.test(real)) || (readme && README_SECRET.test(real))
 }
 
 // The first bytes tell what a file really is, whatever its name says
@@ -95,7 +116,12 @@ async function openProject(folder: string): Promise<string> {
   }
   // The home folder, or anything above it, has far more in it than a project
   const home = await realpath(homedir()).catch(() => homedir())
-  if (root === parse(root).root || isInside(root, home)) throw new Error('That folder is too big. Pick the folder of one project.')
+  // So have Documents, Downloads and the like (OneDrive can hold those too)
+  const parent = dirname(root)
+  const personal =
+    /^onedrive/i.test(basename(root)) ||
+    (/^(desktop|documents|downloads|pictures|videos|music)$/i.test(basename(root)) && (parent === home || /^onedrive/i.test(basename(parent))))
+  if (root === parse(root).root || isInside(root, home) || personal) throw new Error('That folder is too big. Pick the folder of one project.')
   return root
 }
 
@@ -122,10 +148,10 @@ async function findFiles(root: string): Promise<Found[]> {
         const rel = join(folder, name)
         // Links (also Windows junctions) are neither a file nor a folder here, so they're skipped
         if (entry.isDirectory()) {
-          if (!SKIP_FOLDERS.has(name.toLowerCase())) next.push(rel)
+          if (!SKIP_FOLDERS.has(name.toLowerCase()) && !SKIP_OLD.test(name)) next.push(rel)
         } else if (entry.isFile()) {
           const kind = kindOf(name)
-          if (kind) found.push({ rel, name, kind })
+          if (kind && !((kind === 'images' || /\.html$/i.test(name)) && PEOPLE.test(rel))) found.push({ rel, name, kind })
         }
       }
     }
@@ -149,21 +175,24 @@ async function readSafely(root: string, file: Found): Promise<Buffer | 'secret' 
     const bytes = await handle.readFile()
     if (binary) return isRealBinary(file.name, bytes) ? bytes : undefined
     // Zero bytes: not plain text (or UTF-16, which the check below couldn't read)
-    return bytes.includes(0) || looksSecret(bytes.toString('utf8')) ? 'secret' : bytes
+    return bytes.includes(0) || looksSecret(bytes.toString('utf8'), file.kind === 'readme') ? 'secret' : bytes
   } finally {
     await handle.close()
   }
 }
 
-// The most useful first, for when the limits are reached
-const ORDER: ProjectKind[] = ['readme', 'styles', 'fonts', 'code', 'images']
-function rank(file: Found): number {
-  return /logo|brand/i.test(file.name) ? 0.5 : ORDER.indexOf(file.kind)
+// The most useful first, for when the limits are reached: a few logos, then the rest by kind
+const ORDER: ProjectKind[] = ['readme', 'styles', 'code', 'fonts', 'images']
+const MAX_LOGOS = 10
+function mostUsefulFirst(files: Found[]): Found[] {
+  const logos = files.filter((file) => file.kind === 'images' && /logo|brand/i.test(file.name)).slice(0, MAX_LOGOS)
+  const rest = files.filter((file) => !logos.includes(file)).sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind))
+  return [...logos, ...rest]
 }
 
-async function goThrough(folder: string, use: (rel: string, bytes: Buffer) => Promise<void>): Promise<ProjectScan> {
+async function goThrough(folder: string, use: (rel: string, bytes: Buffer) => Promise<void>, only?: string[]): Promise<ProjectScan> {
   const root = await openProject(folder)
-  const files = (await findFiles(root)).sort((a, b) => rank(a) - rank(b))
+  const files = mostUsefulFirst(await findFiles(root)).filter((file) => !only || only.includes(file.rel))
   const scan: ProjectScan = { count: 0, bytes: 0, leftOut: 0, kinds: { styles: 0, code: 0, images: 0, fonts: 0, readme: 0 } }
   for (const file of files) {
     if (scan.count >= MAX_FILES) break
@@ -180,14 +209,20 @@ async function goThrough(folder: string, use: (rel: string, bytes: Buffer) => Pr
 }
 
 /** What would go to the AI, for the screen to show first. Copies nothing. */
-export function scanProject(folder: string): Promise<ProjectScan> {
-  return goThrough(folder, async () => undefined)
+export async function scanProject(folder: string): Promise<{ scan: ProjectScan; files: string[] }> {
+  const files: string[] = []
+  const scan = await goThrough(folder, async (rel) => void files.push(rel))
+  return { scan, files }
 }
 
-/** Copies the files into the job folder, checking every one again */
-export function copyProject(folder: string, dest: string): Promise<ProjectScan> {
-  return goThrough(folder, async (rel, bytes) => {
-    await mkdir(dirname(join(dest, rel)), { recursive: true })
-    await writeFile(join(dest, rel), bytes)
-  })
+/** Copies those files into the job folder, checking every one again. Never a file that wasn't counted. */
+export function copyProject(folder: string, files: string[], dest: string): Promise<ProjectScan> {
+  return goThrough(
+    folder,
+    async (rel, bytes) => {
+      await mkdir(dirname(join(dest, rel)), { recursive: true })
+      await writeFile(join(dest, rel), bytes)
+    },
+    files
+  )
 }

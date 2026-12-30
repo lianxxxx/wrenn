@@ -4,7 +4,7 @@ import { Spinner } from './Spinner'
 import { cleanError, type PickedProject } from '../data'
 
 type Props = {
-  // Who gets the files: "Claude", "ChatGPT" or "the free AI you picked"
+  // Who gets the files: "Claude", "ChatGPT", or the free AI's service
   aiName: string
   project?: PickedProject
   onPick: (project: PickedProject) => void
@@ -81,8 +81,9 @@ export function ProjectFolder({ aiName, project, onPick, onClear }: Props) {
             ))}
           </ul>
           <p className="mt-xs text-[0.8125rem] font-medium text-navy-body">
-            They're sent when you make the video, so {aiName} can see how your app looks. Wrenn skips passwords, keys and
-            databases, and never changes your folder.
+            They're sent when you make the video, so {aiName} can see how your app looks. Your folder is never changed.
+            Wrenn leaves out the passwords, keys and databases it can spot, but it can't catch everything. Don't pick a
+            folder with private information in it.
             {project.leftOut > 0 &&
               ` It left out ${project.leftOut} ${project.leftOut === 1 ? 'file' : 'files'} that may hold a password or key.`}
           </p>

@@ -34,12 +34,6 @@ export default function PrivacyPage() {
           text, size, length and vibe). Wrenn deletes these folders after 7 days. Your original files are never
           moved or changed.
         </li>
-        <li>
-          If you pick your project folder, Wrenn copies only the files that show how your app looks: styles, page
-          code, pictures, fonts and the README. It skips .env files, keys, databases, exports, and any text file that
-          looks like it holds a password or key. You see how many files there are before anything is sent to the AI you
-          picked. No check is perfect, so don&apos;t pick a folder with secrets written into its page code.
-        </li>
       </ul>
 
       <h2>Claude or ChatGPT</h2>
@@ -59,6 +53,12 @@ export default function PrivacyPage() {
           <a href="https://openai.com/policies/privacy-policy/">OpenAI&apos;s privacy policy</a>.
         </li>
       </ul>
+      <p>
+        If you pick your project folder, the files that show how your app looks are sent too: styles, page code,
+        pictures, fonts and the README. Wrenn leaves out .env files, keys, databases, exports, and any text file that
+        looks like it holds a password or key, and shows you how many files there are before anything is sent. No
+        check is perfect, and pictures aren&apos;t checked, so don&apos;t pick a folder with private information in it.
+      </p>
       <p>
         Wrenn never reads or saves your login. It only asks Claude Code or
         Codex whether it&apos;s installed and signed in, so it can tell you if something needs fixing.

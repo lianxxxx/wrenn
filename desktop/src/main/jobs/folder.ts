@@ -18,6 +18,7 @@ import { subtitleBand } from '../subtitles/ass'
 
 import { VIDEO_EXTS, type RunningJob, send } from './job'
 import type { CheckedRequest } from './request'
+import { pickedFiles } from '../pickProject'
 import { copyProject } from '../projectFolder'
 import { readIdeas } from './ideas'
 import { showreelBrief, starterScene, usesShowreelBrief } from './showreelBrief'
@@ -298,7 +299,7 @@ export async function makeJobFolder(
   }
   if (request.projectFolder) {
     // Checked again while copying: the folder may have changed since the user picked it
-    await copyProject(request.projectFolder, join(dir, 'project'))
+    await copyProject(request.projectFolder, pickedFiles(request.projectFolder) ?? [], join(dir, 'project'))
     await appendFile(join(dir, 'CLAUDE.md'), PROJECT_SECTION, 'utf8')
   }
   // In the v2 brief the user's prompt is already in, at the top

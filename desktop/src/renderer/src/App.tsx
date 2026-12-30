@@ -37,7 +37,7 @@ import { TemplateOptions } from './screens/TemplateOptions'
 import { TemplatePick } from './screens/TemplatePick'
 import { TemplateUpload } from './screens/TemplateUpload'
 import { Videos } from './screens/Videos'
-import { AI_COPY } from './aiCopy'
+import { AI_COPY, FREE_PROVIDER_COPY } from './aiCopy'
 import { rulesFor } from '../../shared/templates'
 
 // Shown when no video exists yet, so we can't read the real folder from a video's path
@@ -295,7 +295,7 @@ function App() {
           {screen === 'template-upload' && (
             <TemplateUpload
               draft={templateDraft}
-              aiName={settings.ai === 'free' ? 'the free AI' : AI_COPY[settings.ai].name}
+              aiName={settings.ai === 'free' ? FREE_PROVIDER_COPY[settings.freeProvider].name : AI_COPY[settings.ai].name}
               onChange={updateTemplate}
               onSiteGrabbed={applySiteGrab}
               onDemoRecorded={applySiteDemo}

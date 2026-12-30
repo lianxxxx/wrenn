@@ -27,6 +27,9 @@ function put(rel: string, content: string | Buffer = 'x'): void {
   mkdirSync(dirname(join(project, rel)), { recursive: true })
   writeFileSync(join(project, rel), content)
 }
+async function copyAll(): ReturnType<typeof copyProject> {
+  return copyProject(project, (await scanProject(project)).files, dest)
+}
 function copied(dir = dest, at = ''): string[] {
   if (!existsSync(join(dir, at))) return []
   return readdirSync(join(dir, at), { withFileTypes: true })
@@ -45,10 +48,10 @@ test('the useful files are copied, with counts by kind, and the project is not c
   put('public/hero.png', PNG)
   put('src/fonts/Brand.woff2', Buffer.from('wOF2....'))
   const before = statSync(join(project, 'README.md')).mtimeMs
-  const scan = await scanProject(project)
+  const { scan } = await scanProject(project)
   expect(scan.kinds).toEqual({ styles: 3, code: 2, images: 2, fonts: 1, readme: 1 })
   expect(scan.count).toBe(9)
-  expect((await copyProject(project, dest)).count).toBe(9)
+  expect((await copyAll()).count).toBe(9)
   expect(copied()).toEqual([
     'README.md', 'public/hero.png', 'public/logo.svg', 'src/app/globals.css', 'src/app/page.tsx',
     'src/components/Card.jsx', 'src/fonts/Brand.woff2', 'src/styles/tokens.ts', 'tailwind.config.ts'
@@ -66,7 +69,7 @@ test('secret files, databases, exports, builds and server code never get in', as
     'src/app/api/pay/page.tsx', 'server/view.html', 'src/lib/auth.ts', 'src/db/schema.ts', 'NODE_MODULES/y/a.css', 'Dist/b.css', '.vscode/a.html',
     'backups/home.html', 'exports/report.html'
   ]) put(f)
-  await copyProject(project, dest)
+  await copyAll()
   expect(copied()).toEqual(['src/page.tsx'])
 })
 
@@ -88,9 +91,9 @@ test('a useful looking file with a secret inside is left out', async () => {
   for (const [f, text] of Object.entries(planted)) put(f, text)
   // The same secret saved as UTF-16 looks different byte by byte
   put('src/i.tsx', Buffer.from(`\ufeffconst s = "${FAKE_KEY}"`, 'utf16le'))
-  await copyProject(project, dest)
+  await copyAll()
   expect(copied()).toEqual(['src/ok.css', 'src/ok.tsx'])
-  expect((await scanProject(project)).leftOut).toBe(Object.keys(planted).length + 1)
+  expect((await scanProject(project)).scan.leftOut).toBe(Object.keys(planted).length + 1)
 })
 
 test('a file that only pretends to be a picture or a font is left out', async () => {
@@ -98,7 +101,7 @@ test('a file that only pretends to be a picture or a font is left out', async ()
   put('public/fake.png', 'SQLite format 3 and some secrets')
   put('public/fake.jpg', '-----BEGIN PRIVATE KEY-----')
   put('fonts/fake.woff2', 'API_KEY=1')
-  await copyProject(project, dest)
+  await copyAll()
   expect(copied()).toEqual(['public/real.png'])
 })
 
@@ -115,11 +118,11 @@ test('links never lead out: folder links, file links and hard links', async () =
   } catch {
     // Windows only allows file links for some users
   }
-  await copyProject(project, dest)
+  await copyAll()
   expect(copied()).toEqual(['src/page.tsx'])
   // A link that goes around in a circle doesn't hang it either
   symlinkSync(project, join(project, 'src', 'loop'), process.platform === 'win32' ? 'junction' : 'dir')
-  expect((await scanProject(project)).count).toBe(1)
+  expect((await scanProject(project)).scan.count).toBe(1)
 })
 
 test('size limits: the most useful files first, and never too many or too big', async () => {
@@ -127,7 +130,7 @@ test('size limits: the most useful files first, and never too many or too big', 
   put('src/app/globals.css', 'a{}')
   put('src/huge.tsx', 'x'.repeat(600_000))
   for (let i = 0; i < 300; i++) put(`src/components/C${i}.tsx`, 'ok')
-  const scan = await copyProject(project, dest)
+  const scan = await copyAll()
   expect(scan.count).toBe(150)
   const files = copied()
   expect(files).toHaveLength(150)
@@ -139,6 +142,7 @@ test('not a project folder: a plain message', async () => {
   await expect(scanProject(homedir())).rejects.toThrow(/whole computer|one project/i)
   await expect(scanProject(parse(root).root)).rejects.toThrow(/one project/i)
   await expect(scanProject(dirname(homedir()))).rejects.toThrow(/one project/i)
+  if (existsSync(join(homedir(), 'Downloads'))) await expect(scanProject(join(homedir(), 'Downloads'))).rejects.toThrow(/one project/i)
   await expect(scanProject(join(root, 'gone'))).rejects.toThrow(/couldn't open/i)
   await expect(scanProject('relative/path')).rejects.toThrow(/couldn't open/i)
   put('data.csv')
@@ -150,4 +154,50 @@ test('looksSecret: normal code is fine', () => {
     'const token = useToken()', 'password: string', 'const secret = process.env.SECRET!', '<label>API key</label>', 'apiKey={settings.apiKey}',
     '"flex items-center justify-between rounded-lg"', 'import x from "@/components/dashboard/very-long-component-name-here"', '--token-size: 12px', 'password: "password"'
   ]) expect(looksSecret(ok), ok).toBe(false)
+})
+
+test('looksSecret: keys and passwords in the ways people really write them', () => {
+  for (const secret of [
+    "'sb_secret_abcdefghijklmnop'", '"GOCSPX-abcdefghijklmnopqrst"', 'fetch("https://hooks.slack.com/services/T0/B0/xyz")',
+    'https://discord.com/api/webhooks/123/abc', 'Authorization: "Basic dXNlcjpwYXNzd29yZA=="', 'redis://:hunter2@cache.example.com',
+    'const k = "9f8e7d6c5b4a39281706f5e4d3c2b1a0"', 'const API_KEY: string = "abcd1234efgh"', '<Login password={"Hunter2024!"} />',
+    'password = "correcthorsebattery"', 'const bot = "123456789:AAFakeFakeFakeFakeFakeFakeFakeFake123"'
+  ]) expect(looksSecret(secret), secret).toBe(true)
+  for (const line of ['api_key: 9f8e7d6c5b', '- **DB_PASSWORD**: hunter2222', 'db_password=hunter22']) expect(looksSecret(line, true), line).toBe(true)
+  for (const fine of [
+    'NEXT_PUBLIC_API_KEY=your_api_key_here', 'class="sk-folding-cube-animation-wrapper"', '<input password="current-password">',
+    'integrity="sha384-oqVuAfXRKap7fdgcCY5uykM6+R9GqQ8KabcD"', 'title: "Basic information about account"'
+  ]) expect(looksSecret(fine, true), fine).toBe(false)
+})
+
+test('looksSecret: a strange file never makes Wrenn hang', () => {
+  for (const piece of ['\n', 'a-', '-eyJ', ' ', 'password:', '"', '"a', 'Basic ', 'sk-a', 'A_', 'http://', 'x', '1:', 'your_']) {
+    const text = piece.repeat(Math.ceil(300_000 / piece.length))
+    const start = Date.now()
+    looksSecret(text, true)
+    expect(Date.now() - start, JSON.stringify(piece)).toBeLessThan(1500)
+  }
+})
+
+test('pages and pictures about real people, and old copies, stay out. The screens that show them go in', async () => {
+  for (const f of [
+    'src/customers.html', 'customers/list.svg', 'invoices/inv1.html', 'reports/q3.html', 'src/recovery-codes.html', 'src/seedphrase.html',
+    'scans/passport.svg', 'node_modules.old/x.css', 'old backup/x.html', 'playwright-report/index.html', 'storybook-static/a.css', 'htmlcov/a.html'
+  ]) put(f)
+  put('src/app/customers/page.tsx')
+  put('src/components/reports/ReportChart.tsx')
+  await copyAll()
+  expect(copied()).toEqual(['src/app/customers/page.tsx', 'src/components/reports/ReportChart.tsx'])
+})
+
+test('many logos leave room for the app, and a file added after the count is not copied', async () => {
+  for (let i = 0; i < 200; i++) put(`public/logo-${i}.svg`, '<svg/>')
+  put('src/page.tsx')
+  put('src/app.css')
+  const { scan, files } = await scanProject(project)
+  expect(scan.kinds).toMatchObject({ code: 1, styles: 1 })
+  put('src/new.tsx')
+  await copyProject(project, files, dest)
+  expect(copied()).not.toContain('src/new.tsx')
+  expect(copied()).toContain('src/page.tsx')
 })
