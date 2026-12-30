@@ -14,18 +14,14 @@ Work happens in the worktree `Projects/wrenn-v2`, branch `dev`, one branch per s
 
 - Step 1: Lian likes New (1.mp4) and Direct (3.mp4) both, so New ties with Direct. Now (2.mp4) lost. The blind reviewer
   put Direct slightly ahead of New, and both far ahead of Now. Files, brief and scripts: `Projects/wrenn-v2-proof`.
+- Step 2: the short brief, up to 3 looking rounds, Opus by default. Trackr, g-track and the screenshots-only job (elyu)
+  all came out of the real app, look good and look nothing alike: `wrenn-v2-proof/step2`.
+- Step 3: the project folder. A reviewer attacked it, every hole found is closed and has a test.
+- Found while testing: film grain made a 15 second video 97 MB. There is a limit now (29 MB for the same video).
 
 ## Now
 
-Paused on 2026-12-29 (Lian had to go). Everything is on branch `feat/v2-brief`, not merged into `dev` yet, nothing pushed.
-
-- Step 2: built and reviewed once. Trackr and elyu videos came out of the real app and look good and different
-  (`wrenn-v2-proof/step2`). Left to do, in order:
-  1. Keep the computer awake while a video is made (Electron `powerSaveBlocker`). The laptop slept in the middle of
-     the g-track video, then the app closed, so that video never came out. Its scene is fine.
-  2. Make the g-track video again: `node tools/app.mjs gtrack runs/ideas-2.json` in `wrenn-v2-proof`.
-  3. Check the free AI in the real app, screenshots of Settings in light and dark, `/ponytail-review`, LEARN.md, merge.
-- Step 3 (project folder): built on the same branch, its tests pass. Not reviewed yet, no screenshots looked at yet.
+- Step 4: three ideas first (branch `feat/v2-ideas`).
 
 ## Blocked
 
@@ -33,11 +29,12 @@ Paused on 2026-12-29 (Lian had to go). Everything is on branch `feat/v2-brief`, 
 
 ## Needs Lian
 
+- The free AI was only tested with a fake service (there is no key here). One real free video would be a good check.
 - The main folder has files that are not saved in git (`.claude/seo.json`, `docs/seo/`). Left alone.
 
 ## Full videos made (limit 20)
 
-5 finished, plus g-track that was cut off halfway (count it: 6)
+7 (6 finished, 1 cut off halfway when the laptop slept)
 
 ## Found on the way
 
