@@ -178,6 +178,8 @@ function workingClaudeScript(review: ReviewKind): string {
   const testScene = join(DESKTOP, 'src', 'main', 'render', 'test-scene')
   return `const fs = require('fs')
 const path = require('path')
+// The "is it installed, is it signed in" checks run outside a job folder: never write a scene there
+if (!process.argv.includes('--model')) process.exit(1)
 const model = process.argv[process.argv.indexOf('--model') + 1]
 if (${JSON.stringify(review)} === 'no-opus' && model === 'opus') {
   fs.appendFileSync(path.join(__dirname, 'calls.txt'), 'no opus\\n')

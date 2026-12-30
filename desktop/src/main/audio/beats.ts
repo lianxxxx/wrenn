@@ -93,7 +93,8 @@ export function findBeat(samples: Float32Array, rate: number): Beat | null {
   let average = 0
   for (const v of env) average += v
   average /= env.length
-  if (average < 1e-4) return null // silence
+  // Silence, or a broken file (NaN is never bigger)
+  if (!(average >= 1e-4)) return null
 
   let best = { score: 0, bpm: 0, phase: 0, mean: 0 }
   for (let bpm = MIN_BPM; bpm <= MAX_BPM; bpm += BPM_STEP) {
@@ -141,12 +142,12 @@ export function tempoFor(bpm: number): number | null {
   return best
 }
 
-/** Reads the start of a song as mono samples, for findBeat. Empty when ffmpeg can't read it. */
-export function readSamples(file: string, signal?: AbortSignal): Promise<Float32Array> {
+/** Reads the start of a song as mono samples. Empty when ffmpeg can't read it. */
+export function readSamples(file: string, signal?: AbortSignal, seconds = READ_SECONDS): Promise<Float32Array> {
   // Already cancelled: an abort listener added now would never fire, so don't start ffmpeg
   if (signal?.aborted) return Promise.resolve(new Float32Array(0))
   return new Promise((resolve) => {
-    const args = ['-hide_banner', '-t', String(READ_SECONDS), '-i', file, '-ac', '1', '-ar', String(BEAT_RATE), '-f', 'f32le', 'pipe:1']
+    const args = ['-hide_banner', '-t', String(seconds), '-i', file, '-ac', '1', '-ar', String(BEAT_RATE), '-f', 'f32le', 'pipe:1']
     const ffmpeg = spawn(getFfmpegPath(), args, { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true })
     const chunks: Buffer[] = []
     const onAbort = (): void => {
@@ -160,7 +161,11 @@ export function readSamples(file: string, signal?: AbortSignal): Promise<Float32
       const all = Buffer.concat(chunks)
       // Copy into its own buffer: Float32Array needs 4-byte alignment
       const floats = new Float32Array(Math.floor(all.length / 4))
-      for (let i = 0; i < floats.length; i++) floats[i] = all.readFloatLE(i * 4)
+      for (let i = 0; i < floats.length; i++) {
+        const v = all.readFloatLE(i * 4)
+        // A broken sample (NaN) would spoil every sum it's in
+        floats[i] = Number.isFinite(v) ? v : 0
+      }
       resolve(floats)
     })
   })

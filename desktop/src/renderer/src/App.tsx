@@ -3,6 +3,7 @@ import { navFor, type OpenVideo, type Screen } from './app/screens'
 import { useCustomTemplates } from './app/useCustomTemplates'
 import { useEditDraft } from './app/useEditDraft'
 import { useEditJob } from './app/useEditJob'
+import { useSiteLook } from './app/useSiteLook'
 import { useSettings } from './app/useSettings'
 import { useTemplateJob } from './app/useTemplateJob'
 import { useVideos } from './app/useVideos'
@@ -32,6 +33,7 @@ import { Editor } from './screens/Editor'
 import { Generating } from './screens/Generating'
 import { Home } from './screens/Home'
 import { PickIdea } from './screens/PickIdea'
+import { QuickStart } from './screens/QuickStart'
 import { Settings } from './screens/Settings'
 import { Setup } from './screens/Setup'
 import { TemplateOptions } from './screens/TemplateOptions'
@@ -39,7 +41,7 @@ import { TemplatePick } from './screens/TemplatePick'
 import { TemplateUpload } from './screens/TemplateUpload'
 import { Videos } from './screens/Videos'
 import { AI_COPY, FREE_PROVIDER_COPY } from './aiCopy'
-import { rulesFor } from '../../shared/templates'
+import { fitLength } from '../../shared/suggest'
 
 // Shown when no video exists yet, so we can't read the real folder from a video's path
 const DEFAULT_FOLDER = 'Videos\\Wrenn'
@@ -54,12 +56,17 @@ function App() {
   const [sidebarSmall, toggleSidebar] = useSidebarSmall()
 
   const [templateDraft, setTemplateDraft] = useState<TemplateDraft>(emptyTemplateDraft)
+  // "Make it for me" has its own answers, so its guesses never change what was picked in Templates
+  const [quickDraft, setQuickDraft] = useState<TemplateDraft>(emptyTemplateDraft)
+  const siteLook = useSiteLook(setQuickDraft)
+  // Which of the two the last video came from, for "Make another"
+  const madeWithQuick = useRef(false)
   const [openVideo, setOpenVideo] = useState<OpenVideo | null>(null)
 
   // True right after the user stops a video: the upload screen says "Stopped" once.
   // Cleared as soon as they go anywhere else (adjusted while rendering, like Generating does).
   const [stopped, setStopped] = useState(false)
-  if (stopped && screen !== 'template-upload' && screen !== 'edit-editor') setStopped(false)
+  if (stopped && screen !== 'template-upload' && screen !== 'quick-start' && screen !== 'edit-editor') setStopped(false)
 
   // A newer Wrenn is downloaded and ready (installed app only). Null until then.
   const [updateVersion, setUpdateVersion] = useState<string | null>(null)
@@ -68,8 +75,10 @@ function App() {
 
   // The newest draft and screen, for code that waits a long time (the grab) and must not
   // use an old copy
-  const latest = useRef({ draft: templateDraft, screen, openVideo })
-  latest.current = { draft: templateDraft, screen, openVideo }
+  const onQuickStart = screen === 'quick-start'
+  const jobDraft = onQuickStart ? quickDraft : templateDraft
+  const latest = useRef({ draft: jobDraft, screen, openVideo })
+  latest.current = { draft: jobDraft, screen, openVideo }
 
   const updateTemplate = (changes: Partial<TemplateDraft>) => setTemplateDraft((d) => ({ ...d, ...changes }))
   // "Grab from my site" finished. Uses the newest draft, since the grab takes a while.
@@ -84,9 +93,9 @@ function App() {
   const { settings, setSettings, saveSettings } = useSettings((loaded) => setScreen(loaded.setupDone ? 'home' : 'setup'))
   const { videos, refreshVideos } = useVideos(screen === 'home' || screen === 'videos')
   const { customTemplates, setCustomTemplates, customForm, setCustomForm } = useCustomTemplates()
-  const { jobEvent, starting, startingRef, startError, setStartError, autoGrabbing, startTemplateJob, leaveJob, cancelJob, pickIdea, startFix } = useTemplateJob({
-    templateDraft,
-    setTemplateDraft,
+  const { jobEvent, pictures, starting, startingRef, startError, setStartError, autoGrabbing, startTemplateJob, leaveJob, cancelJob, pickIdea, startFix } = useTemplateJob({
+    templateDraft: jobDraft,
+    setTemplateDraft: onQuickStart ? setQuickDraft : setTemplateDraft,
     latest,
     lookCheck: settings?.lookCheck,
     setScreen,
@@ -107,6 +116,14 @@ function App() {
     setCustomTemplates((list) => list.filter((t) => t.id !== id))
     // If it was the picked one, go back to the default so a later job can't ask for it
     if (templateDraft.templateId === id) updateTemplate({ templateId: emptyTemplateDraft.templateId })
+  }
+
+  // Picks a template on the template path. Keeps the picked length if this template offers it.
+  function pickTemplate(templateId: string) {
+    updateTemplate({ templateId, length: fitLength(templateId, templateDraft.length) })
+    // An error of "Make it for me" doesn't belong here
+    setStartError('')
+    setScreen('template-options')
   }
 
   function openSettings() {
@@ -152,7 +169,11 @@ function App() {
       resetEditHistory()
       setEditError('')
     } else {
-      setTemplateDraft(emptyTemplateDraft)
+      // Only the answers this video was made with
+      if (madeWithQuick.current) {
+        setQuickDraft(emptyTemplateDraft)
+        siteLook.clearError()
+      } else setTemplateDraft(emptyTemplateDraft)
       setStartError('')
     }
     setScreen('home')
@@ -177,6 +198,7 @@ function App() {
   // mid-video. Those screens get a plain logo bar instead.
   const busy = screen === 'setup' || screen === 'generating' || screen === 'edit-generating'
   const centered = busy || screen === 'done'
+  const aiName = settings.ai === 'free' ? FREE_PROVIDER_COPY[settings.freeProvider].name : AI_COPY[settings.ai].name
   const outputFolder = videos[0] ? folderOf(videos[0].filePath) : DEFAULT_FOLDER
 
   return (
@@ -237,6 +259,11 @@ function App() {
                 setOpenVideo({ video, isNew: false })
                 setScreen('done')
               }}
+              onQuick={() => {
+                setStartError('')
+                setScreen('quick-start')
+              }}
+              onPickTemplate={pickTemplate}
               onTemplate={() => setScreen('template-pick')}
               onEdit={() => setScreen('edit-upload')}
               onSeeAllVideos={() => setScreen('videos')}
@@ -254,17 +281,35 @@ function App() {
             />
           )}
   
-          {screen === 'template-pick' && (
-            <TemplatePick
-              onPick={(templateId) => {
-                // Keep the picked length if this template offers it, else its first one
-                const offered = rulesFor(templateId).lengths
-                updateTemplate({
-                  templateId,
-                  length: offered.includes(templateDraft.length) ? templateDraft.length : offered[0]
-                })
+          {screen === 'quick-start' && (
+            <QuickStart
+              draft={quickDraft}
+              aiName={aiName}
+              onChange={setQuickDraft}
+              siteLook={siteLook}
+              onBack={() => {
+                if (!startingRef.current) setScreen('home')
+              }}
+              onMoreOptions={() => {
+                // Only what this screen asks for: their music, voice and words in Templates stay
+                const { templateId, size, length, vibe, photos, recordings, logo, fonts, brandName, siteUrl, site, project } = quickDraft
+                updateTemplate({ templateId, size, length, vibe, photos, recordings, logo, fonts, brandName, siteUrl, site, project })
+                setStartError('')
                 setScreen('template-options')
               }}
+              onGenerate={() => {
+                madeWithQuick.current = true
+                void startTemplateJob()
+              }}
+              starting={starting}
+              error={startError}
+              stopped={stopped}
+            />
+          )}
+
+          {screen === 'template-pick' && (
+            <TemplatePick
+              onPick={pickTemplate}
               customTemplates={customTemplates}
               onNewCustom={() => setScreen('template-custom')}
               onDeleteCustom={deleteCustomTemplate}
@@ -299,7 +344,7 @@ function App() {
           {screen === 'template-upload' && (
             <TemplateUpload
               draft={templateDraft}
-              aiName={settings.ai === 'free' ? FREE_PROVIDER_COPY[settings.freeProvider].name : AI_COPY[settings.ai].name}
+              aiName={aiName}
               onChange={updateTemplate}
               onSiteGrabbed={applySiteGrab}
               onDemoRecorded={applySiteDemo}
@@ -308,7 +353,10 @@ function App() {
               onBack={() => {
                 if (!startingRef.current) setScreen('template-options')
               }}
-              onGenerate={startTemplateJob}
+              onGenerate={() => {
+                madeWithQuick.current = false
+                void startTemplateJob()
+              }}
               starting={starting}
               grabbing={autoGrabbing}
               error={startError}
@@ -358,6 +406,7 @@ function App() {
           {screen === 'generating' && jobEvent && !ideasStage && (
             <Generating
               event={jobEvent}
+              pictures={pictures}
               onCancel={cancelJob}
               onTryAgain={leaveJob}
             />

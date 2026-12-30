@@ -22,6 +22,8 @@ export type RenderOptions = {
   outFile: string
   /** Called after each frame is sent to ffmpeg. frame counts from 1. */
   onProgress?: (frame: number, total: number) => void
+  /** Gets a few of the frames as pictures, spread over the video (for the waiting screen) */
+  onPicture?: (picture: NativeImage, seconds: number) => void
   /** Abort this to stop the render. The half-written MP4 is deleted. */
   signal?: AbortSignal
   /** Adds the Wrenn logo on the last second (watermark.ts) */
@@ -40,6 +42,8 @@ const FRAME_TIMEOUT_MS = 60_000
 const MAX_SECONDS = 180
 const MAX_SIDE = 4096
 const MAX_FPS = 60
+// How many frames of a render go to the waiting screen
+const PICTURES = 8
 
 // The capture windows share one private session, so the network block below
 // never touches the main app window.
@@ -421,6 +425,25 @@ async function stillsOnce({ sceneDir, times, outDir, signal, watermark }: Stills
   }
 }
 
+const PEEK_LIMIT_MS = 15_000
+
+/**
+ * One picture of a scene the AI is still working on. Undefined when it doesn't open yet, or when
+ * there's nothing on it. No second try: the next peek is soon.
+ */
+export async function peekScene(sceneDir: string, seconds: number, signal: AbortSignal): Promise<NativeImage | undefined> {
+  let scene: OpenScene | undefined
+  try {
+    scene = await openScene(sceneDir, AbortSignal.any([signal, AbortSignal.timeout(PEEK_LIMIT_MS)]))
+    const picture = await scene.frameAt(Math.min(seconds, scene.info.duration - 1 / scene.info.fps))
+    return isOneColor(picture) ? undefined : toVideoSize(picture, scene.info)
+  } catch {
+    return undefined
+  } finally {
+    if (scene && !scene.win.isDestroyed()) scene.win.destroy()
+  }
+}
+
 // What checkScene found. broken: the scene can't become a video as it is.
 // wrong: it renders, but not at the size or length the user picked.
 // weak: it renders, but these look wrong (an empty frame, text in a corner).
@@ -508,7 +531,7 @@ function isOneColor(image: NativeImage): boolean {
   return different / looked < 0.001
 }
 
-async function renderOnce({ sceneDir, outFile, onProgress, signal, watermark }: RenderOptions): Promise<void> {
+async function renderOnce({ sceneDir, outFile, onProgress, onPicture, signal, watermark }: RenderOptions): Promise<void> {
   const out = resolve(outFile)
   mkdirSync(dirname(out), { recursive: true })
 
@@ -534,6 +557,8 @@ async function renderOnce({ sceneDir, outFile, onProgress, signal, watermark }: 
       await writeFrame(ffmpeg.stdin, toPixels(image, info), ffmpeg.done)
 
       onProgress?.(frame + 1, total)
+      // Not the first frame: a video often starts from an empty one
+      if (frame % Math.ceil(total / PICTURES) === Math.floor(total / PICTURES / 2)) onPicture?.(image, frame / info.fps)
     }
 
     ffmpeg.stdin.end()

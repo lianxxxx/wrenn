@@ -4,7 +4,7 @@
 
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { spawnSync } from 'child_process'
-import { existsSync, readdirSync, rmSync } from 'fs'
+import { existsSync, readdirSync, readFileSync, rmSync } from 'fs'
 import { join } from 'path'
 import { checkFix, cleanScenes, fixRange, fixText, outsideTimes } from '../src/main/jobs/fixText'
 import { FFMPEG, fakeClaudeCalls, launchApp, makePicture, makeTempDirs, removeTempDirs, seedSettings, type ReviewKind, type TestDirs } from './helpers'
@@ -74,6 +74,16 @@ test('change one scene, then the music: the other scenes stay the same and every
   const info = (video: Video): Promise<unknown> => page.evaluate((v) => (window as unknown as { api: { fixInfo: (v: string) => Promise<unknown> } }).api.fixInfo(v), video.fileName)
   expect(await info(first)).toEqual({ can: 'all', aiName: 'Claude', scenes: [0, 2, 4] })
 
+  // The AI got the map of the song before it built anything
+  const job = join(dirs!.userData, 'jobs', first.job!.id)
+  const { song } = JSON.parse(readFileSync(join(job, 'brief.json'), 'utf8'))
+  expect(song.bigHit).toBeGreaterThan(5)
+  for (const file of ['CLAUDE.md', 'AGENTS.md']) {
+    const text = readFileSync(join(job, file), 'utf8')
+    expect(text).toContain('`bigHit` is its biggest moment')
+    expect(text).not.toContain('{{')
+  }
+
   const end = await run(page, 'startFix', { video: first.fileName, kind: 'scene', at: 3 })
   expect(end.stage, end.message).toBe('done')
   const second = end.video!
@@ -92,9 +102,19 @@ test('change one scene, then the music: the other scenes stay the same and every
   expect(fakeClaudeCalls(dirs!)).toHaveLength(3)
   expect(mp4s()).toHaveLength(3)
 
+  // The scene change kept the song, and the new song lands on the same moments
+  const { versions } = JSON.parse(readFileSync(join(`${job}-kept`, 'job.json'), 'utf8'))
+  expect(versions[1]).toMatchObject({ song: versions[0].song, map: versions[0].map })
+  expect(versions[2].song).not.toBe(versions[0].song)
+  expect(versions[2].map).toMatchObject({ beat: song.beat, bigHit: song.bigHit, lastNote: song.lastNote })
+
   // From version 1 again: scene 2 is not red there
   const back = await run(page, 'startFix', { video: first.fileName, kind: 'music', vibe: 'none' })
   expect(difference(first, back.video!, 3)).toBeLessThan(2)
+  // A song again after "No music": still on the beats the video was built on
+  await run(page, 'startFix', { video: back.video!.fileName, kind: 'music', vibe: 'playful' })
+  const last = JSON.parse(readFileSync(join(`${job}-kept`, 'job.json'), 'utf8')).versions.at(-1)
+  expect(last.map).toMatchObject({ beat: song.beat, bigHit: song.bigHit })
 })
 
 test('a change that spills into other scenes is not used', async () => {
@@ -148,7 +168,15 @@ test('on screen: pick a scene, make the change, go back to version 1, and a vide
   await page.getByRole('radio', { name: 'Something else' }).check({ force: true })
   await expect(page.getByRole('button', { name: 'Make this change' })).toBeDisabled()
   await page.getByRole('radio', { name: 'Change this scene' }).check({ force: true })
-  await page.locator('video').evaluate((v: HTMLVideoElement) => (v.currentTime = 3))
+  await page.locator('video[controls]').evaluate((v: HTMLVideoElement) => (v.currentTime = 3))
+  await expect(page.getByText('Scene 2, from 0:02 to 0:04.')).toBeVisible()
+  await expect(page.getByRole('radio', { name: 'Scene 2, at 0:02' })).toBeChecked()
+  // Every scene has a picture (a canvas nobody drew on is 300 wide)
+  await expect.poll(() => page.locator('fieldset canvas').evaluateAll((all: HTMLCanvasElement[]) => all.map((c) => c.width))).toEqual([200, 200, 200])
+  // A click on a scene's picture moves the video there
+  await page.getByRole('radio', { name: 'Scene 1, at 0:00' }).click({ force: true })
+  await expect(page.getByText('Scene 1, from 0:00 to 0:02.')).toBeVisible()
+  await page.getByRole('radio', { name: 'Scene 2, at 0:02' }).click({ force: true })
   await expect(page.getByText('Scene 2, from 0:02 to 0:04.')).toBeVisible()
   await page.getByRole('button', { name: 'Make this change' }).click()
   await expect(page.getByRole('heading', { name: 'Changing your video' })).toBeVisible()

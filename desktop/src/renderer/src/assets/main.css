@@ -157,6 +157,9 @@ main:focus-visible {
   .screen-in {
     animation: rise-in 400ms var(--ease-out-strong) both;
   }
+  .picture-in {
+    animation: rise-in 300ms var(--ease-out-strong) both;
+  }
   .blob-pop {
     animation: blob-pop 450ms var(--ease-pop) 150ms both;
   }

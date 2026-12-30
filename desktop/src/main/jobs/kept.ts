@@ -7,6 +7,7 @@ import { existsSync } from 'fs'
 import { join } from 'path'
 
 import type { JobRequest, MusicChoice } from '../../preload'
+import type { SongMap } from '../audio/songMap'
 import type { AiId } from '../../shared/models'
 import { writeJsonFile } from '../jsonFile'
 import { jobsDir } from './folder'
@@ -18,10 +19,11 @@ export type KeptVersion = {
   music: MusicChoice
   vibe: JobRequest['vibe']
   song?: string
+  map?: SongMap
   ownSongFile?: string
 }
 
-const KEEP = ['size', 'brandName', 'duration', 'length', 'voice', 'ownVoiceFile', 'aiVoice', 'voiceSubtitles', 'talk', 'model', 'showreel', 'watermark'] as const
+const KEEP = ['size', 'brandName', 'duration', 'length', 'voice', 'ownVoiceFile', 'aiVoice', 'voiceSubtitles', 'talk', 'model', 'showreel', 'watermark', 'keep'] as const
 export type KeptJob = Pick<RunningJob, (typeof KEEP)[number]> & { ai: AiId; versions: KeptVersion[] }
 
 export const keptFolder = (jobId: string): string => join(jobsDir(), `${jobId}-kept`)
@@ -32,8 +34,10 @@ export async function keepThisVersion(job: RunningJob): Promise<number | undefin
   try {
     const kept = job.fix ? await readKept(job.id) : undefined
     if (job.fix && !kept) return undefined
-    const { music, vibe, song, ownSongFile } = job
-    const versions = [...(kept?.versions ?? []), { scenes: job.scenes ?? [], music, vibe, song, ownSongFile }]
+    const { music, vibe, song, map, ownSongFile } = job
+    // From the first song, and never changed: the cuts stay on these beats, also after "No music"
+    if (map) job.keep ??= { beat: map.beat, bigHit: map.bigHit, lastNote: map.lastNote }
+    const versions = [...(kept?.versions ?? []), { scenes: job.scenes ?? [], music, vibe, song, map, ownSongFile }]
     const folder = versionScene(job.id, versions.length)
     await rm(folder, { recursive: true, force: true })
     await mkdir(folder, { recursive: true })

@@ -7,7 +7,7 @@ import { textClipFrom, type AudioClip, type TextClip, type Timeline } from '../.
 import { rulesFor } from '../../shared/templates'
 import { AI_VOICES, DEFAULT_AI_VOICE, type AiVoiceId } from '../../shared/voices'
 
-export type { CustomTemplate, EditEvent, EditLook, EditProbe, EditRequest, EditSounds, GrabbedFile, IdeaChoice, JobEvent, JobRequest, MusicChoice, NewCustomTemplate, PickedProject, ReleaseInfo, Settings, VoiceChoice, SiteBrand, SiteGrab, SizeId, VideoInfo } from '../../preload'
+export type { CustomTemplate, EditEvent, EditLook, EditProbe, EditRequest, EditSounds, GrabbedFile, IdeaChoice, JobEvent, JobPicture, JobRequest, MusicChoice, NewCustomTemplate, PickedProject, ReleaseInfo, Settings, VoiceChoice, SiteBrand, SiteGrab, SizeId, VideoInfo } from '../../preload'
 
 export type Size = {
   id: SizeId
@@ -179,6 +179,10 @@ export type TemplateDraft = {
   talkFile: File[]
   subtitles: SubtitleSettings
   motion: boolean
+  // "Make it for me": what the user chose or typed themselves. A new guess never touches these.
+  own: Partial<Pick<TemplateDraft, 'templateId' | 'size' | 'length' | 'vibe' | 'brandName'>>
+  // "Make it for me": the link Wrenn already looked at
+  lookedAt?: string
 }
 
 export const emptyTemplateDraft: TemplateDraft = {
@@ -204,7 +208,8 @@ export const emptyTemplateDraft: TemplateDraft = {
   releaseUrl: '',
   talkFile: [],
   subtitles: { ...DEFAULT_SUBTITLES, on: true },
-  motion: false
+  motion: false,
+  own: {}
 }
 
 // The talk for startJob ("Talk + subtitles" only)
@@ -413,6 +418,12 @@ export function applyGrab(draft: TemplateDraft, grab: SiteGrab): TemplateDraft {
     fonts,
     site: found ? { url: grab.url, colors: grab.colors, fonts: grab.fontFamilies } : undefined
   }
+}
+
+// The link changed: what came from the old site goes
+export function withoutGrab(draft: TemplateDraft): TemplateDraft {
+  const own = (files: File[]) => files.filter((f) => !isGrabbed(f))
+  return { ...draft, photos: own(draft.photos), logo: own(draft.logo), fonts: own(draft.fonts), site: undefined, lookedAt: undefined }
 }
 
 // Puts the video "Record a demo" made into the recordings. A new demo replaces the last one,

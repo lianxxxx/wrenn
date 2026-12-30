@@ -20,11 +20,18 @@ Work happens in the worktree `Projects/wrenn-v2`, branch `dev`, one branch per s
 - Step 4: three ideas first. A real run gave 3 clearly different ideas in 3.5 minutes, then a 30 second video: `wrenn-v2-proof/step4`.
 - Step 5: Fix this. The real Claude changed one scene of that video in 10 minutes. Not one pixel changed in the other scenes
   (52 moments compared): `wrenn-v2-proof/step5`.
+- Step 6: music that has a shape. A real video (g-track, 30 seconds) followed its song: all 12 scenes start on a beat, a short
+  quiet comes before the big hit at 18.4 seconds, and the logo lands on the last notes: `wrenn-v2-proof/step6/gtrack-follows-song.mp4`.
+  5 new CC0 songs. Left out: Ninjeh (can't prove the uploader is the artist) and two songs with no clear beat.
 - Found while testing: film grain made a 15 second video 97 MB. There is a limit now (29 MB for the same video).
+- Step 7: the app feels alive. "Make it for me", moving samples on Home, real frames on the waiting screen, a picture of each
+  scene in Fix this. From Home to a started video in 4 choices, by mouse and by keyboard (tests). Two reviews, all findings fixed.
+  Full suite: 481 passed, 6 skipped (they need the speech model).
+- Small sound effects (pop, click) are quieter and fewer: Lian didn't like them.
 
 ## Now
 
-- Step 6: music that has a shape (branch `feat/v2-music`).
+- Step 8: measure the render first. `node wrenn-v2-proof/tools/measure.mjs before 10` with nothing else running.
 
 ## Blocked
 
@@ -32,15 +39,19 @@ Work happens in the worktree `Projects/wrenn-v2`, branch `dev`, one branch per s
 
 ## Needs Lian
 
+- Are the small sounds fine now? `wrenn-v2-proof/open-sample.cmd` opens the new app with a 15 second sample.
+- Listen to 3 music samples in `wrenn-v2-proof/step6`: `1-bold.mp3`, `2-clean.mp3`, `3-playful.mp3`. The big hit is at about 18 seconds.
 - The free AI was only tested with a fake service (there is no key here). One real free video would be a good check.
 - The main folder has files that are not saved in git (`.claude/seo.json`, `docs/seo/`). Left alone.
 
 ## Full videos made (limit 20)
 
-8 (7 finished, 1 cut off halfway when the laptop slept). Plus 1 changed scene, which is not a full video.
+10 (9 finished, 1 cut off halfway when the laptop slept). Plus 1 changed scene, which is not a full video.
 
 ## Found on the way
 
 - Safety: in Wrenn today, Claude Code can read files outside the job folder (tested 2026-12-29 with a planted file,
   same switches as the app). `--restricted` stops it, and also keeps the user's own plugins and settings out of the
   video. With it, CLAUDE.md is not loaded by itself, so the first line has to say "read CLAUDE.md". Fix in Step 2.
+- To watch: the test "a link, by keyboard" (quick-start) failed once in 14 runs. The app was back on Home in the middle of it.
+  Not explained: the page may have crashed and loaded again, or someone clicked in the test window. It did not happen again.

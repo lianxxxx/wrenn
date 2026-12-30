@@ -226,6 +226,8 @@ export type JobEvent = {
   secondsLeft?: number
   // True when it changes a finished video ("Fix this")
   fixing?: boolean
+  // The video's size, for the picture on the waiting screen
+  size?: SizeId
   // Only with pick-idea: the ideas, and whether "Show 3 new ones" is still there
   ideas?: VideoIdea[]
   canAskAgain?: boolean
@@ -240,6 +242,9 @@ export type JobEvent = {
   // True when the voiceover gets subtitles (the screen then shows "Adding the subtitles" after the voice)
   voiceSubtitles?: boolean
 }
+
+// A real frame of the video that's being made, for the waiting screen
+export type JobPicture = { jobId: string; seconds: number; src: string }
 
 // "Edit my video" (see main/edit/). One-tap color looks for the user's own footage.
 export type EditLook = 'none' | 'natural' | 'warm' | 'cool' | 'punchy' | 'film' | 'bw'
@@ -381,6 +386,14 @@ const api = {
     ipcRenderer.on('job-event', listener)
     return () => {
       ipcRenderer.removeListener('job-event', listener)
+    }
+  },
+
+  onJobPicture: (callback: (picture: JobPicture) => void): (() => void) => {
+    const listener = (_: unknown, picture: JobPicture): void => callback(picture)
+    ipcRenderer.on('job-picture', listener)
+    return () => {
+      ipcRenderer.removeListener('job-picture', listener)
     }
   },
 

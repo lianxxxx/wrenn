@@ -9,6 +9,7 @@ import { basename, dirname, extname, join } from 'path'
 
 import type { CustomTemplate, JobRequest } from '../../preload'
 import { CAPTION_SECTION } from '../caption'
+import { type PlannedSong, planSong } from '../audio'
 import { prepareVoice } from '../audio/voiceJob'
 import { CUSTOM_BASE } from '../../shared/templates'
 import { SIZE_PX } from '../edit/filters'
@@ -21,7 +22,7 @@ import type { CheckedRequest } from './request'
 import { pickedFiles } from '../pickProject'
 import { copyProject } from '../projectFolder'
 import { readIdeas } from './ideas'
-import { showreelBrief, starterScene, usesShowreelBrief } from './showreelBrief'
+import { showreelBrief, songForBrief, starterScene, usesShowreelBrief } from './showreelBrief'
 import { VOICE_SUBTITLES, VOICE_SUBTITLES_SECTION } from './talk'
 import { asUserText } from './userText'
 import type { AiId } from '../../shared/models'
@@ -209,7 +210,7 @@ const LOGO_COLORS_SECTION = `
 `
 
 // The v2 brief for Claude and ChatGPT: one short CLAUDE.md, a starter page, GSAP and a spare font.
-async function copyShowreelBrief(request: CheckedRequest, dir: string): Promise<void> {
+async function copyShowreelBrief(request: CheckedRequest, dir: string, followSong: boolean): Promise<void> {
   const from = join(templatesDir(), 'go-all-out')
   // GSAP and Figtree are the same files the other templates use
   const shared = join(templatesDir(), CUSTOM_BASE, 'template', 'scene')
@@ -217,7 +218,7 @@ async function copyShowreelBrief(request: CheckedRequest, dir: string): Promise<
   await copyFile(join(shared, 'vendor', 'gsap.min.js'), join(dir, 'scene', 'vendor', 'gsap.min.js'))
   await cp(join(shared, 'fonts'), join(dir, 'scene', 'fonts'), { recursive: true })
   const { templateId, size, custom } = request
-  await writeFile(join(dir, 'CLAUDE.md'), showreelBrief(await readFile(join(from, 'CLAUDE.md'), 'utf8'), { templateId, size, custom }), 'utf8')
+  await writeFile(join(dir, 'CLAUDE.md'), showreelBrief(await readFile(join(from, 'CLAUDE.md'), 'utf8'), { templateId, size, custom, followSong, voice: Boolean(request.voice && request.voice !== 'none') }), 'utf8')
   const page = starterScene(await readFile(join(from, 'scene', 'index.html'), 'utf8'), { ...SIZE_PX[size], duration: Number(request.length) })
   await writeFile(join(dir, 'scene', 'index.html'), page, 'utf8')
 }
@@ -228,9 +229,15 @@ export async function makeJobFolder(
   request: CheckedRequest,
   dir: string,
   ai: AiId
-): Promise<{ ownSongFile?: string; ownVoiceFile?: string; talkFile?: string; toConvert: string[] }> {
+): Promise<{ ownSongFile?: string; ownVoiceFile?: string; talkFile?: string; planned?: PlannedSong; toConvert: string[] }> {
   const showreel = usesShowreelBrief(ai, request.templateId)
-  if (showreel) await copyShowreelBrief(request, dir)
+  // The song goes first, so the scenes can follow it. ElevenLabs makes its song for the finished video.
+  const ownSong = request.music === 'own' ? request.musicFile : undefined
+  const planned =
+    showreel && (request.music === 'wrenn' || ownSong)
+      ? await planSong({ jobId: basename(dir), vibe: request.vibe, duration: Number(request.length), ownSongFile: ownSong })
+      : undefined
+  if (showreel) await copyShowreelBrief(request, dir, Boolean(planned))
   // A "My own prompt" template starts from the base template, so the render rules come with it
   else await cp(join(templatesDir(), request.custom ? CUSTOM_BASE : request.templateId, 'template'), dir, { recursive: true })
   const assetsDir = join(dir, 'assets')
@@ -284,6 +291,7 @@ export async function makeJobFolder(
     ...(request.release ? { release: request.release } : {}),
     // What the last videos on this computer looked like, so this one is different
     ...(recentIdeas.length ? { recentIdeas } : {}),
+    ...(planned ? { song: songForBrief(planned.map) } : {}),
     // The voiceover, so the AI can time the video to it ("voiceover": kind and seconds)
     ...voice.brief,
     // Subtitles of the voiceover: the AI keeps this band of the frame free for them
@@ -311,5 +319,5 @@ export async function makeJobFolder(
   // Codex (ChatGPT) only reads AGENTS.md, not CLAUDE.md. So it gets the same finished text,
   // copied last so every addition above is in both.
   await copyFile(join(dir, 'CLAUDE.md'), join(dir, 'AGENTS.md'))
-  return { ownSongFile, ownVoiceFile: voice.ownVoiceFile, talkFile, toConvert }
+  return { ownSongFile, planned, ownVoiceFile: voice.ownVoiceFile, talkFile, toConvert }
 }

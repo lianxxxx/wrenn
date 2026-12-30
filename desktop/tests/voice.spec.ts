@@ -175,19 +175,24 @@ test.describe('the ffmpeg commands', () => {
   })
 
   test('voice, music and effects all go in one mix, effects quieter under the voice', () => {
-    const effects = new Map([['pop', [{ path: 'pop.wav', hit: 0, length: 0.5 }]]])
+    const effects = new Map([
+      ['pop', [{ path: 'pop.wav', type: 'pop', hit: 0, length: 0.5 }]],
+      ['impact', [{ path: 'impact.wav', type: 'impact', hit: 0, length: 1 }]]
+    ])
     const args = buildMixArgs({
       videoFile: 'v.mp4',
       duration: 15,
       musicFile: 'm.mp3',
       voiceFile: 'vo.wav',
-      hits: [{ t: 2, type: 'pop' }],
+      hits: [{ t: 2, type: 'pop' }, { t: 4, type: 'impact' }],
       sfx: effects as never,
       outFile: 'o.mp4'
     })!
     const graph = graphOf(args)
-    expect(graph).toContain('volume=0.4,adelay=2000:all=1[s0]')
-    expect(graph).toContain('[ducked][vmix][s0]amix=inputs=3')
+    // Small sounds sit under the rest
+    expect(graph).toContain('volume=0.120,adelay=2000:all=1[s0]')
+    expect(graph).toContain('volume=0.400,adelay=4000:all=1[s1]')
+    expect(graph).toContain('[ducked][vmix][sfx]amix=inputs=3')
   })
 
   test('nothing to add gives no command, and without a voice nothing changes', () => {

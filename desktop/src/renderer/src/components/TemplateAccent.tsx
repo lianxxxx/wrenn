@@ -90,6 +90,8 @@ const SHAPES: Record<string, ReactElement> = {
       <path d="M48 94h64M62 114h36" />
     </>
   ),
+  // Home, Make it for me: a lightning bolt, the quick way
+  'home-quick': <path d="M90 16L40 90h36l-8 54 52-76H84z" fill="currentColor" />,
   // Home, Make from a template: a video with a play button
   'home-template': (
     <>

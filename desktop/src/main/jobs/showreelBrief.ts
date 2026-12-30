@@ -3,6 +3,7 @@
 // "Talk + subtitles" keeps its own rules, because its scenes follow the speech.
 // Plain functions (no Electron), so the tests can check them.
 
+import type { SongMap } from '../audio/songMap'
 import type { AiId } from '../../shared/models'
 import { isCustomTemplateId } from '../../shared/templates'
 import { asUserText } from './userText'
@@ -28,11 +29,24 @@ export const PURPOSES: Record<string, string> = {
     "**What it's for:** pure show. Fast, cut to the music, almost no words. You're not explaining the product, you're showing off how good it looks."
 }
 
+// What the brief says about the music. With a map (audio/songMap.ts), the scenes follow the song.
+const GRID_RULES = 'The music is 120 BPM, a beat every 0.5 seconds: put the cuts and big hits on it.'
+const songRules = (voice: boolean): string =>
+  `The music is a real song, and \`song\` in \`brief.json\` is its map in seconds of your video. There's a beat every \`beat\` seconds, counted from 0: cut on those. The song jumps at \`hits\` and calms down in \`quiet\`: let the picture do the same. \`bigHit\` is its biggest moment${voice ? '' : ', with one beat of silence right before it'}: hold still for a beat, then land your best moment exactly on it. The finished logo lands on \`lastNote\`.`
+
+export function songForBrief({ bpm, beat, hits, quiet, bigHit, lastNote }: SongMap): object {
+  return { bpm, beat, hits, quiet, bigHit, lastNote }
+}
+
 type BriefOptions = {
   templateId: string
   size: string
   // A "My own prompt" template: the user's prompt takes the place of the purpose, so it leads
   custom?: { name: string; prompt: string }
+  // brief.json has the map of the song
+  followSong?: boolean
+  // With a voiceover the music isn't cut before the big hit (audio/index.ts)
+  voice?: boolean
 }
 
 function customPurpose(custom: { name: string; prompt: string }): string {
@@ -43,12 +57,13 @@ ${asUserText(custom.prompt)}
 </user-brief>`
 }
 
-export function showreelBrief(text: string, { templateId, size, custom }: BriefOptions): string {
+export function showreelBrief(text: string, { templateId, size, custom, followSong, voice = false }: BriefOptions): string {
   const purpose =
     custom && isCustomTemplateId(templateId) ? customPurpose(custom) : (PURPOSES[templateId] ?? PURPOSES['feature-walkthrough'])
   // The user's own prompt goes in last, so nothing in it is ever treated as a placeholder
   return text
     .replace('{{tall}}', size === 'reels' ? ', and nothing important in the bottom 20%, where the app puts its own text' : '')
+    .replace('{{music}}', followSong ? songRules(voice) : GRID_RULES)
     .replace('{{purpose}}', () => purpose)
 }
 

@@ -25,6 +25,10 @@ export type MixArgsOptions = {
   musicStart?: number
   /** Speed change so the song sits on the 120 BPM grid (1 = as it is). Default 1. */
   musicTempo?: number
+  /** Silence in the music, from and to (songMap.ts: one beat right before the big hit) */
+  musicPause?: [number, number]
+  /** The last note, in seconds: the music rings out after it. Default: a short fade at the very end. */
+  musicEnd?: number
   /** The voiceover (the user's own, or Wrenn's AI voice track), played from 0 s */
   voiceFile?: string
   /** How long the voice file is, if known. Longer than the video (or unknown): faded at the cut. */
@@ -39,12 +43,15 @@ export type MixArgsOptions = {
 // the video, so it stays up front and the effects sit just on top of it.
 const MUSIC_VOLUME = 0.7
 const SFX_VOLUME = 0.6
+// Pops and clicks are files as loud as an impact, and there are many of them: they sit under the music
+const SMALL_SFX = 0.3
 // With a voice, the voice leads: music and effects step back
 const MUSIC_UNDER_VOICE = 0.45
 const SFX_UNDER_VOICE = 0.4
 // Short fades: the song starts on its first beat and ends on its final hit
 const FADE_IN = 0.05
 const FADE_OUT = 0.6
+const RING_OUT = 1.4
 // A voice longer than the video fades out over this much at the cut
 export const VOICE_CUT_FADE = 0.5
 // Shortest piece of an effect worth playing when its start has to be cut off (seconds)
@@ -94,7 +101,12 @@ export function buildMixArgs(o: MixArgsOptions): string[] | null {
   if (o.musicFile) {
     // -stream_loop -1 repeats the song forever, atrim below cuts it to the video length
     inputs.push('-stream_loop', '-1', '-i', o.musicFile)
-    const fadeOutStart = Math.max(0, duration - FADE_OUT)
+    // The last note gets a moment to sound, then fades with the logo
+    const fadeOutStart = o.musicEnd === undefined ? Math.max(0, duration - FADE_OUT) : o.musicEnd + 0.15
+    const fadeOut = o.musicEnd === undefined ? FADE_OUT : Math.min(RING_OUT, Math.max(0.1, duration - fadeOutStart))
+    // Ends a hair early, so the hit itself is never softened. The volume changes once per block of
+    // sound, and some files (FLAC) have long ones: make them short.
+    const pause = o.musicPause ? `asetnsamples=n=256,volume='if(between(t,${sec(o.musicPause[0])},${sec(o.musicPause[1] - 0.02)}),0.06,1)':eval=frame,` : ''
     const musicStart = o.musicStart ?? 0
     const musicTempo = o.musicTempo ?? 1
     // Start on the first beat, then stretch to the grid (atempo keeps the pitch the same)
@@ -102,8 +114,8 @@ export function buildMixArgs(o: MixArgsOptions): string[] | null {
     const tempo = musicTempo !== 1 ? `atempo=${musicTempo.toFixed(5)},` : ''
     const volume = hasVoice ? MUSIC_UNDER_VOICE : MUSIC_VOLUME
     filters.push(
-      `[${next}:a]${FORMAT},${start}${tempo}atrim=0:${sec(duration)},asetpts=PTS-STARTPTS,volume=${volume},` +
-        `afade=t=in:st=0:d=${FADE_IN},afade=t=out:st=${sec(fadeOutStart)}:d=${FADE_OUT}[music]`
+      `[${next}:a]${FORMAT},${start}${tempo}atrim=0:${sec(duration)},asetpts=PTS-STARTPTS,volume=${volume},${pause}` +
+        `afade=t=in:st=0:d=${FADE_IN},afade=t=out:st=${sec(fadeOutStart)}:d=${sec(fadeOut)}[music]`
     )
     musicLabel = '[music]'
     next++
@@ -130,7 +142,7 @@ export function buildMixArgs(o: MixArgsOptions): string[] | null {
     // Cut the beginning off if it would start before 0 s (checked above that enough is left)
     const trim = delay < 0 ? `atrim=start=${sec(-delay)},asetpts=PTS-STARTPTS,` : ''
     const delayMs = Math.round(Math.max(0, delay) * 1000)
-    filters.push(`[${next}:a]${FORMAT},${trim}volume=${sfxVolume},adelay=${delayMs}:all=1[s${i}]`)
+    filters.push(`[${next}:a]${FORMAT},${trim}volume=${sec(file.type === 'pop' || file.type === 'click' ? sfxVolume * SMALL_SFX : sfxVolume)},adelay=${delayMs}:all=1[s${i}]`)
     sfxLabels.push(`[s${i}]`)
     next++
   })
