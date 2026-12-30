@@ -1,6 +1,7 @@
 // The pictures the AI gets in a looking round: sheets of the whole video and of the moments around
 // the cuts (each with its second above it), a few full-size ones, and LOOK.md with the question.
 
+import { nativeImage } from 'electron'
 import { copyFile, mkdir, readFile, rm, writeFile } from 'fs/promises'
 import { join } from 'path'
 
@@ -13,6 +14,7 @@ import { filterPath } from '../subtitles/ass'
 
 import type { RunningJob } from './job'
 import { type LookPlan, lookPlan } from './lookPlan'
+import { sendPicture } from './pictures'
 
 const QUESTION = `You made the video in \`scene/\`. Wrenn opened it and took these pictures:
 
@@ -55,7 +57,10 @@ export async function takeLookPictures(job: RunningJob, last: boolean, ask = asy
     console.warn(`Could not take pictures for job ${job.id}:`, error)
     opens = false
   }
-  if (opens) await drawSheets(job, plan, stills, review)
+  if (opens) {
+    await drawSheets(job, plan, stills, review)
+    for (const t of plan.whole.filter((_, i) => i % 3 === 1)) sendPicture(job, nativeImage.createFromPath(join(stills, `${t.toFixed(1)}s.png`)), t)
+  }
   await writeFile(join(review, 'LOOK.md'), `${opens ? await ask() : BROKEN}${found}\n\n${ending(last)}`, 'utf8')
   return opens
 }

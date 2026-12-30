@@ -7,7 +7,7 @@ import { textClipFrom, type AudioClip, type TextClip, type Timeline } from '../.
 import { rulesFor } from '../../shared/templates'
 import { AI_VOICES, DEFAULT_AI_VOICE, type AiVoiceId } from '../../shared/voices'
 
-export type { CustomTemplate, EditEvent, EditLook, EditProbe, EditRequest, EditSounds, GrabbedFile, IdeaChoice, JobEvent, JobRequest, MusicChoice, NewCustomTemplate, PickedProject, ReleaseInfo, Settings, VoiceChoice, SiteBrand, SiteGrab, SizeId, VideoInfo } from '../../preload'
+export type { CustomTemplate, EditEvent, EditLook, EditProbe, EditRequest, EditSounds, GrabbedFile, IdeaChoice, JobEvent, JobPicture, JobRequest, MusicChoice, NewCustomTemplate, PickedProject, ReleaseInfo, Settings, VoiceChoice, SiteBrand, SiteGrab, SizeId, VideoInfo } from '../../preload'
 
 export type Size = {
   id: SizeId
@@ -179,6 +179,8 @@ export type TemplateDraft = {
   talkFile: File[]
   subtitles: SubtitleSettings
   motion: boolean
+  // "Make it for me": what the user changed in Wrenn's pick, so a new guess leaves it alone
+  ownPicks: ('templateId' | 'size' | 'length' | 'vibe')[]
 }
 
 export const emptyTemplateDraft: TemplateDraft = {
@@ -204,7 +206,8 @@ export const emptyTemplateDraft: TemplateDraft = {
   releaseUrl: '',
   talkFile: [],
   subtitles: { ...DEFAULT_SUBTITLES, on: true },
-  motion: false
+  motion: false,
+  ownPicks: []
 }
 
 // The talk for startJob ("Talk + subtitles" only)

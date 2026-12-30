@@ -1,4 +1,5 @@
 import { BlobWord } from '../components/BlobWord'
+import { SampleCards } from '../components/SampleCards'
 import { VideoList } from '../components/VideoList'
 import { CardEdge, CardFrame, TemplateAccent } from '../components/TemplateAccent'
 import { cardBase, cardSoon, edgeColor, frameHover } from './TemplatePick'
@@ -7,7 +8,10 @@ import type { VideoInfo } from '../data'
 type Props = {
   videos: VideoInfo[]
   onOpenVideo: (video: VideoInfo) => void
+  onQuick: () => void
   onTemplate: () => void
+  // One of the large samples
+  onPickTemplate: (templateId: string) => void
   onEdit: () => void
   onSeeAllVideos: () => void
 }
@@ -20,17 +24,28 @@ type Path = {
   accent: string
   tilt: string
   onClick: () => void
+  // The main way: as wide as both others
+  wide?: boolean
   // Shown but not clickable yet
   soon?: boolean
 }
 
-// Two big ways to start. The cards keep their blob colors at night too,
+// The quick way first, then two ways to do more by hand. The cards keep their blob colors at night too,
 // so their text uses "ink" (navy that never swaps).
-export function Home({ videos, onOpenVideo, onTemplate, onEdit, onSeeAllVideos }: Props) {
+export function Home({ videos, onOpenVideo, onQuick, onTemplate, onPickTemplate, onEdit, onSeeAllVideos }: Props) {
   const paths: Path[] = [
     {
+      title: 'Make it for me',
+      text: 'Give Wrenn a link, your project folder or a few screenshots. It picks the rest.',
+      color: 'bg-lime',
+      accent: 'home-quick',
+      tilt: '',
+      onClick: onQuick,
+      wide: true
+    },
+    {
       title: 'Make from a template',
-      text: 'Add your screenshots and logo, pick a style. Wrenn makes the video.',
+      text: 'Pick the style, size, music and voice yourself.',
       color: 'bg-sky',
       accent: 'home-template',
       tilt: '-rotate-1',
@@ -64,7 +79,7 @@ export function Home({ videos, onOpenVideo, onTemplate, onEdit, onSeeAllVideos }
             disabled={p.soon}
             // Not ready yet: a plain card with a dashed edge and quiet text, instead of see-through
             // (see-through lemon on the dark page turns a muddy green)
-            className={`${p.soon ? `group relative isolate flex flex-col items-start justify-end ${cardSoon} cursor-not-allowed text-navy-body` : `${cardBase} cursor-pointer motion-safe:transition-[translate,rotate] motion-safe:duration-200 motion-safe:ease-[var(--ease-out-strong)] hover:rotate-0 motion-safe:hover:-translate-y-1 active:translate-y-0`} ${p.tilt}`}
+            className={`${p.soon ? `group relative isolate flex flex-col items-start justify-end ${cardSoon} cursor-not-allowed text-navy-body` : `${cardBase} cursor-pointer motion-safe:transition-[translate,rotate] motion-safe:duration-200 motion-safe:ease-[var(--ease-out-strong)] hover:rotate-0 motion-safe:hover:-translate-y-1 active:translate-y-0`} ${p.tilt} ${p.wide ? 'col-span-2' : ''}`}
           >
             {!p.soon && <CardFrame hover={frameHover(p.color)} />}
             {!p.soon && <CardEdge color={edgeColor(p.color)} />}
@@ -86,6 +101,8 @@ export function Home({ videos, onOpenVideo, onTemplate, onEdit, onSeeAllVideos }
           </button>
         ))}
       </div>
+
+      <SampleCards onPick={onPickTemplate} />
 
       {/* Just the newest few here. Your videos in the sidebar shows them all. */}
       <VideoList videos={videos} onOpen={onOpenVideo} limit={3} onSeeAll={onSeeAllVideos} />

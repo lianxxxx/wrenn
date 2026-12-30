@@ -3,12 +3,14 @@ import { Button } from '../components/Button'
 import { CancelButton } from '../components/CancelButton'
 import { ProgressBar } from '../components/ProgressBar'
 import { CheckIcon, Spinner } from '../components/Spinner'
-import type { JobEvent } from '../data'
+import { getSize, type JobEvent, type JobPicture } from '../data'
 import { steadyProgress, timeLeftText, type ShownProgress } from '../timeLeft'
 
 type Props = {
   // The latest event for this job. Done and cancelled never show here (App moves on).
   event: JobEvent
+  // Real frames of the video so far, newest last
+  pictures: JobPicture[]
   onCancel: () => void
   onTryAgain: () => void
 }
@@ -24,7 +26,7 @@ type Props = {
 //   recording-voice    -> ElevenLabs reads the AI's voiceover script (only with the AI voice: event.aiVoice)
 //   adding-sound       -> music and sound effects are mixed in (message may say e.g. "Making your song")
 //   failed             -> a plain message and Try again
-export function Generating({ event, onCancel, onTryAgain }: Props) {
+export function Generating({ event, pictures, onCancel, onTryAgain }: Props) {
   if (event.stage === 'failed') {
     return (
       <div className="mx-auto w-full max-w-[576px] text-center" role="alert">
@@ -40,10 +42,10 @@ export function Generating({ event, onCancel, onTryAgain }: Props) {
     )
   }
 
-  return <Progress event={event} onCancel={onCancel} />
+  return <Progress event={event} pictures={pictures} onCancel={onCancel} />
 }
 
-function Progress({ event, onCancel }: { event: JobEvent; onCancel: () => void }) {
+function Progress({ event, pictures, onCancel }: Pick<Props, 'event' | 'pictures' | 'onCancel'>) {
   // What the bar and the time left show. Only moves forward (see timeLeft.ts).
   // Adjusted while rendering, the React way to follow a changing prop without an extra pass.
   const [shown, setShown] = useState<ShownProgress>({ percent: 0 })
@@ -82,7 +84,7 @@ function Progress({ event, onCancel }: { event: JobEvent; onCancel: () => void }
                 : 'Adding music and sound'
 
   return (
-    <div className="mx-auto w-full max-w-[640px]">
+    <div className="mx-auto w-full max-w-[896px]">
       <div className="text-center">
         <h1 className="font-display text-[3rem] leading-[1.05] text-navy">{event.fixing ? 'Changing your video' : 'Making your video'}</h1>
         <p className="mt-sm text-[1.1875rem] leading-[1.55] text-navy-body">
@@ -90,7 +92,9 @@ function Progress({ event, onCancel }: { event: JobEvent; onCancel: () => void }
         </p>
       </div>
 
-      <div className="mt-xl">
+      <div className="mt-xl flex items-start gap-xl">
+      <Pictures pictures={pictures} size={event.size} />
+      <div className="min-w-0 flex-1">
         <ProgressBar
           className=""
           percent={overall}
@@ -103,7 +107,6 @@ function Progress({ event, onCancel }: { event: JobEvent; onCancel: () => void }
             {overall}%
           </span>
         </div>
-      </div>
 
       <p className="sr-only" role="status">
         {stepNow}
@@ -197,6 +200,8 @@ function Progress({ event, onCancel }: { event: JobEvent; onCancel: () => void }
           text={addingSound ? `${event.message || 'Mixing it in'}...` : 'Up next'}
         />
       </div>
+      </div>
+      </div>
 
       <div className="mt-xl text-center">
         <CancelButton onConfirm={onCancel} />
@@ -204,6 +209,33 @@ function Progress({ event, onCancel }: { event: JobEvent; onCancel: () => void }
     </div>
   )
 }
+
+// The newest frame big, the ones before it small. The space is there from the start, so nothing jumps.
+function Pictures({ pictures, size }: { pictures: JobPicture[]; size?: JobEvent['size'] }) {
+  const { width, height } = getSize(size ?? 'reels')
+  const newest = pictures.at(-1)
+  const shape = { aspectRatio: `${width} / ${height}` }
+  return (
+    <section aria-label="Pictures of your video" className={`shrink-0 ${width > height ? 'w-[400px]' : 'w-[264px]'}`}>
+      {newest ? (
+        <img key={newest.src} src={newest.src} style={shape} alt={`Your video at ${secondsText(newest.seconds)}`} className="picture-in w-full rounded-lg border-2 border-line object-cover" />
+      ) : (
+        <div style={shape} className="flex w-full items-center justify-center rounded-lg border-2 border-dashed border-navy/25 p-lg text-center text-base text-navy-body">
+          Pictures of your video show up here while it&apos;s made.
+        </div>
+      )}
+      {pictures.length > 1 && (
+        <div className="mt-sm grid grid-cols-5 gap-xs">
+          {pictures.slice(0, -1).map((picture) => (
+            <img key={picture.src} src={picture.src} style={shape} alt={`Your video at ${secondsText(picture.seconds)}`} className="w-full rounded-sm border-2 border-line object-cover" />
+          ))}
+        </div>
+      )}
+    </section>
+  )
+}
+
+const secondsText = (seconds: number): string => `${Math.round(seconds)} ${Math.round(seconds) === 1 ? 'second' : 'seconds'}`
 
 // One line of progress: a spinner while it runs, a check when it's done, a dot while it waits
 function Step({ active, done, title, text }: { active: boolean; done: boolean; title: string; text: string }) {

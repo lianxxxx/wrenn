@@ -32,6 +32,7 @@ import { openClaudeConsole, readyHelper, runAi, stopAi } from './aiRun'
 import { checkForDone } from './finish'
 import { chooseIdea } from './ideasFirst'
 import { KEEP_DAYS } from '../../shared/fixes'
+import { watchTheScene } from './pictures'
 import { usesShowreelBrief } from './showreelBrief'
 
 // Between real updates, send the time left again every second so it keeps counting down
@@ -158,6 +159,7 @@ async function startAiAndWatch(job: RunningJob): Promise<void> {
   await runAi(job)
   if (job.abort.signal.aborted) return
   job.timer = setInterval(() => void checkForDone(job), POLL_MS)
+  watchTheScene(job)
   send(job, { stage: 'waiting-for-claude', message: 'Getting started' })
   job.ticker = setInterval(() => {
     if (job.lastEvent) send(job, job.lastEvent)

@@ -120,7 +120,7 @@ export function send(job: RunningJob, event: Omit<JobEvent, 'jobId'>): void {
   // aiVoice tells it to show the "Recording the voice" step
   // preparing tells it to show "Getting your files ready"
   // talk tells it to show "Listening to your talk" and "Adding the subtitles"
-  const full: JobEvent = { jobId: job.id, ...event, lookCheck: job.lookCheck, aiVoice: job.voice === 'ai', preparing: job.toConvert.length > 0, talk: !!job.talk, voiceSubtitles: !!job.voiceSubtitles && !job.talk, fixing: !!job.fix }
+  const full: JobEvent = { jobId: job.id, ...event, lookCheck: job.lookCheck, aiVoice: job.voice === 'ai', preparing: job.toConvert.length > 0, talk: !!job.talk, voiceSubtitles: !!job.voiceSubtitles && !job.talk, fixing: !!job.fix, size: job.size }
 
   // Progress events also carry how far along the whole video is and the time left
   const part = PARTS[event.stage]

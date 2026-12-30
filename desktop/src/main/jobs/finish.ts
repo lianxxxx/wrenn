@@ -24,6 +24,7 @@ import { cleanScenes } from './fixText'
 import { cleanIdea, saveIdea } from './ideas'
 import { keepThisVersion, keptVoice } from './kept'
 import { restoreFirstVersion, checkTheLook } from './lookCheck'
+import { sendPicture } from './pictures'
 
 // A done.json that stays unreadable this long is broken, not half-written
 const BAD_DONE_LIMIT_MS = 30_000
@@ -67,6 +68,7 @@ async function renderJob(job: RunningJob, outFile: string): Promise<void> {
     outFile,
     signal: job.abort.signal,
     watermark: job.watermark,
+    onPicture: (picture, seconds) => sendPicture(job, picture, seconds),
     onProgress: (frame, total) => {
       const now = Date.now()
       if (now - lastSent >= PROGRESS_EVERY_MS || frame === total) {

@@ -5,6 +5,7 @@ import type { VideoInfo } from '../data'
 export type Screen =
   | 'setup'
   | 'home'
+  | 'quick-start'
   | 'template-pick'
   | 'template-options'
   | 'template-upload'

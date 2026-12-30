@@ -9,6 +9,7 @@ import {
   draftVoice,
   type IdeaChoice,
   type JobEvent,
+  type JobPicture,
   type JobRequest,
   type TemplateDraft
 } from '../data'
@@ -29,12 +30,17 @@ type Options = {
   refreshVideos: () => Promise<void>
 }
 
+// How many frames the waiting screen keeps
+const MAX_PICTURES = 6
+
 // The template job: "Make my video", its progress, and stopping it.
 export function useTemplateJob({ templateDraft, setTemplateDraft, latest, lookCheck, setScreen, setOpenVideo, setStopped, refreshVideos }: Options) {
   // The template job being made right now
   const [jobEvent, setJobEvent] = useState<JobEvent | null>(null)
   const [starting, setStarting] = useState(false)
   const [startError, setStartError] = useState('')
+  // Real frames of the video, newest last
+  const [pictures, setPictures] = useState<JobPicture[]>([])
   // Refs, so the event listener always sees the current job without re-subscribing
   const jobIdRef = useRef<string | null>(null)
   const startingRef = useRef(false)
@@ -75,9 +81,19 @@ export function useTemplateJob({ templateDraft, setTemplateDraft, latest, lookCh
     })
   }, [applyJobEvent])
 
+  useEffect(
+    () =>
+      window.api.onJobPicture((picture) => {
+        if (picture.jobId === jobIdRef.current) setPictures((all) => [...all, picture].slice(-MAX_PICTURES))
+      }),
+    []
+  )
+
   // "Make my video" on the template path. Runs from the click, not an effect,
   // so React's double run in development can't start two jobs.
   async function startTemplateJob() {
+    // The upload step, or "Make it for me"
+    const from = latest.current.screen
     setStartError('')
     setStarting(true)
     startingRef.current = true
@@ -95,7 +111,7 @@ export function useTemplateJob({ templateDraft, setTemplateDraft, latest, lookCh
         draft = applyGrab(latest.current.draft, grab)
         setTemplateDraft((d) => applyGrab(d, grab))
         // They left the upload step while it grabbed: don't start a video behind their back
-        if (latest.current.screen !== 'template-upload') return
+        if (latest.current.screen !== from) return
       }
       const request: JobRequest = {
         templateId: draft.templateId,
@@ -116,9 +132,10 @@ export function useTemplateJob({ templateDraft, setTemplateDraft, latest, lookCh
       }
       const { jobId } = await window.api.startJob(request)
       jobIdRef.current = jobId
-      backTo.current = 'template-upload'
+      backTo.current = from
+      setPictures([])
       // lookCheck: so the "Checking how it looks" step shows from the start (the main process sends it too)
-      setJobEvent({ jobId, stage: 'waiting-for-claude', lookCheck: lookCheck, aiVoice: draft.voice === 'ai' })
+      setJobEvent({ jobId, stage: 'waiting-for-claude', lookCheck: lookCheck, aiVoice: draft.voice === 'ai', size: draft.size })
       setScreen('generating')
       // Catch up on anything that came in while we waited for the id
       const early = earlyEvents.current.get(jobId)
@@ -147,6 +164,7 @@ export function useTemplateJob({ templateDraft, setTemplateDraft, latest, lookCh
       const { jobId } = await window.api.startFix(fix)
       jobIdRef.current = jobId
       backTo.current = 'done'
+      setPictures([])
       setJobEvent({ jobId, stage: 'waiting-for-claude', fixing: true })
       setScreen('generating')
       const early = earlyEvents.current.get(jobId)
@@ -169,5 +187,5 @@ export function useTemplateJob({ templateDraft, setTemplateDraft, latest, lookCh
     setStopped(true)
   }
 
-  return { jobEvent, starting, startingRef, startError, setStartError, autoGrabbing, startTemplateJob, leaveJob, cancelJob, pickIdea, startFix }
+  return { jobEvent, pictures, starting, startingRef, startError, setStartError, autoGrabbing, startTemplateJob, leaveJob, cancelJob, pickIdea, startFix }
 }
