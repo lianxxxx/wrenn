@@ -19,3 +19,20 @@ test("a question opens with the keyboard, and names the button the app really ha
   await expect(row).toHaveJSProperty("open", true);
   await expect(row).toContainText("Make my video");
 });
+
+test("dark mode stays on the next visit", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Switch to dark mode" }).click();
+  await expect(page.locator("html")).toHaveClass(/\bdark\b/);
+  await page.reload();
+  await expect(page.locator("html")).toHaveClass(/\bdark\b/);
+  await expect(page.getByRole("button", { name: "Switch to light mode" })).toBeVisible();
+});
+
+test("a wrong link shows Wrenn's own page, with a way back", async ({ page }) => {
+  const answer = await page.goto("/no-such-page");
+  expect(answer?.status()).toBe(404);
+  await page.getByRole("link", { name: "Back to home", exact: true }).click();
+  await expect(page).toHaveURL("/");
+});
