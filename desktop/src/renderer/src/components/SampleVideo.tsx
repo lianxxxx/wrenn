@@ -41,7 +41,7 @@ export function SampleVideo({ name, src, onUse, onClose }: Props) {
         <h2 id="sample-title" className="font-display text-[1.5rem] leading-[1.1]">
           {name}
         </h2>
-        <video src={src} autoPlay={!calm} loop muted controls playsInline className="h-[min(60vh,560px)] rounded-sm" />
+        <video src={src} autoPlay={!calm} loop muted controls playsInline aria-label={`Sample video: ${name}`} className="h-[min(60vh,560px)] rounded-sm" />
         <div className="flex gap-md">
           <Button variant="ghost" onClick={close}>
             Close
