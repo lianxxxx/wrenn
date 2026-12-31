@@ -57,7 +57,8 @@ export function parseGithubLink(input: unknown): GithubLink | null {
     if (!parts[4]) return null
     let tag: string
     try {
-      tag = decodeURIComponent(parts[4])
+      // A tag can have slashes in it, like "app/v1.0"
+      tag = decodeURIComponent(parts.slice(4).join('/'))
     } catch {
       return null
     }

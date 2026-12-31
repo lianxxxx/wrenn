@@ -17,6 +17,8 @@ test('release and repo links are understood, anything else is turned down', () =
   expect(parseGithubLink('https://github.com/lianxxxx/wrenn/releases/latest')).toEqual({ owner: 'lianxxxx', repo: 'wrenn' })
   expect(parseGithubLink('https://www.github.com/a-b/c.d_e/')).toEqual({ owner: 'a-b', repo: 'c.d_e' })
   expect(parseGithubLink('https://github.com/a/b/releases/tag/release%201')).toEqual({ owner: 'a', repo: 'b', tag: 'release 1' })
+  expect(parseGithubLink('https://github.com/a/b/releases/tag/app/v1.0')).toEqual({ owner: 'a', repo: 'b', tag: 'app/v1.0' })
+  expect(parseGithubLink('https://github.com/a/b/releases/tag/%40a%2Fui%401.0')).toEqual({ owner: 'a', repo: 'b', tag: '@a/ui@1.0' })
   for (const bad of ['', 'https://gitlab.com/a/b', 'https://github.com/a', 'https://evil.com/github.com/a/b', 'ftp://github.com/a/b', 'https://github.com/a/../b', 'https://user:pw@github.com/a/b', 42, 'https://github.com/a/b/releases/tag/' + 'x'.repeat(300)]) {
     expect(parseGithubLink(bad), String(bad)).toBeNull()
   }
