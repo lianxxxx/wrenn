@@ -1,15 +1,18 @@
 // File names for the videos Wrenn saves. No Electron in here.
 
+import { cutText } from '../shared/text'
+
 /** Text as part of a file name. fallback is used when nothing is left of it. */
 export function fileNamePart(text: string, fallback: string): string {
   // Windows doesn't allow \ / : * ? " < > | in names, or a name ending in a dot or space
-  const clean = text
-    // eslint-disable-next-line no-control-regex
-    .replace(/[<>:"/\\|?*\u0000-\u001f]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 60)
-    .replace(/[. ]+$/, '')
+  const clean = cutText(
+    text
+      // eslint-disable-next-line no-control-regex
+      .replace(/[<>:"/\\|?*\u0000-\u001f]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim(),
+    60
+  ).replace(/[. ]+$/, '')
   return clean || fallback
 }
 
