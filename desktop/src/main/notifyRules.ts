@@ -10,9 +10,9 @@ export function shouldNotify(window: WindowState | null): boolean {
   return !window.focused || window.minimized
 }
 
-export function jobEndMessage(ok: boolean, brandName: string): { title: string; body: string } {
+export function jobEndMessage(ok: boolean, brandName: string, mac = process.platform === 'darwin'): { title: string; body: string } {
   return ok
-    ? { title: 'Your video is ready', body: `Your ${brandName} video is saved in Videos\\Wrenn.` }
+    ? { title: 'Your video is ready', body: `Your ${brandName} video is saved in ${mac ? 'Movies/Wrenn' : 'Videos\\Wrenn'}.` }
     : { title: "Your video didn't finish", body: 'Open Wrenn to see what happened and try again.' }
 }
 

@@ -16,10 +16,12 @@ test('notifies only when Wrenn is not in front', () => {
 })
 
 test('the notification says if the video is ready, in plain words', () => {
-  expect(jobEndMessage(true, 'Trackr')).toEqual({
+  expect(jobEndMessage(true, 'Trackr', false)).toEqual({
     title: 'Your video is ready',
     body: 'Your Trackr video is saved in Videos\\Wrenn.'
   })
+  // A Mac has a Movies folder instead
+  expect(jobEndMessage(true, 'Trackr', true).body).toBe('Your Trackr video is saved in Movies/Wrenn.')
   expect(jobEndMessage(false, 'Trackr')).toEqual({
     title: "Your video didn't finish",
     body: 'Open Wrenn to see what happened and try again.'
