@@ -36,8 +36,9 @@ export function checkFix(input: unknown): FixRequest {
 /** The starts of the scenes, from the AI's done.json: seconds inside the video, in order, 0 first */
 export function cleanScenes(value: unknown, duration: number): number[] {
   if (!Array.isArray(value)) return []
-  const starts = value.filter((t): t is number => typeof t === 'number' && t > 0 && t < duration)
-  return [...new Set([0, ...starts.map((t) => Math.round(t * 10) / 10)])].sort((a, b) => a - b).slice(0, 40)
+  // Rounded first: 14.96 in a 15 second video would become a scene with no length at 15
+  const starts = value.map((t) => (typeof t === 'number' ? Math.round(t * 10) / 10 : 0)).filter((t) => t > 0 && t < duration)
+  return [...new Set([0, ...starts])].sort((a, b) => a - b).slice(0, 40)
 }
 
 /** The part a fix may touch, or undefined when it's about the whole video */

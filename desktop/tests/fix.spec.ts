@@ -210,6 +210,8 @@ test('the part that may change, and the moments that may not', () => {
   const scenes = cleanScenes([4, 'x', 2, -1, 99, 2, null], 10)
   expect(scenes).toEqual([0, 2, 4])
   expect(cleanScenes('no', 10)).toEqual([])
+  // A start right at the end is not a scene
+  expect(cleanScenes([5, 9.96, NaN], 10)).toEqual([0, 5])
   const at = (t: number) => fixRange({ video: 'a', kind: 'scene', at: t }, scenes, 10)
   expect([at(0), at(1.9), at(2), at(9), at(50)]).toEqual([{ from: 0, to: 2 }, { from: 0, to: 2 }, { from: 2, to: 4 }, { from: 4, to: 10 }, { from: 4, to: 10 }])
   expect(fixRange({ video: 'a', kind: 'opening' }, scenes, 10)).toEqual({ from: 0, to: 2 })
