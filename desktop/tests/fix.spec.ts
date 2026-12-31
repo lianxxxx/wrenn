@@ -200,6 +200,7 @@ test('checkFix: only what the screen can ask for', () => {
   expect(checkFix({ video, kind: 'faster', at: 3, vibe: 'x', other: 1 })).toEqual({ video, kind: 'faster' })
   expect(checkFix({ video, kind: 'own', note: ' <b>Make</b>\n it  blue ' })).toEqual({ video, kind: 'own', note: '‹b›Make‹/b› it blue' })
   expect(checkFix({ video, kind: 'own', note: 'x'.repeat(999) }).note).toHaveLength(200)
+  expect(checkFix({ video, kind: 'own', note: `${'x'.repeat(199)}🎉` }).note).toBe('x'.repeat(199))
   for (const bad of [undefined, {}, { video }, { video: 3, kind: 'faster' }, { video, kind: 'own' }, { video, kind: 'scene' }, { video, kind: 'scene', at: NaN }, { video, kind: 'music', vibe: '../x' }]) {
     expect(() => checkFix(bad)).toThrow(/first/)
   }

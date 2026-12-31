@@ -155,6 +155,8 @@ test('cleanIdeas: 3 short plain lines, or nothing', () => {
   const idea = { name: 'Paper  city\n', idea: '<b>Folds</b> up' }
   expect(cleanIdeas([idea, idea, idea, idea])).toEqual(Array(3).fill({ name: 'Paper city', idea: '‹b›Folds‹/b› up' }))
   expect(cleanIdeas([{ name: 'x'.repeat(99), idea: 'y'.repeat(999) }, idea, idea])?.[0]).toEqual({ name: 'x'.repeat(40), idea: 'y'.repeat(200) })
+  // Never half an emoji
+  expect(cleanIdeas([{ name: `${'x'.repeat(39)}🎉`, idea: 'Up' }, idea, idea])?.[0].name).toBe('x'.repeat(39))
   for (const bad of [undefined, {}, [idea, idea], [idea, idea, { idea: 'no name' }], [idea, idea, null]]) expect(cleanIdeas(bad)).toBeUndefined()
 })
 

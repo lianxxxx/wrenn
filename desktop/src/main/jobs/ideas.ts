@@ -3,6 +3,7 @@
 // No Electron in here, so the tests can use it.
 
 import { readJsonFile, writeJsonFile } from '../jsonFile'
+import { cutText } from '../../shared/text'
 import { asUserText } from './userText'
 
 const KEEP = 5
@@ -11,7 +12,7 @@ const MAX_LETTERS = 300
 // The AI wrote it, so: one line, plain text, not too long
 export function cleanIdea(value: unknown): string {
   if (typeof value !== 'string') return ''
-  return asUserText(value.replace(/\s+/g, ' ')).slice(0, MAX_LETTERS).trim()
+  return cutText(asUserText(value.replace(/\s+/g, ' ')), MAX_LETTERS).trim()
 }
 
 export function addIdea(ideas: string[], idea: string): string[] {

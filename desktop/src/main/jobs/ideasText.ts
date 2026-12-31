@@ -1,6 +1,7 @@
 // What the AI is asked for in "three ideas first", and checking what it answers.
 // Plain functions (no Electron), so the tests can check them.
 
+import { cutText } from '../../shared/text'
 import { asUserText } from './userText'
 
 // A still page at the video's size. GSAP and the spare font come from scene/.
@@ -54,7 +55,7 @@ The user is not a designer: short, everyday words. Don't touch \`scene/\`, and d
 // The AI's 3 ideas as short plain lines, or undefined when they aren't there
 export function cleanIdeas(value: unknown): { name: string; idea: string }[] | undefined {
   if (!Array.isArray(value) || value.length < 3) return undefined
-  const line = (text: unknown, most: number): string => (typeof text === 'string' ? asUserText(text.replace(/\s+/g, ' ')).slice(0, most).trim() : '')
+  const line = (text: unknown, most: number): string => (typeof text === 'string' ? cutText(asUserText(text.replace(/\s+/g, ' ')), most).trim() : '')
   const ideas = value.slice(0, 3).map((v) => ({ name: line(v?.name, 40), idea: line(v?.idea, 200) }))
   return ideas.every(({ name }) => name) ? ideas : undefined
 }
