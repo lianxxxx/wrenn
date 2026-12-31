@@ -10,7 +10,7 @@ From the `desktop` folder:
 npm test
 ```
 
-This builds the app first (`electron-vite build`), then runs every test. It takes about a minute. Wrenn windows will pop open and close on their own while it runs: that's normal, leave them alone.
+This builds the app first (`electron-vite build`), then runs every test. The whole suite takes about 20 to 30 minutes, so run one file while you work (see below). Wrenn windows will pop open and close on their own while it runs: that's normal, leave them alone.
 
 Other handy ways to run:
 
@@ -302,3 +302,39 @@ To run the speech tests, download the model once by turning on subtitles in the 
 
 - **Settings.** Check key, Remove key, Install and Sign in keep the focus where you were, and Shift+Tab never stops behind the top bar.
 - **Editor.** Undo, Redo, Delete, Cut pauses, zoom, folding the panel, full screen, deleting a piece or text, and a save that can't start all keep the focus. The side panel tabs use the arrow keys, and the same note twice is read out twice.
+
+## The other files, in one line each
+
+Making a video:
+
+- `quick-start.spec.ts`: "Make it for me", by mouse and by keyboard, the moving samples on Home and the pictures on the waiting screen.
+- `suggest.spec.ts`: the rules behind its guess (template, size, length, vibe, brand name).
+- `ideas-first.spec.ts`: three ideas first: picking one, 3 new ones, skipping, and ideas that go wrong.
+- `fix.spec.ts`: "Fix this": only the asked scene changes, and every version stays.
+- `showreel-brief.spec.ts`: the instructions the AI gets, under 700 words, and the pictures it looks at.
+- `project-folder.spec.ts` and `project-job.spec.ts`: a project folder, with planted secrets that must never get in.
+- `site-safety.spec.ts`: which website addresses Wrenn opens, and cleaning a logo that is code.
+- `main-colors.spec.ts`: the colors read from a logo.
+- `kit.spec.ts` and `color.spec.ts`: a screenshot used in two moments, and brand colors that stay the same in the MP4.
+- `ai-json.spec.ts`: the files the AI writes, in every format Windows tools use.
+
+Sound and subtitles:
+
+- `song-map.spec.ts`: the beats, the big hit and the ending of a song, and every song is in the credits.
+- `voice-subtitles.spec.ts`: subtitles of a voiceover, on any template.
+
+The editor:
+
+- `timeline.spec.ts`: split, delete, trim and move, without a window.
+- `edit-timeline.spec.ts`: the same in the real editor, up to the saved video.
+- `edit-text.spec.ts`: text on the video.
+- `edit-undo.spec.ts`: undo and redo.
+- `edit-keep.spec.ts`: an unfinished edit is still there after closing Wrenn.
+- `edit-sizes.spec.ts`: one edit saved in all 4 sizes.
+- `edit-template.spec.ts` and `edit-before-after.spec.ts`: "Edit this video", and switching between the original and the edit.
+- `edit-watermark.spec.ts`: the Wrenn logo on edited videos.
+
+Small helpers (no window, very fast):
+
+- `mac.spec.ts`: where Mac tools live and how Sign in opens.
+- `file-name.spec.ts`, `user-input.spec.ts`, `save-queue.spec.ts` and `old-folders.spec.ts`: file names, typed text, saves in order, and the clean-up of old job folders.
