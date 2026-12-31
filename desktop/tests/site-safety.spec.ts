@@ -1,6 +1,7 @@
 // The address and logo checks for "Grab from my site". Plain functions, no app window.
 
 import { expect, test } from '@playwright/test'
+import { parseSiteUrl } from '../src/main/siteGrab/address'
 import { cleanSvg, isLocalName, isPrivateIp } from '../src/main/siteSafety'
 
 test('addresses on this computer or the home network are private', () => {
@@ -55,6 +56,17 @@ test('local names are turned down, real domains are not', () => {
   }
   for (const name of ['example.com', 'www.wrenn.app', '8.8.8.8']) {
     expect(isLocalName(name), name).toBe(false)
+  }
+})
+
+test('a typed address becomes a website link, anything else is turned down', () => {
+  const href = (text: unknown) => parseSiteUrl(text)?.href ?? null
+  expect(href(' mysite.com ')).toBe('https://mysite.com/')
+  expect(href('http://mysite.com/a?b=1')).toBe('http://mysite.com/a?b=1')
+  expect(href('mysite.com:8080')).toBe('https://mysite.com:8080/')
+  expect(href('mysite.com:8080/pricing')).toBe('https://mysite.com:8080/pricing')
+  for (const bad of ['', 'two words.com', 'javascript:alert(1)', 'javascript:1', 'file:///c:/secret.txt', 'mailto:a@b.co', 'data:text/html,hi', 'https://user:pw@mysite.com', 42, `mysite.com/${'x'.repeat(600)}`]) {
+    expect(href(bad), String(bad)).toBeNull()
   }
 })
 

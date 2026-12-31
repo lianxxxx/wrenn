@@ -16,7 +16,9 @@ export function parseSiteUrl(input: unknown): URL | null {
   if (typeof input !== 'string') return null
   let text = input.trim()
   if (!text || text.length > MAX_SITE_URL) return null
-  if (!/^[a-z][a-z0-9+.-]*:/i.test(text)) text = `https://${text}`
+  // "mysite.com:8080" is a site with a port, not a link that starts with "mysite.com:"
+  const hasPort = /^[^/:]+\.[^/:]+:\d+(?:[/?#]|$)/.test(text)
+  if (hasPort || !/^[a-z][a-z0-9+.-]*:/i.test(text)) text = `https://${text}`
   try {
     const url = new URL(text)
     if (url.protocol !== 'http:' && url.protocol !== 'https:') return null
