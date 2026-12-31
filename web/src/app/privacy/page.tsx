@@ -98,6 +98,19 @@ export default function PrivacyPage() {
         web page, so GitHub sees your IP address. It doesn&apos;t include your files or anything about your videos.
       </p>
 
+      <h2>Only when you use them</h2>
+      <ul>
+        <li>
+          Your website link: Wrenn opens the page on your computer, like a browser, to take pictures of it and read its
+          logo, colors and fonts. The site sees a normal visit.
+        </li>
+        <li>A GitHub release link: Wrenn asks GitHub for the public release notes.</li>
+        <li>
+          Subtitles: the first time, Wrenn downloads the speech model (about 80 MB) from Hugging Face. After that it
+          listens on your own computer, and your voice is never sent anywhere for subtitles.
+        </li>
+      </ul>
+
       <h2>What Wrenn doesn&apos;t do</h2>
       <ul>
         <li>No account or sign-up.</li>
