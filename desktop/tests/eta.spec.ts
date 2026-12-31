@@ -70,6 +70,9 @@ test('each AI keeps its own newest runs', () => {
   // Many ChatGPT videos don't push out Claude's only run
   expect(runs.filter((r) => r.ai === 'claude')).toHaveLength(1)
   expect(runs.filter((r) => r.ai === 'codex')).toHaveLength(KEEP_RUNS)
+  // The free AI learns from its own videos too
+  runs = addRun(runs, { claude: 700, render: 50, sound: 10, ai: 'free' })
+  expect(averageTimes(runs, times, 'other', 'free').claude).toBe(700)
 })
 
 test('keeps only the newest runs', () => {

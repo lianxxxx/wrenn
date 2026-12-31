@@ -94,15 +94,11 @@ export function averageVoice(runs: PastRun[] | undefined, fallback: number): num
 }
 
 // Adds a finished run and keeps only the newest few for each AI,
-// so many ChatGPT videos don't push out Claude's history (or the other way round)
+// so many videos with one AI don't push out the history of another
 export function addRun(runs: PastRun[] | undefined, run: PastRun): PastRun[] {
   const all = [...(runs ?? []), run]
   const aiOf = (r: PastRun) => r.ai ?? 'claude'
-  const keep = new Set([
-    ...all.filter((r) => aiOf(r) === 'claude').slice(-KEEP_RUNS),
-    ...all.filter((r) => aiOf(r) === 'codex').slice(-KEEP_RUNS)
-  ])
-  return all.filter((r) => keep.has(r))
+  return all.filter((r, i) => all.slice(i + 1).filter((later) => aiOf(later) === aiOf(r)).length < KEEP_RUNS)
 }
 
 // Time left in a part that should take `expected` seconds and has run for `elapsed`.
