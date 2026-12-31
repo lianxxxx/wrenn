@@ -37,11 +37,6 @@ type Props = {
 //   found       -> all set
 type Status = 'checking' | 'missing' | 'installing' | 'signed-out' | 'waiting' | 'no-sandbox' | 'found'
 
-// Claude's words, kept as names other screens already use
-export const INSTALL_URL = AI_COPY.claude.guideUrl
-export const INSTALLING_NOTE = AI_COPY.claude.installing
-export const INSTALL_ERROR = AI_COPY.claude.installError
-
 // How often to check again while waiting for the user to install or sign in
 export const RECHECK_MS = 4000
 
