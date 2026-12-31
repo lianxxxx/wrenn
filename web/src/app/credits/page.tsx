@@ -46,6 +46,11 @@ const songs = [
     url: "https://freemusicarchive.org/music/Anonymous420/Nostalgia/Anonymous420_-_Nostalgia_-_07_Start_to_play/",
   },
   { title: "City lights at night", by: "Ondrosik", url: "https://freemusicarchive.org/music/Ondrosik/burnout/city-lights-at-night/" },
+  { title: "Fitness", by: "Soft and Furious", url: "https://archive.org/details/soft-and-furious-late-metamorphosis" },
+  { title: "It feels good to be alive too", by: "Loyalty Freak Music", url: "https://archive.org/details/ROBOTDANCE" },
+  { title: "Melodic Rhythmical Electronic Music Beat", by: "Thomas McGrath (TMCG)", url: "https://archive.org/details/41beatsbyTMCG" },
+  { title: "High Technologic Beat Explosion", by: "Loyalty Freak Music", url: "https://archive.org/details/ROBOTDANCE" },
+  { title: "Nitrbit", by: "Kravvall", url: "https://archive.org/details/KravvallCoupeDeGrace" },
 ];
 
 const CC0 = "https://creativecommons.org/publicdomain/zero/1.0/";
@@ -58,14 +63,14 @@ export default function CreditsPage() {
 
       <h2>Music</h2>
       <p>
-        The songs inside Wrenn come from the <a href="https://freemusicarchive.org/">Free Music Archive</a>. They are
-        all released under <a href={CC0}>CC0</a>, so anyone can use them for free. CC0 doesn&apos;t ask for credit,
+        The songs inside Wrenn come from the <a href="https://freemusicarchive.org/">Free Music Archive</a> and
+        the <a href="https://archive.org/">Internet Archive</a>. They are all released under <a href={CC0}>CC0</a>, so anyone can use them for free. CC0 doesn&apos;t ask for credit,
         but these artists deserve it. We trimmed each song to two minutes, added a short fade out and evened out the
         volume.
       </p>
       <ul>
         {songs.map((song) => (
-          <li key={song.url}>
+          <li key={song.title}>
             <a href={song.url}>{song.title}</a> by <b className="text-navy">{song.by}</b>
           </li>
         ))}
