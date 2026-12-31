@@ -48,7 +48,7 @@ export const faqs: { q: string; a: string; steps?: string[] }[] = [
   },
   {
     q: "Do I need to know video editing?",
-    a: "No. You pick a template, add your photos or videos, and click Render. Wrenn handles the timing, text, motion and music for you.",
+    a: "No. You pick a template, add your photos or videos, and click \"Make my video\". Wrenn handles the timing, text, motion and music for you.",
   },
   {
     q: "How do I use Wrenn without a paid plan?",
@@ -99,7 +99,7 @@ export const faqs: { q: string; a: string; steps?: string[] }[] = [
   },
   {
     q: "How do I make a product demo video for my app?",
-    a: "Take a few screenshots or a short screen recording of your app. In Wrenn, pick a template and a size, drop in the files, and add your app name and a call to action. Click Render and you get an MP4 with motion, text and music, ready for TikTok, Reels or YouTube.",
+    a: "Take a few screenshots or a short screen recording of your app. In Wrenn, pick a template and a size, drop in the files, and add your app name and a call to action. Click \"Make my video\" and you get an MP4 with motion, text and music, ready for TikTok, Reels or YouTube.",
   },
 ];
 

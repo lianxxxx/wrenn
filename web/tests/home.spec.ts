@@ -9,3 +9,13 @@ test("the main menu and the footer links have names, and lead to a real part of 
   expect(targets.length).toBeGreaterThan(0);
   for (const id of new Set(targets)) await expect(page.locator(`[id="${id}"]`), id).toHaveCount(1);
 });
+
+test("a question opens with the keyboard, and names the button the app really has", async ({ page }) => {
+  await page.goto("/");
+  const row = page.locator("details", { hasText: "Do I need to know video editing?" });
+  await expect(row).toHaveJSProperty("open", false);
+  await row.locator("summary").focus();
+  await page.keyboard.press("Enter");
+  await expect(row).toHaveJSProperty("open", true);
+  await expect(row).toContainText("Make my video");
+});

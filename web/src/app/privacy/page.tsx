@@ -29,7 +29,7 @@ export default function PrivacyPage() {
           available, the key is saved as plain text in that same file.
         </li>
         <li>
-          A working folder for each video. When you click Generate, Wrenn copies the photos, screen recordings, logo
+          A working folder for each video. When you click &quot;Make my video&quot;, Wrenn copies the photos, screen recordings, logo
           and song you added into a new folder in its app folder, next to the details you typed (brand name, ending
           text, size, length and vibe). Wrenn keeps these folders for 30 days, so you can still use
           &quot;Fix this&quot; on the video, and then deletes them. Your original files are never moved or changed.
