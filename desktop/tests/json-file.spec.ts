@@ -58,4 +58,8 @@ test('the error log never holds an API key or the user name', () => {
   expect(text).toContain('failed with (key) and (key) in ~\\AppData')
   expect(text).not.toContain('0123456789')
   expect(text).not.toContain('lian')
+  // Every way the same folder gets written
+  const others = errorText('file:///C:/Users/lian/a.js "C:\\\\Users\\\\lian\\\\b" c:\\users\\Lian\\c', 'C:\\Users\\lian')
+  expect(others).toBe('file:///~/a.js "~\\\\b" ~\\c')
+  expect(errorText('at /Users/lian/x.js', '/Users/lian')).toBe('at ~/x.js')
 })
