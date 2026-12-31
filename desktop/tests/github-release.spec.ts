@@ -42,6 +42,9 @@ test('release notes become short plain lines: no headings, links, pictures, HTML
   expect(cleaned).toHaveLength(8)
   for (const line of cleaned) expect(line.length).toBeLessThanOrEqual(140)
   expect(cleanNotes('')).toEqual([])
+  // Never half an emoji, a dividing line or the box of a to-do list
+  expect(cleanNotes(`- ${'a'.repeat(139)}🎉`)).toEqual(['a'.repeat(139)])
+  expect(cleanNotes('- [x] Dark mode\n---\n***\n* * *\n- [ ] Export')).toEqual(['Dark mode', 'Export'])
 })
 
 // A fake GitHub API. found: a release, missing: 404, busy: 403 rate limit

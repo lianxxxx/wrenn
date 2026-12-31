@@ -6,6 +6,7 @@
 // No Electron in here, so the tests can run it without an app window.
 
 import { MAX_CHANGE_CHARS, MAX_RELEASE_CHANGES, type ReleaseInfo } from '../shared/release'
+import { cutText } from '../shared/text'
 
 const BAD_LINK = 'Paste a GitHub release or repo link, like https://github.com/you/app/releases/tag/v1.0'
 const NOT_FOUND = "Couldn't find a release there. Check the link, and that the repo is public and has a release."
@@ -95,10 +96,13 @@ export function cleanNotes(markdown: unknown): string[] {
       .replace(/^\s*(?:[-*+]|\d+[.)])\s+/, '')
       // Bold, italics and code marks
       .replace(/\*\*|__|`/g, '')
+      // The box of a to-do list, and a line that only divides (---)
+      .replace(/^\s*\[[ xX]\]\s+/, '')
+      .replace(/^[\s*_=-]+$/, '')
       .replace(/\s+/g, ' ')
       .trim()
     if (line.length < 2) continue
-    const short = line.slice(0, MAX_CHANGE_CHARS).trim()
+    const short = cutText(line, MAX_CHANGE_CHARS).trim()
     if (!lines.includes(short)) lines.push(short)
     if (lines.length === MAX_RELEASE_CHANGES) break
   }

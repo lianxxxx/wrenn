@@ -1,7 +1,7 @@
 // "From a GitHub release": what Wrenn read from a public GitHub release.
 // Plain values only, so the screens and the main process can both import this file.
 
-import { oneLine } from './text'
+import { cutText, oneLine } from './text'
 
 export type ReleaseInfo = {
   // "owner/repo"
@@ -21,7 +21,7 @@ export const MAX_CHANGE_CHARS = 140
 
 function text(value: unknown, max: number): string {
   if (typeof value !== 'string') return ''
-  return oneLine(value).slice(0, max).trim()
+  return cutText(oneLine(value), max).trim()
 }
 
 // Checks a release that came from the page: plain short text only. null if nothing usable.
