@@ -50,6 +50,12 @@ test('long text is cut to each app limit, at most 5 hashtags, no repeats, no odd
   expect(caption.instagram!.hashtags).toEqual([])
 })
 
+test('a cut never leaves half an emoji, and a tab never glues two words', () => {
+  const caption = cleanCaption({ x: { caption: `${'a'.repeat(279)}🎉` }, tiktok: { caption: 'Two\twords' } })!
+  expect(caption.x!.caption).toBe('a'.repeat(279))
+  expect(caption.tiktok!.caption).toBe('Two words')
+})
+
 test('a whole job: the AI is asked for caption.json, and the Done screen copies it', async () => {
   test.setTimeout(150_000)
   const dirs = makeTempDirs()

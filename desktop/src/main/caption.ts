@@ -7,6 +7,7 @@ import { readFile } from 'fs/promises'
 import { join } from 'path'
 
 import { CAPTION_PLATFORMS, type PlatformCaption, type PostCaption } from '../shared/caption'
+import { cutText } from '../shared/text'
 import { parseAiJson } from './aiJson'
 
 // How long a post caption can be in each app. On X the hashtags count too.
@@ -39,14 +40,12 @@ Before you write \`done.json\`, also write \`caption.json\` in this folder (next
 // Text the AI wrote: no control characters (but keep new lines), trimmed, cut to a length
 function plainText(value: unknown, max: number): string {
   if (typeof value !== 'string') return ''
-  return (
-    value
-      // eslint-disable-next-line no-control-regex
-      .replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, '')
-      .trim()
-      .slice(0, max)
-      .trim()
-  )
+  const text = value
+    .replace(/\t/g, ' ')
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, '')
+    .trim()
+  return cutText(text, max).trim()
 }
 
 // "#Budget", "money tips" -> "#Budget", "#moneytips". Letters, numbers and _ only.
