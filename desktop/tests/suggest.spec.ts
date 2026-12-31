@@ -52,6 +52,7 @@ test('a brand name from a link or a folder', () => {
   expect(nameFromLink('https://app.trackr.io')).toBe('Trackr')
   expect(nameFromLink('http://127.0.0.1:4000/')).toBe('')
   expect(nameFromLink('not a link')).toBe('')
+  expect(nameFromLink('café.com')).toBe('')
   expect(nameFromFolder('habit_tracker-v2')).toBe('Habit Tracker V2')
 })
 

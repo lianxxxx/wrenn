@@ -62,8 +62,9 @@ export function nameFromLink(link: string): string {
   try {
     const { hostname } = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(link.trim()) ? link.trim() : `https://${link.trim()}`)
     if (!hostname.includes('.') || /^[\d.]+$/.test(hostname)) return ''
-    const parts = hostname.split('.').slice(0, -1)
-    return nameFromFolder(parts.find((part) => !NOT_A_NAME.has(part)) ?? '')
+    const name = hostname.split('.').slice(0, -1).find((part) => !NOT_A_NAME.has(part)) ?? ''
+    // Accents and other letters come as a code here ("café" is "xn--caf-dma"): no guess is better
+    return name.startsWith('xn--') ? '' : nameFromFolder(name)
   } catch {
     return ''
   }
