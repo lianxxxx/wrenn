@@ -37,7 +37,7 @@ export function Demo() {
             </span>
           </>
         }
-        sub="Drop in a few photos or clips. Wrenn turns them into a video in about a minute."
+        sub="Drop in a few photos or clips. Wrenn turns them into a video while you do something else."
       />
 
       {/* The top margin leaves room for the mascot */}
