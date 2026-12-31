@@ -11,10 +11,12 @@ Wrenn is a free desktop app that makes short motion graphics videos for your app
 Tap. Render. Post.
 
 1. Open Wrenn. The first time, you pick Claude, ChatGPT or Free. For Claude or ChatGPT, Wrenn helps you install it and sign in. For Free, you paste a free key (a long code that lets Wrenn use the AI).
-2. Pick a template, then a size (Reels, Feed, Square or YouTube), a length (15, 30 or 60 seconds) and a vibe.
+2. In a hurry? Click **Make it for me**, give Wrenn a link, your project folder or a few screenshots, and it picks the rest. You can change every pick.
+   Or pick a template yourself, then a size (Reels, Feed, Square or YouTube), a length (15, 30 or 60 seconds) and a vibe.
 3. Add your logo and screenshots (or a screen recording), your brand name and the line you want at the end. If you like, also add your brand's font files and a sentence or two about what your product does. Both are optional, but they help the video look and sound like you.
 4. Click **Make my video**. Wrenn works in the background while you wait. A progress bar shows how far along it is and about how much time is left.
 5. Your MP4 lands in your `Videos\Wrenn` folder (on a Mac: `Movies/Wrenn`), ready to post. If you switched to another window while you waited, you get a notification when it's done.
+6. Not happy with a part? Click **Fix this**, then ask for a faster video, bigger text, a new opening, other music or one new scene. Your first version stays.
 
 ![Picking the size, length and vibe](desktop/templates/feature-walkthrough/sample-job/assets/light-04-template-options.png)
 
@@ -142,7 +144,7 @@ More on templates and the scene rules in [desktop/templates/README.md](desktop/t
   - Explainer: [@finnardley](https://x.com/finnardley/status/2114305886420086817)
   - Showreel: [@stephanlivera](https://x.com/stephanlivera/status/2103315922098470926)
   - Talk + subtitles is Wrenn's own, not based on a creator's video.
-- **Music**: CC0 songs from [Free Music Archive](https://freemusicarchive.org/) by HoliznaCC0, Loyalty Freak Music, Komiku, Metre, Ondrosik, John Bartmann and Anonymous420.
+- **Music**: CC0 songs from [Free Music Archive](https://freemusicarchive.org/) by HoliznaCC0, Loyalty Freak Music, Komiku, Metre, Ondrosik, John Bartmann and Anonymous420, and from the [Internet Archive](https://archive.org/) by Soft and Furious, Loyalty Freak Music, Thomas McGrath (TMCG) and Kravvall.
 - **Sound effects**: CC0 sounds by [Kenney](https://www.kenney.nl/), plus a few made for Wrenn.
 - Full list of every song and sound, with links: [desktop/resources/CREDITS.md](desktop/resources/CREDITS.md).
 - **[GSAP](https://gsap.com/)** 3.15.1 by GreenSock, for the animation in each video. Used under GreenSock's standard "no charge" license ([gsap.com/standard-license](https://gsap.com/standard-license)). The copyright notice stays at the top of the file.
