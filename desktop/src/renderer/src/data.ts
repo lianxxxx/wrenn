@@ -9,6 +9,10 @@ import { AI_VOICES, DEFAULT_AI_VOICE, type AiVoiceId } from '../../shared/voices
 
 export type { CustomTemplate, EditEvent, EditLook, EditProbe, EditRequest, EditSounds, GrabbedFile, IdeaChoice, JobEvent, JobPicture, JobRequest, MusicChoice, NewCustomTemplate, PickedProject, ReleaseInfo, Settings, VoiceChoice, SiteBrand, SiteGrab, SizeId, VideoInfo } from '../../preload'
 
+// Where finished videos go. The Mac's videos folder is called Movies.
+export const onMac = navigator.userAgent.includes('Mac')
+export const DEFAULT_FOLDER = onMac ? 'Movies/Wrenn' : 'Videos\\Wrenn'
+
 export type Size = {
   id: SizeId
   name: string

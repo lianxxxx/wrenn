@@ -7,6 +7,7 @@ import { ScreenTitle } from '../components/ScreenTitle'
 import { FreeAiSetup } from '../components/FreeAiSetup'
 import { CheckIcon, Spinner } from '../components/Spinner'
 import { TextField } from '../components/TextField'
+import { onMac } from '../data'
 import { keyWarning } from '../elevenlabsKey'
 
 type Props = {
@@ -43,7 +44,6 @@ export const RECHECK_MS = 4000
 // Sign-in opens Claude Code in a black command window (it needs one to run), then the browser.
 // We say so up front, so the black window doesn't look like something broke.
 // On a Mac it's a Terminal window instead (main/ai/shell.ts openInMacTerminal).
-const onMac = navigator.userAgent.includes('Mac')
 export const SIGN_IN_NOTE = onMac
   ? "A Terminal window opens, then your browser. That's normal. Sign in on the browser page, then close Terminal."
   : "A black window opens, then your browser. That's normal. Sign in on the browser page, then close the black window."

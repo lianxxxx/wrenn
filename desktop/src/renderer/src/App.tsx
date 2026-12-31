@@ -15,6 +15,7 @@ import { UpdateBanner } from './components/UpdateBanner'
 import {
   applyDemo,
   applyGrab,
+  DEFAULT_FOLDER,
   emptyEditDraft,
   emptyTemplateDraft,
   folderOf,
@@ -42,9 +43,6 @@ import { TemplateUpload } from './screens/TemplateUpload'
 import { Videos } from './screens/Videos'
 import { AI_COPY, FREE_PROVIDER_COPY } from './aiCopy'
 import { fitLength } from '../../shared/suggest'
-
-// Shown when no video exists yet, so we can't read the real folder from a video's path
-const DEFAULT_FOLDER = 'Videos\\Wrenn'
 
 // Picks the screen and hands each one what it needs. The work behind the screens is in app/:
 // the edit's draft, the settings, the list of videos, and the two jobs (template and edit).
@@ -199,6 +197,7 @@ function App() {
   const busy = screen === 'setup' || screen === 'generating' || screen === 'edit-generating'
   const centered = busy || screen === 'done'
   const aiName = settings.ai === 'free' ? FREE_PROVIDER_COPY[settings.freeProvider].name : AI_COPY[settings.ai].name
+  // No video yet, so there's no path to read the real folder from: the usual one
   const outputFolder = videos[0] ? folderOf(videos[0].filePath) : DEFAULT_FOLDER
 
   return (

@@ -5,6 +5,7 @@ import {
   cleanError,
   draftFiles,
   draftMusic,
+  DEFAULT_FOLDER,
   draftTalk,
   draftVoice,
   type IdeaChoice,
@@ -61,7 +62,7 @@ export function useTemplateJob({ templateDraft, setTemplateDraft, latest, lookCh
         refreshVideos()
       } else if (event.stage === 'done') {
         // Shouldn't happen: finished, but no video came with it
-        setJobEvent({ ...event, stage: 'failed', message: "Your video was made, but Wrenn couldn't find it. Look in your Videos\\Wrenn folder." })
+        setJobEvent({ ...event, stage: 'failed', message: `Your video was made, but Wrenn couldn't find it. Look in your ${DEFAULT_FOLDER} folder.` })
       } else if (event.stage === 'cancelled') {
         jobIdRef.current = null
         setStopped(true)
