@@ -49,7 +49,7 @@ export function SiteFooter() {
           </p>
         </div>
         {columns.map((col) => (
-          <div key={col.title}>
+          <nav key={col.title} aria-label={col.title}>
             <p className="text-xs font-semibold uppercase tracking-wider text-navy-body">{col.title}</p>
             {/* Each link is at least 24px tall (WCAG tap size); the padding replaces the old gap */}
             <ul className="mt-sm flex flex-col">
@@ -61,7 +61,7 @@ export function SiteFooter() {
                 </li>
               ))}
             </ul>
-          </div>
+          </nav>
         ))}
       </div>
     </div>

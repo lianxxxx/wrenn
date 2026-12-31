@@ -14,7 +14,7 @@ export function SiteNav() {
         <Image src="/wrenn-logo.png" alt="Wrenn" width={2172} height={724} sizes="144px" loading="eager" className="h-8 w-auto min-[375px]:h-9 sm:h-12 dark:[filter:drop-shadow(0_0_1px_#f3ebdd)_drop-shadow(0_0_1px_#f3ebdd)]" />
       </a>
 
-      <nav className="relative isolate">
+      <nav aria-label="Main" className="relative isolate">
         {/* Phone: small cloud with 6 uneven bumps, sized for the Download button */}
         <svg
           viewBox="0 0 220 115"

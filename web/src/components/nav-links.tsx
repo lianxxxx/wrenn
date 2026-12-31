@@ -115,7 +115,7 @@ export function NavLinks() {
               setActive(link.href);
               setIntro(false);
             }}
-            aria-current={active === link.href ? "page" : undefined}
+            aria-current={active === link.href ? "location" : undefined}
             className="relative whitespace-nowrap text-[0.9375rem] font-semibold"
           >
             {link.label}
