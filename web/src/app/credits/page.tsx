@@ -116,6 +116,12 @@ export default function CreditsPage() {
           frames in the videos (MIT License).
         </li>
         <li>
+          <a href="https://github.com/openai/whisper">Whisper</a> by OpenAI (MIT License) hears the words for subtitles, on
+          your own computer, through <a href="https://github.com/huggingface/transformers.js">Transformers.js</a> by
+          Hugging Face (Apache License 2.0) and <a href="https://onnxruntime.ai/">ONNX Runtime</a> by Microsoft (MIT
+          License).
+        </li>
+        <li>
           <a href="https://www.anthropic.com/claude-code">Claude Code</a> by Anthropic or{" "}
           <a href="https://github.com/openai/codex">Codex</a> by OpenAI (ChatGPT&apos;s coding helper) builds each
           video, whichever you pick. Wrenn runs your own copy, signed in to your own account.
