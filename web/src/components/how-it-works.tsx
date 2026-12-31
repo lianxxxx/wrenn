@@ -10,7 +10,6 @@ import { StepCarousel } from "@/components/step-carousel";
 
 // shot = size and place of the screenshot in the top of the card. It's wider than the card, so it
 // fills the space and stays readable. The last step shows the app's "Your video is ready" screen.
-// play: true would put a play button picture on a card (not used right now).
 const steps = [
   {
     title: "Pick a template",
@@ -32,7 +31,6 @@ const steps = [
     body: "Wrenn makes the video with music and saves it to your computer.",
     // Zoomed on "Your video is ready", starting right of the dark video player so none of it shows
     shot: "-left-[78%] -top-[45%] w-[180%]",
-    play: false,
     className: "rotate-6 translate-y-lg",
   },
 ];
@@ -65,13 +63,6 @@ function StepCard({
           sizes="500px"
           className={`absolute h-auto max-w-none ${step.shot}`}
         />
-        {step.play && (
-          <span aria-hidden className="absolute left-1/2 top-[44%] grid size-14 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-[#023047] text-[#fff8ec] lg:size-16">
-            <svg viewBox="0 0 24 24" className="size-7 translate-x-0.5 lg:size-8" fill="currentColor" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
-              <path d="M8 5.5v13l10-6.5z" />
-            </svg>
-          </span>
-        )}
       </div>
       <div className="px-md pb-xl pt-sm lg:px-lg">
         <h3 className="font-display text-2xl leading-tight lg:text-3xl">
